@@ -2,6 +2,7 @@ import { Component, OnInit, Inject, Input, Output, EventEmitter, Optional, Chang
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
 import { CommonModule, KeyValue } from '@angular/common';
 import { Entity } from '../../models/ressource';
+import { TypeChip, ontologyNamespaceOfType } from '../../models/type-chip.model';
 
 import { GestionRessourcesService } from '../../services/gestion-ressources.service';
 import {MatButtonModule} from '@angular/material/button';
@@ -61,7 +62,7 @@ export class CreateEntityComponent implements OnInit {
   customSource: 'url' | 'full' = 'url';
   availableTypes: string[] = [];
 
-  listSelectedTypes : any[] = [];
+  listSelectedTypes : TypeChip[] = [];
 
   allPossibleRanges : any[] = [];
 
@@ -154,10 +155,12 @@ export class CreateEntityComponent implements OnInit {
             label: this.typeMode+':'+this.extractEntityTypeFromIRI(value),
             iri: value,
             // Newly picked types are always created in the internal source: without this,
-            // entity-details' editEntity() (which keeps only source === 'internal' types)
+            // entity-editor-dialog's saveDisplayedEntityToInternalSource() (which keeps only source === 'internal' types)
             // silently drops the new type when saving.
             source: 'internal',
-            datasourceShortName: 'internal'
+            datasourceShortName: 'internal',
+            // same rule as the entity editor's own chips (buildTypeChips)
+            ontologyNamespace: ontologyNamespaceOfType(value, this.data?.ontologiesData)
           }
         );
         this.entityForm.get('entityType')?.disable();

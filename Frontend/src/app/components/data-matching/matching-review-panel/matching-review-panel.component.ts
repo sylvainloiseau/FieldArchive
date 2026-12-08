@@ -13,7 +13,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject, debounceTime, takeUntil } from 'rxjs';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
-import { EntityDetailsDialogService } from '../../../services/entity-details-dialog.service';
+import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
 import {
   LinkAction, MatchLink, MatchStatus, PairOverview, STALE_REASON_LABELS, nodeName
 } from '../../../models/matching.model';
@@ -224,7 +224,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
               private actions: MatchingActionsService,
               private dialog: MatDialog,
               private snackBar: MatSnackBar,
-              private entityDialog: EntityDetailsDialogService) {}
+              private entityEditorDialogService: EntityEditorDialogService) {}
 
   ngOnInit(): void {
     this.filter$.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => this.reload());
@@ -370,7 +370,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   openEntity(iri: string): void {
-    this.entityDialog.openLoadingTypes(iri).subscribe();
+    this.entityEditorDialogService.openLoadingOntologyCatalog(iri).subscribe();
   }
 
   statusClass(status: MatchStatus): string {

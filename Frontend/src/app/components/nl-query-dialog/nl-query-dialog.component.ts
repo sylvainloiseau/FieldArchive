@@ -11,7 +11,7 @@ import {
   NlQueryService, ProviderStatus
 } from '../../services/nl-query.service';
 import { GestionRessourcesService } from '../../services/gestion-ressources.service';
-import { EntityDetailsDialogService } from '../../services/entity-details-dialog.service';
+import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
 
 export interface NlQueryDialogData {
   initialQuestion?: string;
@@ -66,7 +66,7 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
   constructor(
     private nlQuery: NlQueryService,
     private gestionService: GestionRessourcesService,
-    private entityDialog: EntityDetailsDialogService,
+    private entityEditorDialogService: EntityEditorDialogService,
     private router: Router,
     private snackBar: MatSnackBar,
     private cdr: ChangeDetectorRef,
@@ -282,7 +282,7 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
         this.gestionService.getEntityDetails(target).subscribe({
           next: () => {
             this.dialogRef.close();
-            this.entityDialog.openLoadingTypes(target).subscribe();
+            this.entityEditorDialogService.openLoadingOntologyCatalog(target).subscribe();
           },
           error: () => this.done('Update applied')
         });

@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
-import { EntityDetailsDialogService } from '../../../services/entity-details-dialog.service';
+import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
 import { EntityNode, LinkAction, PairComparison, PropertyValues, nodeName } from '../../../models/matching.model';
 
 export interface ComparisonDialogData {
@@ -144,7 +144,7 @@ export class MatchingComparisonDialogComponent implements OnInit {
               @Inject(MAT_DIALOG_DATA) public data: ComparisonDialogData,
               private http: MatchingHttpService,
               private actions: MatchingActionsService,
-              private entityDialog: EntityDetailsDialogService) {}
+              private entityEditorDialogService: EntityEditorDialogService) {}
 
   ngOnInit(): void {
     this.load();
@@ -213,6 +213,6 @@ export class MatchingComparisonDialogComponent implements OnInit {
   }
 
   openEntity(iri: string): void {
-    this.entityDialog.openLoadingTypes(iri).subscribe();
+    this.entityEditorDialogService.openLoadingOntologyCatalog(iri).subscribe();
   }
 }

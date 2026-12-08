@@ -5,7 +5,7 @@ import { Subscription } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { GestionRessourcesService } from '../../services/gestion-ressources.service';
 import { NlHistoryContext, NlQueryService } from '../../services/nl-query.service';
-import { EntityDetailsDialogService } from '../../services/entity-details-dialog.service';
+import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
 
 @Component({
   selector: 'app-sparql',
@@ -64,7 +64,7 @@ SELECT ?class ?label WHERE {
   constructor(
     private gestionService: GestionRessourcesService,
     private nlQueryService: NlQueryService,
-    private entityDialog: EntityDetailsDialogService,
+    private entityEditorDialogService: EntityEditorDialogService,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef
   ) {}
@@ -189,7 +189,7 @@ SELECT ?class ?label WHERE {
 
   private openEntityIfExists(iri: string): void {
     this.gestionService.getEntityDetails(iri).subscribe({
-      next: () => this.entityDialog.openLoadingTypes(iri).subscribe(),
+      next: () => this.entityEditorDialogService.openLoadingOntologyCatalog(iri).subscribe(),
       error: () => {} // deleted by the update: nothing to open
     });
   }

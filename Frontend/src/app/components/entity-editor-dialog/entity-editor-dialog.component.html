@@ -1,0 +1,291 @@
+<div class="flex flex-col w-full h-full bg-gray-50">
+
+  <!-- Header: back, entity name and IRI, close -->
+  <div class="bg-white border-b px-4 py-3 flex items-start gap-2 shrink-0 border-gray-200">
+    <button
+      type="button"
+      class="act text-gray-600 mt-0.5"
+      [class.invisible]="entityNavigationHistory.isEmpty()"
+      (click)="navigateBackInEntityHistory()"
+      matTooltip="Back to the previous entity"
+      aria-label="Return to previous entity"
+    >←</button>
+
+    <div class="flex-1 min-w-0">
+      <h2 class="text-lg font-semibold text-gray-900 truncate" [title]="displayedEntityName">
+        {{ displayedEntity ? displayedEntityName : 'Loading…' }}
+      </h2>
+      <div *ngIf="displayedEntity" class="flex items-center gap-1 min-w-0">
+        <span class="text-xs text-gray-400 truncate" [title]="displayedEntity?.iri">{{ displayedEntity?.iri }}</span>
+        <button
+          type="button"
+          class="act text-gray-500 shrink-0"
+          (click)="copyEntityIriToClipboard(displayedEntity?.iri)"
+          matTooltip="Copy the IRI"
+          aria-label="Copy the IRI"
+        >⧉</button>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="act text-gray-500 mt-0.5"
+      (click)="closeEntityEditor()"
+      matTooltip="Close"
+      aria-label="Close"
+    >×</button>
+  </div>
+
+  <!-- Same entity in other data sources (data matching, read-only) -->
+  <div *ngIf="displayedEntity?.sameAs?.length" class="bg-white border-b px-4 py-2 flex flex-wrap items-center gap-2 text-sm border-gray-200">
+    <span class="section-label w-20 shrink-0">Same as</span>
+    <button
+      *ngFor="let sameAsEntity of displayedEntity.sameAs"
+      type="button"
+      (click)="navigateToEntity(sameAsEntity.iri)"
+      [matTooltip]="sameAsEntity.iri"
+      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-gray-200 hover:bg-blue-50 transition-colors"
+    >
+      <span class="text-blue-700">{{ sameAsEntity.label || sameAsEntity.iri }}</span>
+      <app-source-badge *ngFor="let sameAsDataSourceShortName of sameAsEntity.datasourceShortNames" source="external" [name]="sameAsDataSourceShortName"></app-source-badge>
+    </button>
+  </div>
+
+  <!-- Types -->
+  <div class="bg-white border-b px-4 py-2 flex items-center gap-2 border-gray-200">
+    <span class="section-label w-20 shrink-0">Types</span>
+    <mat-chip-set class="flex-1">
+      <mat-chip
+        *ngFor="let typeChip of typeChips"
+        [matTooltip]="typeChip.iri"
+        [ngClass]="typeChip.source !== 'internal' ? 'opacity-70' : ''"
+      >
+        {{ typeChip.label }}
+        <app-source-badge *ngIf="typeChip.source !== 'internal'" class="ml-1" [source]="typeChip.source" [name]="typeChip.datasourceShortName"></app-source-badge>
+        <button *ngIf="typeChip.source === 'internal'" (click)="removeInternalType(typeChip.iri)" matChipRemove [attr.aria-label]="'remove ' + typeChip.label">×</button>
+      </mat-chip>
+    </mat-chip-set>
+    <button mat-stroked-button type="button" (click)="openTypeSelectorDialogToEditTypes()">+ Type</button>
+  </div>
+
+  <!-- Loading state -->
+  <div *ngIf="!displayedEntity" class="flex flex-col items-center justify-center flex-1 gap-3 py-16">
+    <mat-spinner diameter="32"></mat-spinner>
+    <p class="text-sm text-gray-500">Loading…</p>
+  </div>
+
+  <mat-tab-group
+    *ngIf="displayedEntity"
+    (selectedIndexChange)="onOntologyTabSelected($event)"
+    mat-align-tabs="start"
+    class="ontology-tabs flex-1 min-h-0"
+  >
+    <mat-tab *ngFor="let ontologyTab of ontologyCatalog | keyvalue:compareOntologiesRicoFirstThenByName">
+      <ng-template mat-tab-label>
+        {{ $any(ontologyTab.value).name }}
+        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.value) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400">{{ propertiesWithValueCount }}</span>
+      </ng-template>
+
+      <div class="p-4">
+        <div class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
+
+          <!-- Name field (rico:name, always shown first) -->
+          <ng-container *ngIf="$any(ontologyTab.value).namePropertyOfDisplayedEntity as ricoNameProperty">
+            <div class="flex items-center justify-between mt-2 mb-1">
+              <span class="section-label">Name</span>
+              <span
+                class="px-1 rounded text-[10px]"
+                [ngClass]="ricoNameProperty.values?.length ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
+              >Required</span>
+            </div>
+            <div class="grid grid-cols-[12rem_1fr] gap-3 py-2 border-t border-gray-100">
+              <div class="text-sm font-medium text-gray-800">Name</div>
+              <div class="min-w-0 space-y-1">
+                <ng-container *ngTemplateOutlet="valueListTemplate; context: { $implicit: ricoNameProperty, allowAddingLiteralValue: false }"></ng-container>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- Main property rows -->
+          <ng-container *ngIf="hasMainPropertyRows($any(ontologyTab.value).mainPropertyRowsOfDisplayedEntityByType)">
+            <div class="section-label mt-5 mb-1">Main properties</div>
+            <ng-container *ngFor="let mainPropertyRowsOfOneType of $any(ontologyTab.value).mainPropertyRowsOfDisplayedEntityByType | keyvalue">
+              <ng-container *ngFor="let property of $any(mainPropertyRowsOfOneType).value">
+                <ng-container *ngTemplateOutlet="propertyRowTemplate; context: {
+                  $implicit: property,
+                  propertyLabel: property.schema?.label,
+                  rangeLocalNameLabel: property.schema?.rangeLocalNameOrNames,
+                  showLinkPickerWithoutValue: true
+                }"></ng-container>
+              </ng-container>
+            </ng-container>
+          </ng-container>
+
+          <!-- Other properties -->
+          <div class="section-label mt-5 mb-1">
+            <span *ngIf="hasMainPropertyRows($any(ontologyTab.value).mainPropertyRowsOfDisplayedEntityByType)">Other </span><span>Properties</span>
+          </div>
+          <ng-container *ngFor="let property of $any(ontologyTab.value).otherPropertiesOfDisplayedEntity">
+            <ng-container *ngTemplateOutlet="propertyRowTemplate; context: {
+              $implicit: property,
+              propertyLabel: property.predicateLabel || property.predicateLocalName,
+              rangeLocalNameLabel: property.rangeLocalNameOrNames,
+              showLinkPickerWithoutValue: false
+            }"></ng-container>
+          </ng-container>
+          <p *ngIf="!$any(ontologyTab.value).otherPropertiesOfDisplayedEntity?.length" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
+            No other property.
+          </p>
+
+          <div class="flex justify-end mt-3">
+            <span [matTooltip]="displayedEntityHasTypeInOntology(ontologyTab.key) ? '' : 'Give the entity a type of this ontology first'">
+              <button mat-stroked-button type="button" [disabled]="!displayedEntityHasTypeInOntology(ontologyTab.key)" (click)="openPropertySelectorDialogToAddProperty()">+ Add property</button>
+            </span>
+          </div>
+        </div>
+
+        <!-- Danger zone -->
+        <div class="flex justify-end mt-4">
+          <button mat-stroked-button color="warn" type="button" (click)="confirmAndDeleteDisplayedEntity()">Delete entity</button>
+        </div>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+
+</div>
+
+<!-- One property: label column (name, range, cardinality) and its values -->
+<ng-template #propertyRowTemplate let-property let-propertyLabel="propertyLabel" let-rangeLocalNameLabel="rangeLocalNameLabel" let-showLinkPickerWithoutValue="showLinkPickerWithoutValue">
+  <div class="grid grid-cols-[12rem_1fr] gap-3 py-2 border-t border-gray-100">
+    <div class="min-w-0">
+      <div class="text-sm font-medium text-gray-800 break-words">{{ propertyLabel }}</div>
+      <div *ngIf="property.kind === 'iri'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
+        {{ rangeLocalNameLabel || 'Cannot find range name' }}
+      </div>
+      <div *ngIf="property.schema?.cardinality?.min || property.schema?.cardinality?.max" class="text-[11px] text-gray-500">
+        <span *ngIf="property.schema?.cardinality?.min"
+              [ngClass]="property.values?.length >= property.schema?.cardinality?.min ? 'text-emerald-700' : 'text-red-600'"
+        >min {{ property.schema?.cardinality?.min ?? 0 }}</span>
+        <span *ngIf="property.schema?.cardinality?.min && property.schema?.cardinality?.max"> · </span>
+        <span *ngIf="property.schema?.cardinality?.max"
+              [ngClass]="property.values?.length <= property.schema?.cardinality?.max ? 'text-emerald-700' : 'text-red-600'"
+        >max {{ property.schema?.cardinality?.max ?? 0 }}</span>
+      </div>
+    </div>
+
+    <div class="min-w-0 space-y-1">
+      <!-- Object property: linked entities, then the drop-down of range candidates to add one -->
+      <ng-container *ngIf="property.kind === 'iri' && (showLinkPickerWithoutValue || property.values?.length)">
+        <ng-container *ngTemplateOutlet="valueListTemplate; context: { $implicit: property, allowAddingLiteralValue: false }"></ng-container>
+        <div *ngIf="rangeTypeIrisOf(property).length" class="flex items-center gap-2">
+          <select
+            (focus)="loadRangeCandidatesOnce(property)"
+            (change)="onRangeCandidateChosen($event, property)"
+            class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white cursor-pointer border-gray-200"
+          >
+            <option value="" selected disabled>Add a value…</option>
+            <option *ngIf="rangeCandidatesOf(property)?.isLoading" value="" disabled>Loading…</option>
+            <optgroup *ngFor="let rangeCandidateGroup of rangeCandidatesOf(property)?.candidateGroupsByType ?? []" [label]="rangeCandidateGroup.typeLabel">
+              <option *ngFor="let rangeCandidate of rangeCandidateGroup.candidateEntities; trackBy: trackRangeCandidateByIri" [value]="rangeCandidate.iri">{{ rangeCandidate.label }}</option>
+            </optgroup>
+          </select>
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="createEntityOfRangeAndLinkIt(property)"
+            matTooltip="Create a new entity of this type and link it"
+          >Create</button>
+        </div>
+      </ng-container>
+
+      <!-- Literal property -->
+      <ng-container *ngIf="property.kind === 'literal'">
+        <ng-container *ngTemplateOutlet="valueListTemplate; context: { $implicit: property, allowAddingLiteralValue: true }"></ng-container>
+      </ng-container>
+    </div>
+  </div>
+</ng-template>
+
+<!-- The values of one property (name field, main property row or other property): a single definition -->
+<ng-template #valueListTemplate let-property let-allowAddingLiteralValue="allowAddingLiteralValue">
+  <ng-container *ngFor="let propertyValue of property.values">
+
+    <!-- IRI value: link to the linked entity (its name, else its IRI) -->
+    <div *ngIf="property.kind === 'iri' && propertyValue.value" class="group flex items-center gap-2 min-w-0">
+      <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
+      <a
+        (click)="navigateToEntity(propertyValue.value)"
+        class="cursor-pointer text-sm text-blue-700 hover:underline truncate"
+        [ngClass]="propertyValue.name ? '' : 'italic text-gray-500'"
+        [title]="propertyValue.value"
+      >{{ propertyValue.name || propertyValue.value }}</a>
+      <app-source-badge *ngIf="propertyValue.source !== 'internal'" [source]="propertyValue.source" [name]="propertyValue.datasourceShortName"></app-source-badge>
+      <span class="flex-1"></span>
+      <button
+        *ngIf="propertyValue.source === 'internal'"
+        type="button"
+        class="act text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+        (click)="confirmAndDeleteValue(propertyValue, property); $event.stopPropagation()"
+        matTooltip="Delete"
+        aria-label="Delete"
+      >×</button>
+    </div>
+
+    <!-- Literal value -->
+    <div *ngIf="property.kind !== 'iri'" class="group flex items-center gap-2 min-w-0">
+      <span
+        *ngIf="!propertyValue.isBeingEdited"
+        class="text-sm text-gray-900 truncate flex-1 min-w-0"
+        [title]="propertyValue.value"
+      >{{ propertyValue.value }}</span>
+
+      <input
+        *ngIf="propertyValue.isBeingEdited"
+        type="text"
+        [(ngModel)]="propertyValue.value"
+        (keydown.enter)="finishLiteralValueEditingAndSave(propertyValue, property)"
+        (keydown.escape)="propertyValue.isBeingEdited = false"
+        class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white border-gray-200"
+        placeholder="Enter a value"
+      />
+
+      <button
+        *ngIf="looksLikeLocalFilePath(propertyValue.value)"
+        type="button"
+        class="act text-gray-600"
+        (click)="openFileViewerForFileLink(propertyValue, propertyValue.value)"
+        matTooltip="View the file"
+        aria-label="View file"
+      >👁</button>
+
+      <ng-container *ngIf="propertyValue.source === 'internal'">
+        <button
+          type="button"
+          class="act"
+          [ngClass]="propertyValue.isBeingEdited ? 'text-emerald-700' : 'text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100'"
+          (click)="toggleLiteralValueEditing(propertyValue, property)"
+          [matTooltip]="propertyValue.isBeingEdited ? 'Save' : 'Edit'"
+          [attr.aria-label]="propertyValue.isBeingEdited ? 'Confirm' : 'Edit'"
+        >{{ propertyValue.isBeingEdited ? '✓' : '✎' }}</button>
+        <button
+          type="button"
+          class="act text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+          (click)="confirmAndDeleteValue(propertyValue, property)"
+          matTooltip="Delete"
+          aria-label="Delete"
+        >×</button>
+      </ng-container>
+      <app-source-badge *ngIf="propertyValue.source !== 'internal'" [source]="propertyValue.source" [name]="propertyValue.datasourceShortName"></app-source-badge>
+    </div>
+
+  </ng-container>
+
+  <button
+    *ngIf="allowAddingLiteralValue && canAddEmptyLiteralValue(property)"
+    type="button"
+    class="act text-blue-700"
+    (click)="addEmptyLiteralValue(property)"
+    matTooltip="Add a value"
+    aria-label="Add a value"
+  >+</button>
+</ng-template>

@@ -1,6 +1,6 @@
 import {ChangeDetectionStrategy,ChangeDetectorRef, Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { EntityDetailsDialogService } from '../../services/entity-details-dialog.service';
+import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
 import { CommonModule, KeyValue } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
 import { trigger, transition, style, animate } from '@angular/animations';
@@ -72,8 +72,8 @@ export class GestionRessourcesComponent implements OnInit, OnDestroy {
 
   expandedIndex = 0;
 
-  openEntityDetailsDialog() {
-    this.entityDialog.open(this.ontologyLabels, this.selectedEntity.iri);
+  openEntityEditorDialog() {
+    this.entityEditorDialogService.open(this.ontologyLabels, this.selectedEntity.iri);
   }
 
   private entitiesChangedSub?: Subscription;
@@ -83,7 +83,7 @@ export class GestionRessourcesComponent implements OnInit, OnDestroy {
     private ontologyService: GestionRessourcesService,
     private cdr: ChangeDetectorRef,
     public  router:         Router,
-    private entityDialog: EntityDetailsDialogService
+    private entityEditorDialogService: EntityEditorDialogService
 
   ) {}
 
@@ -196,7 +196,7 @@ export class GestionRessourcesComponent implements OnInit, OnDestroy {
   handleChildData(data: any) {
     console.log('Received from child:', data);
     this.selectedEntity = { ...data }; // nouvelle ref
-    this.openEntityDetailsDialog();
+    this.openEntityEditorDialog();
     this.detailTab = 'ric';
     this.cdr.markForCheck();            
   }
