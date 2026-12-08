@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="880" viewBox="0 0 1220 880"
+     font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+  </defs>
+  <rect width="1220" height="880" fill="#ffffff"/>
+
+  <!-- RDF store -->
+  <text x="560" y="78" text-anchor="middle" font-size="26" font-weight="bold" fill="#1e293b">Project RDF store</text>
+  <circle cx="560" cy="420" r="320" fill="#f1f5f9" stroke="#64748b" stroke-width="3"/>
+
+  <!-- internal data source -->
+  <circle cx="440" cy="330" r="110" fill="#dcfce7" fill-opacity="0.85" stroke="#16a34a" stroke-width="3"/>
+  <!-- pencil -->
+  <g transform="translate(398,265) rotate(-35)">
+    <rect x="-30" y="-7" width="46" height="14" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+    <rect x="-40" y="-7" width="10" height="14" fill="#f472b6" stroke="#854d0e" stroke-width="2"/>
+    <polygon points="16,-7 32,0 16,7" fill="#fde68a" stroke="#854d0e" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="27,-2.3 32,0 27,2.3" fill="#1e293b"/>
+  </g>
+  <text x="440" y="466" text-anchor="middle" font-size="18" font-weight="bold" fill="#166534">Internal data source</text>
+  <text x="440" y="488" text-anchor="middle" font-size="15" fill="#166534">(editable)</text>
+
+  <!-- external data source A, with dots -->
+  <circle cx="700" cy="290" r="95" fill="#dbeafe" fill-opacity="0.85" stroke="#2563eb" stroke-width="3"/>
+  <!-- matching lines (drawn under the circles' dots) -->
+  <g stroke="#9333ea" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round" fill="none">
+    <line x1="490" y1="340" x2="650" y2="300"/>
+    <line x1="450" y1="280" x2="670" y2="258"/>
+    <line x1="470" y1="390" x2="690" y2="330"/>
+  </g>
+
+  <g fill="#15803d">
+    <circle cx="380" cy="322" r="7"/><circle cx="450" cy="280" r="7"/><circle cx="490" cy="340" r="7"/>
+    <circle cx="420" cy="350" r="7"/><circle cx="470" cy="390" r="7"/><circle cx="385" cy="355" r="7"/>
+  </g>
+
+  <g fill="#1d4ed8">
+    <circle cx="670" cy="258" r="7"/><circle cx="722" cy="250" r="7"/><circle cx="742" cy="308" r="7"/>
+    <circle cx="690" cy="330" r="7"/><circle cx="650" cy="300" r="7"/>
+  </g>
+  <text x="700" y="410" text-anchor="middle" font-size="17" font-weight="bold" fill="#1e40af">External source A</text>
+  <text x="700" y="430" text-anchor="middle" font-size="14" fill="#1e40af">(read-only)</text>
+
+  <!-- external data source B -->
+  <circle cx="690" cy="560" r="85" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+  <text x="690" y="556" text-anchor="middle" font-size="17" font-weight="bold" fill="#1e40af">External source B</text>
+  <text x="690" y="578" text-anchor="middle" font-size="14" fill="#1e40af">(read-only)</text>
+
+  <!-- external data source C -->
+  <circle cx="420" cy="590" r="80" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+  <text x="420" y="586" text-anchor="middle" font-size="17" font-weight="bold" fill="#1e40af">External source C</text>
+  <text x="420" y="608" text-anchor="middle" font-size="14" fill="#1e40af">(read-only)</text>
+
+  <!-- applications outside the store -->
+  <g font-size="17" text-anchor="middle">
+    <rect x="1000" y="180" width="190" height="70" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+    <text x="1095" y="211" font-weight="bold" fill="#9a3412">lameta</text>
+    <text x="1095" y="233" font-size="14" fill="#9a3412">(fieldwork metadata)</text>
+
+    <rect x="1000" y="560" width="190" height="70" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+    <text x="1095" y="591" font-weight="bold" fill="#9a3412">Other application</text>
+    <text x="1095" y="613" font-size="14" fill="#9a3412">(via an importer)</text>
+
+    <rect x="40" y="770" width="190" height="70" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+    <text x="135" y="801" font-weight="bold" fill="#9a3412">RDF file</text>
+    <text x="135" y="823" font-size="14" fill="#9a3412">(exported by a tool)</text>
+  </g>
+
+  <!-- data flow: from the application to the data source -->
+  <g stroke="#334155" stroke-width="3" fill="none" marker-end="url(#arrow)">
+    <line x1="998" y1="215" x2="800" y2="265"/>
+    <line x1="998" y1="595" x2="783" y2="571"/>
+    <line x1="210" y1="768" x2="360" y2="652"/>
+  </g>
+  <g font-size="14" fill="#334155" font-style="italic" text-anchor="middle">
+    <text x="905" y="226" transform="rotate(-14 905 226)">import / sync</text>
+    <text x="892" y="574" transform="rotate(6 892 574)">import / sync</text>
+    <text x="268" y="696" transform="rotate(-38 268 696)">import / sync</text>
+  </g>
+
+  <!-- legend -->
+  <g font-size="15" fill="#334155">
+    <circle cx="870" cy="760" r="7" fill="#15803d"/>
+    <circle cx="890" cy="760" r="7" fill="#1d4ed8"/>
+    <text x="910" y="765">entities (IRIs)</text>
+    <line x1="862" y1="792" x2="898" y2="792" stroke="#9333ea" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round"/>
+    <text x="910" y="797">same entity (data matching)</text>
+    <line x1="862" y1="824" x2="898" y2="824" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="910" y="829">data flow into the source</text>
+  </g>
+</svg>

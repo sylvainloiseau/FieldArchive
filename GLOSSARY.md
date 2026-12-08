@@ -1,0 +1,346 @@
+# Glossary
+
+The concepts implemented by FieldArchive and reflected in its pages, dialogs and parameters.
+Terms in *italics* inside a definition have their own entry. Code names (components, files,
+RDF terms) are given in `code` so that a term can be found in the sources.
+
+- [Aim and core objects](#aim-and-core-objects)
+- [Projects and storage](#projects-and-storage)
+- [Data sources](#data-sources)
+- [Importers](#importers)
+- [Ontologies](#ontologies)
+- [Ontology parameters](#ontology-parameters)
+- [Entities and editing](#entities-and-editing)
+- [Data matching](#data-matching)
+- [Questions in natural language](#questions-in-natural-language)
+- [Pages](#pages)
+- [Dialogs](#dialogs)
+
+## Aim and core objects
+
+- **FieldArchive** — a desktop application for describing the archives of linguistic
+  fieldwork (recording sessions, recordings and their files, participants, places,
+  languages…) as RDF, mainly with the *RiC-O* ontology. It brings together metadata already
+  produced by other tools (*external data sources*) and lets the user complete and link it
+  in an editable source of their own (the *internal data source*), within one *project*.
+- **RDF** — the data model of the application: every piece of information is a *triple*
+  (subject, predicate, object). Subjects and predicates are IRIs; objects are IRIs or
+  literals (text, dates, numbers…).
+- **Triple** (statement) — one RDF assertion, e.g. "this recording — has creator — this
+  person". The *Datasources* page shows the number of triples of each data source.
+- **IRI** — the global identifier of an *entity*, a type or a property, e.g.
+  `https://www.ica.org/standards/RiC/ontology#Person`. The entity editor shows the IRI of the
+  entity under its name.
+- **Named graph** (context) — a named subset of the triples of a project. The application
+  keeps each *data source* in its own named graph, and its own bookkeeping in *metadata
+  graphs*, so that each triple can be traced back to where it comes from.
+- **Triple store** — the RDF database of a project (an RDF4J native store on disk). There is
+  one store per project and no other database.
+- **RiC-O** (Records in Contexts – Ontology) — the archival description ontology of the
+  International Council on Archives, the reference ontology of FieldArchive. It is always
+  loaded in every project, comes first in the *TypeNavigator* and in the *ontology tabs*,
+  and is the only ontology read by the *agents* of the natural-language questions.
+- **SPARQL** — the query language of RDF. The *SPARQL page* runs SELECT queries (read) and
+  UPDATE operations (write); the *natural-language questions* are translated into SPARQL.
+
+## Projects and storage
+
+- **Project** — a self-contained archive description: its own *triple store*, its
+  *internal data source*, its *external data sources* and its data matching. Only one
+  project is open at a time; opening a project closes the previous one. Its name appears in
+  the header.
+- **Project prefix** — the IRI namespace of a project (`app:prefix`, e.g.
+  `http://demo.local`). IRIs of new entities are built from it
+  (`<prefix>/<type>/<uuid>`), and so is the default *base IRI* of an external data source.
+- **Project property graph** — the named graph of a project that describes the project
+  itself: its name (`rdfs:label`), description, creation and modification dates and *project
+  prefix*. Graph IRI: `http://cnrs.lacito/app#/projects#<name>/metadata`.
+- **Metadata graph** — the named graph that describes the content of the project: the
+  descriptor of each *data source* (short name, graph, kind, editability, path, *importer*,
+  *importer options*, *base IRI*, last synchronisation, *last import*) and the declared
+  ontology namespaces. Graph IRI: `http://cnrs.lacito/app#/context/metadata`. Not to be
+  confused with the *project property graph*.
+- **Application configuration directory** (data directory, `FIELD_ARCHIVE_DATA`) — the
+  per-user directory where FieldArchive keeps its data, at the standard location of the
+  operating system for application data (`~/Library/Application Support/…` on macOS,
+  `%APPDATA%\…` on Windows, `~/.config/…` on Linux). It contains `projects/` (one directory
+  per project), `ricImporterPlugins/` (the *user plugin directory*) and `settings/` (the API
+  keys saved from the question dialog). The ontology files and the *ontology parameters*
+  are **not** there: they are shipped inside the application.
+- **Project directory** — `projects/<name>/` in the *application configuration directory*:
+  the triple store (`store/`), the *matching links* (`data_matching.json`), the *matching
+  configuration* (`matching-configuration.json`, when it differs from the default) and the
+  *question history* (`natural_language_query_history.json`).
+- **Backup** — a zip of a project, made and restored from the *Projects* page: the
+  *internal data source*, both metadata graphs and the `owl:sameAs` graph of the data
+  matching as TriG, plus the matching links and configuration and the question history.
+  External data sources and RiC-O are not in a backup: after a restore, the external sources
+  must be *re-synchronised* (until then their matching links show as *orphaned*).
+- **Internal export** — the *internal data source* alone, as a Turtle file.
+
+## Data sources
+
+- **Data source** — a set of triples of a project kept in its own *named graph*, with a
+  descriptor in the *metadata graph*. Identified by its *short name*. Each value shown in
+  the entity editor carries a *source badge* naming the data source it comes from.
+- **Short name** — the identifier of a data source, unique in the project. It names the
+  graph (`urn:datasource:<shortName>`) and cannot be changed once the source exists.
+- **Internal data source** — the single editable data source of a project, named
+  `<projectName>_internal`. Everything created or edited in FieldArchive (entities, types,
+  property values, SPARQL updates) is written there, and only there.
+- **External data source** — a read-only data source filled by an *import* from data
+  produced by another tool: an RDF file, or a folder or file read by an *importer plugin*
+  (e.g. a lameta project). Its triples are never edited in FieldArchive; they are replaced
+  as a whole at each *re-synchronisation*. An entity may have triples in an external source
+  and in the internal source at once: the external values are shown read-only, and the user
+  completes the entity in the internal source.
+- **Synchronisation** (re-sync, re-import) — replacing the content of an external data
+  source with a new import from its recorded *path* (or a new file). It runs in one
+  transaction: if the import fails, the previous content is kept.
+- **Path** (source location) — the file or folder an external data source was imported
+  from, recorded so that it can be re-synchronised without choosing it again.
+- **Editable** — the property of a data source whose triples can be changed in the
+  application: the internal data source is editable, external data sources are not.
+  Likewise, an *entity* is editable when it has at least one triple in the internal source.
+
+## Importers
+
+- **Importer** — the way an external data source is filled, chosen in the *Import with*
+  drop-down of the *Datasources* page: an *importer plugin*, or *Sync with an RDF file*.
+  Recorded in the source's descriptor (`app:sourceTool`).
+- **Sync with an RDF file** — the built-in importer: reads an RDF file (Turtle, RDF/XML,
+  N-Triples, TriG, JSON-LD…, the format being guessed from the file extension). Triples of
+  a quad file are all moved into the source's graph.
+- **Importer plugin** — a jar that converts the data of another tool into RDF (RiC-O) for
+  FieldArchive, implementing the *ricImporterPlugin* API (`RdfConverterProvider`). Its
+  output is streamed directly into the source's graph, with no intermediate file. The
+  plugin `lameta2rico`, for lameta projects, is bundled with the application.
+- **Plugin input kind** — whether a plugin reads a file, a folder or either
+  (`InputKind`); it decides whether the form offers *Choose file…* or *Choose folder…*.
+- **Plugin directories** — the two directories scanned for plugins, at startup and on
+  *Rescan*: the bundled one (`ricImporterPlugins` next to the backend, shipped with the
+  application) and the *user plugin directory*, `ricImporterPlugins/` in the *application
+  configuration directory*. When both contain a plugin with the same name, the user's one
+  is used. Each jar (or each subdirectory of jars) is one plugin.
+- **Rescan** — reloads the plugin directories without restarting the application, e.g.
+  after dropping a plugin in the user plugin directory.
+- **Plugin problem** — a jar that could not be loaded (not a valid jar, no plugin inside,
+  duplicate or reserved name, missing classes); listed on the *Datasources* page instead
+  of stopping the application.
+- **Missing plugin** — an external data source whose recorded importer matches no loaded
+  plugin (for instance a plugin removed, or an older value such as "Gramps"). Marked "⚠" in
+  the source list; its edit panel disables the drop-down and offers *Open the plugin
+  directory*, *Rescan* and *Turn the value to raw RDF* (switch the source to *Sync with an
+  RDF file*).
+- **Importer options** — the parameters declared by a plugin (name, description, default
+  value), edited per data source; only the values that differ from the default are stored.
+- **Base IRI** — the namespace a plugin uses to build the IRIs of the entities it creates.
+  Prefilled with `<project prefix>/source/<shortName>` and editable, it should not change
+  after the first import: the same input then always yields the same IRIs, which keeps the
+  internal triples and the matching links that point to them valid. A warning is shown when
+  it is changed.
+- **Last import** — what the last import recorded: importer and its version, number of
+  triples, date, input, and the *import warnings*. Shown in the detail panel of the source.
+- **Import warnings** — the problems reported by a plugin while converting (e.g. a field it
+  could not interpret); the import still succeeds. Shown after the import and in *Last
+  import*.
+
+## Ontologies
+
+- **Ontology** (vocabulary) — a set of types (classes) and properties identified by a
+  namespace, e.g. RiC-O, FOAF, SKOS. Types are given to entities with `rdf:type`.
+- **DefinedOntologies** — the ontologies the application understands: those having
+  **both** an ontology file (OWL/RDFS) and an entry in the *ontology parameters* file, both
+  shipped with the application (`Backend/src/main/resources/ontologies/`). An ontology with
+  only one of the two is ignored. Currently: RiC-O, FOAF, SKOS, PNV, BIO, BIBO, BIBFRAME.
+  Only their types and properties can be offered in the *TypeSelectorDialog* and the
+  *PropertySelectorDialog*, because the application knows them from the parsed file
+  (domains, ranges, cardinalities, class hierarchy). Adding one means adding both the file
+  and the parameters, then restarting the application.
+- **UsedOnlyOntologies** — the ontologies found in the data of a project (typically brought
+  by an *external data source*) that are not *DefinedOntologies*. Their values are shown in
+  the entity editor, but none of their types or properties can be added, since nothing is
+  known about them. Their types are not listed in the *TypeNavigator* either.
+- **ProjectOntologies** — the ontologies a project uses: RiC-O (always loaded), plus the
+  ontologies whose types (objects of `rdf:type`) or properties occur in the data, whether
+  defined or used only. An external data source may bring any ontology, so the project
+  ontologies cannot be known in advance. A *DefinedOntology* not found in the data is not
+  a project ontology, but remains available for editing.
+- **Class hierarchy** — the superclasses of each type, read from the ontology file. It lets
+  the editor offer, for an entity of a type, the properties declared on its superclasses
+  (e.g. the `rico:Agent` properties for a `rico:Person`).
+- **Domain / range** — the type a property applies to, and the type (or literal datatype)
+  of its values. The domain decides which properties are offered for an entity; the range
+  decides the widget (text, date, number, list of entities) and the type of entity that
+  *Create* makes for a value.
+- **Object property / data property** — a property whose values are entities (IRIs) or
+  literals (text, dates…).
+
+## Ontology parameters
+
+- **OntologiesParameters** (`ontologies/configuration.json`) — the parameter file of the
+  *DefinedOntologies*, keyed by namespace. For each ontology it declares that it can be used
+  for editing (with its file, name, description and URL) and how it is presented, through
+  the blocks below. Shipped with the application and read at startup.
+- **mainTypes** — the most important types of an ontology, offered first: in the
+  *TypeNavigator* (even when no entity has them yet), in the *TypeSelectorDialog*, and as
+  the first range filters of the *PropertySelectorDialog*. For RiC-O: Activity, Person,
+  Record, Instantiation, Place.
+- **mainTerminologies** — the types whose entities form controlled vocabularies of
+  reusable values, e.g. `rico:ActivityType`, `rico:ContentType`, `rico:Language`: a value
+  is created once and then chosen in the lists of the entity editor. They have their own
+  section in the TypeNavigator and the TypeSelectorDialog.
+- **mainProperties** — per type (by local name), the properties to show for every entity of
+  that type or of a subtype, even before they have a value: a form template for the type.
+  Shown in the entity editor under the name, before the *other properties*.
+- **removeProperty** — the properties (by local name) never offered in the
+  *PropertySelectorDialog*, typically inverse properties that duplicate another one (e.g.
+  `rico:isCreatorOf`, inverse of `rico:hasCreator`).
+- **contextProperty** — the description of RiC-O relation classes (e.g. a participation
+  with a role) meant to be offered as a single property; declared in the file but not used
+  by the application yet.
+
+## Entities and editing
+
+- **Entity** — anything described in a project, identified by an IRI: a person, a session,
+  a recording, a place, a language… It is the subject of triples, possibly in several data
+  sources at once; the editor shows them merged.
+- **Type** — a class given to an entity with `rdf:type`. An entity may have several types,
+  at most one per ontology. *Not typed* entities have none.
+- **Name** (display name) — the label of an entity, read from `rico:name`, `rdfs:label`,
+  `dcterms:title` or `foaf:name`, in that order; shown in lists, the editor header and the
+  entity choices.
+- **Internal / external value** — a value stored in the internal data source (editable) or
+  in an external one (read-only, with the *source badge* of its source).
+- **Source badge** — the small label next to a value or a type naming the data source it
+  comes from.
+- **Same as** — the IRIs of other data sources that denote the same entity, from the *data
+  matching*; shown read-only in the entity editor header.
+- **Ontology tab** — one tab of the entity editor per *DefinedOntology*, labelled with the
+  number of properties having a value. A property can be added in a tab only when the
+  entity has a type of that ontology.
+- **Other properties** — the properties of an entity not listed in the *mainProperties* of
+  its types.
+- **Bookkeeping triples** — dates maintained by the application whatever the way of writing
+  (editor, SPARQL update, question): `dcterms:created` and `dcterms:modified` on internal
+  entities, and the modification date of the internal data source.
+- **File link** — a property value holding the path of a local file (recording, image,
+  PDF…), which can be previewed in the *File viewer*.
+- **Displayed entity** — the entity currently shown in the *entity editor*.
+- **Entity navigation history** — the entities shown before the displayed entity in the
+  entity editor (by following a linked entity or a *Same as*), for its *Back* button.
+- **Type chip** — one type of the displayed entity in the editor header, with its *source
+  badge* when it is external. The internal type chips are the complete list of internal
+  types saved with the entity.
+- **Name field** — the dedicated field for `rico:name` at the top of the RiC-O *ontology
+  tab*, shown (empty if need be) whether or not the entity has a name.
+- **Main property row** — a row of an ontology tab built from the *mainProperties* of the
+  entity's types (or their superclasses), shown even when the entity has no value for it
+  yet (an empty placeholder).
+- **Linked entity** — the entity an IRI value of an *object property* points to; clicking it
+  opens it in the editor.
+- **Range candidates** — the entities offered in the drop-down of an object property: those
+  whose type is in the property's *range* (or a subtype of it), grouped by type, loaded once
+  per set of ranges.
+- **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
+  (`GET /ontology/types`), keyed by namespace: parameters, types, properties and *class
+  hierarchy*. It feeds the TypeNavigator and the entity editor. Not to be confused with the
+  ontology *labels* (namespace → short name).
+
+## Data matching
+
+- **Data matching** — finding, reviewing and recording the IRIs of different data sources
+  that denote the same entity (e.g. the same speaker in a lameta project and in another
+  catalogue). The result is written as `owl:sameAs` triples, so that queries can follow
+  an entity across sources.
+- **Source pair** — two data sources compared by a *matching run*; the *Data matching* page
+  lists them with their counts of links. A pair is *stale* when one of its sources changed
+  after its last run.
+- **Matching run** — the automatic comparison of the entities of a source pair, producing
+  *proposed* links with a score. A new run replaces only the proposed links of the pair;
+  decisions are kept.
+- **Match link** — a recorded relation between two IRIs of two data sources. Its status is
+  *proposed* (by a run, to be reviewed), *accepted*, *rejected*, *manual* (made by the user)
+  or *inferred* (deduced from the others: if A = B and B = C, then A = C).
+- **Cluster** — the set of IRIs linked together by confirmed links: they all denote one
+  entity. A cluster holds at most one IRI per data source and never two IRIs whose link was
+  rejected; a change that would break this is refused.
+- **Orphaned link** — a link to an IRI that no longer exists in its data source (e.g. after
+  a re-import or before re-syncing a restored backup).
+- **Score** — the similarity of two entities, the weighted mean of the scores of their
+  comparable *concepts*.
+- **Matching configuration** — how entities are compared, edited on the *Matching settings*
+  page; the default one is shipped with the application, a modified one is stored in the
+  project.
+- **Type group** — a set of equivalent types across ontologies (e.g. `rico:Person` and
+  `foaf:Person`): only entities of the same group are compared.
+- **Concept** — one aspect compared within a type group (name, birth date…), with the
+  predicates that carry it, a *comparator*, a weight, and whether it is *required* (no
+  match without it) or *blocking* (used to pick the candidate pairs, so that not every
+  pair of entities has to be compared).
+- **Comparator** — how two values of a concept are compared: exact, string, name, text,
+  date, number, linked entity (compared through its name or date), or automatic
+  (chosen from the kind of values).
+
+## Questions in natural language
+
+- **Question** — a request in plain language typed in the header field (or the question
+  dialog), translated into a SPARQL query or update by an *agent*. Nothing runs until the
+  user confirms; an update can only write in the internal data source.
+- **Agent** — the translator chosen in the question dialog: Claude, OpenAI, a local model
+  (Ollama), or the built-in pattern-based translator (no AI), which also reuses past
+  questions of the same shape.
+- **Proposal** — the agent's answer: the query, an explanation and the entities it looked
+  up; it can be run, applied, or opened in the SPARQL page.
+- **Clarification** — a question the agent asks back when the request is ambiguous (which
+  entity, which encoding).
+- **Question history** — the questions run successfully in the project, used for the
+  autocomplete of the header field and as examples for the agents.
+
+## Pages
+
+- **Projects page** (`gestion-projets`, the home page) — lists the projects; creates,
+  opens, renames, deletes them; imports and exports *backups* and the *internal export*.
+- **Datasources page** (`gestion-sources`) — lists the data sources of the project with
+  their importer and number of triples; creates, edits, re-synchronises and deletes the
+  external data sources; opens the *Data matching* page.
+- **Entities page** (`gestion-ressources`) — the main workspace: the *TypeNavigator* on the
+  left, the list of the entities of the selected type on the right (`liste-entites`), from
+  which entities are created and opened in the *entity editor*.
+- **TypeNavigator** — the collapsible list on the left of the Entities page, grouping types
+  by *DefinedOntology* (RiC-O first and expanded) into *mainTypes*, used types and
+  *mainTerminologies*, plus *Not typed*. It is meant for browsing the existing entities: it
+  shows the types actually used in the project and the configured main types and
+  terminologies, not every type of the ontologies.
+- **SPARQL page** — an editor to run SPARQL queries and updates on the project.
+- **Data matching page** — the review of the matching: the *source pairs*, then the links
+  of the selected pair by status, with their evidence, keyboard review and bulk accept.
+- **Matching settings page** — edits the *matching configuration*: type groups, concepts,
+  coverage of the predicates in the data, a preview of the results, a JSON view, import and
+  export.
+- **File viewer** (`/files`, also a dialog) — previews a local image, video, audio file or
+  PDF; choosing a file only works in the desktop application.
+
+## Dialogs
+
+- **Entity editor** (`entity-editor-dialog`) — the dialog that shows and edits one entity: name
+  and IRI, *Same as*, type chips, then one *ontology tab* per DefinedOntology with the
+  *mainProperties* and *other properties*. A value pointing to an entity is chosen in a
+  list of the entities of the property's range, or created on the spot (*Create*).
+- **TypeSelectorDialog** (*New entity* / *Edit the types*, `create-entity`) — chooses the
+  types of an entity, an ontology then a type (main types, used types, terminologies,
+  others), at most one type per ontology; when creating an entity, also asks its name. It
+  offers only the types of the *DefinedOntologies*: types of other ontologies are not
+  available.
+- **PropertySelectorDialog** (*Add a property*, `rico-properties`) — offers the properties
+  of the current tab's ontology whose domain is one of the entity's types or their
+  superclasses, minus the properties already present and those in *removeProperty*; it can
+  be filtered by kind of value (text, or entities of a given type).
+- **Choose a type** (`range-selection-dialog`) — asks which type to create when *Create* is
+  used on a property whose range allows several types.
+- **Ask about this project** (`nl-query-dialog`) — the *question* dialog: agent and API
+  keys, question, *proposal*, *clarifications*, run or apply, history.
+- **Matching dialogs** — compare two entities side by side, make a *manual* link, show the
+  *clusters*, and confirm a link change that has side effects on other links.
+- **Confirm dialog** — the shared confirmation before a deletion or another irreversible
+  change.

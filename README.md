@@ -4,14 +4,27 @@ Manage and describe linguistic fieldwork archives using RDF.
 
 ![Editing entity](Doc/img/EntityDetail.png)
 
-## Features
+## Scenario
 
+This application help describe and organize the documents, pieces of data and artifacts collected and created during fieldwork by scientific such as linguists and anthropologists: specimen, media, photo, drawings, booknotes, biographic information, information regarding places, groups, event, etc. All this information form a network of connected entities: people with event, with document, photo, etc.
+
+Most of this information cannot be described and stay in boxes. Other are described in dedicated applications that cannot be connected together (biographic database, photo collection management system, etc.)
+
+FieldArchive help aggregating the information that you have entered in your favorite applications, to complete them with information you enter in FieldArchive, and to connect everything together, in order to create a searchable, discoverable and archivable data set. 
+
+## Key features
+
+- Use the [RiC ontology](https://www.ica.org/standards/RiC/RiC-O_1-1.html) as well as a couple of other popular ontologies out of the box
 - Create and manage projects.
-- Define optional *ExternalDataSources* for your project: an ExternalDataSource is an RDF file exported from another application (a photo database manager, etc.) that you can import into FieldArchive. Such a dataset is not editable within FieldArchive, but you can replace it with a fresh import (syncing) so that it reflects the changes you have made in the third-party application.
-- Perform *record linkage* (matching, deduplication) between corresponding entities in different ExternalDataSources, producing an aggregated description of the places, persons, events, documents and realia coming from various annotation tools.
-- Extend the application with additional RDF ontologies (for complex biographical information, detailed proper-name descriptions, etc.): the ontologies are loaded by the application at startup, and the types and properties they define become available in every editing form.
 - Create and edit entities (person, place, document, event, etc.) within the app.
-- Query the data with SPARQL.
+- Define optional *ExternalDataSources* for your project: an ExternalDataSource consist of data that are imported from another application (a photo database manager, etc.) that are read-only in FieldArchive and compartimented: you can drop it, replace it with a fresh import -- so that it reflects the changes you have made in the third-party application -- and so on.
+- Perform *record linkage* (matching, deduplication) in order to identify IRI that describe identical entities in the different DataSources, producing an aggregated description of the places, persons, events, documents and realia coming from various annotation tools.
+- Extend the application with additional RDF ontologies (for complex biographical information, detailed proper-name descriptions, etc.): the ontologies are loaded by the application at startup, and the types and properties they define become available in every editing form.
+- Query the data with SPARQL, use an LLM to generate SPARQL query from natural language query
+
+The following graphic illustrates how various data sources are aggregated: the internal one (writable in the application), and the ones resulting from syncing with other app. All data sources describe entities (the data point); some of them are identical across data sources (the same person, media, or place referred to from various app) and can be associated (dotted lines).
+
+![DataSources](Doc/img/DataSourceGraph.png)
 
 See the [manual](Doc/Manual.md)
 
