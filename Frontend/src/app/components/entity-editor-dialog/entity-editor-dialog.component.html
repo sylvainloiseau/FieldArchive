@@ -83,14 +83,14 @@
     <mat-tab *ngFor="let ontologyTab of ontologyCatalog | keyvalue:compareOntologiesRicoFirstThenByName">
       <ng-template mat-tab-label>
         {{ $any(ontologyTab.value).name }}
-        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.value) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400">{{ propertiesWithValueCount }}</span>
+        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.key) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400">{{ propertiesWithValueCount }}</span>
       </ng-template>
 
       <div class="p-4">
         <div class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
 
           <!-- Name field (rico:name, always shown first) -->
-          <ng-container *ngIf="$any(ontologyTab.value).namePropertyOfDisplayedEntity as ricoNameProperty">
+          <ng-container *ngIf="ontologyTabContentByNamespace[ontologyTab.key]?.namePropertyOfDisplayedEntity as ricoNameProperty">
             <div class="flex items-center justify-between mt-2 mb-1">
               <span class="section-label">Name</span>
               <span
@@ -107,9 +107,9 @@
           </ng-container>
 
           <!-- Main property rows -->
-          <ng-container *ngIf="hasMainPropertyRows($any(ontologyTab.value).mainPropertyRowsOfDisplayedEntityByType)">
+          <ng-container *ngIf="hasMainPropertyRows(ontologyTabContentByNamespace[ontologyTab.key]?.mainPropertyRowsOfDisplayedEntityByType)">
             <div class="section-label mt-5 mb-1">Main properties</div>
-            <ng-container *ngFor="let mainPropertyRowsOfOneType of $any(ontologyTab.value).mainPropertyRowsOfDisplayedEntityByType | keyvalue">
+            <ng-container *ngFor="let mainPropertyRowsOfOneType of ontologyTabContentByNamespace[ontologyTab.key]?.mainPropertyRowsOfDisplayedEntityByType | keyvalue">
               <ng-container *ngFor="let property of $any(mainPropertyRowsOfOneType).value">
                 <ng-container *ngTemplateOutlet="propertyRowTemplate; context: {
                   $implicit: property,
@@ -123,9 +123,9 @@
 
           <!-- Other properties -->
           <div class="section-label mt-5 mb-1">
-            <span *ngIf="hasMainPropertyRows($any(ontologyTab.value).mainPropertyRowsOfDisplayedEntityByType)">Other </span><span>Properties</span>
+            <span *ngIf="hasMainPropertyRows(ontologyTabContentByNamespace[ontologyTab.key]?.mainPropertyRowsOfDisplayedEntityByType)">Other </span><span>Properties</span>
           </div>
-          <ng-container *ngFor="let property of $any(ontologyTab.value).otherPropertiesOfDisplayedEntity">
+          <ng-container *ngFor="let property of ontologyTabContentByNamespace[ontologyTab.key]?.otherPropertiesOfDisplayedEntity">
             <ng-container *ngTemplateOutlet="propertyRowTemplate; context: {
               $implicit: property,
               propertyLabel: property.predicateLabel || property.predicateLocalName,
@@ -133,7 +133,7 @@
               showLinkPickerWithoutValue: false
             }"></ng-container>
           </ng-container>
-          <p *ngIf="!$any(ontologyTab.value).otherPropertiesOfDisplayedEntity?.length" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
+          <p *ngIf="!ontologyTabContentByNamespace[ontologyTab.key]?.otherPropertiesOfDisplayedEntity?.length" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
             No other property.
           </p>
 

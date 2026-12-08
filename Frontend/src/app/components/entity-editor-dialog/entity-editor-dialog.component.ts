@@ -45,6 +45,19 @@ interface RangeCandidates {
   allCandidateEntities: any[];
 }
 
+/**
+ * What one ontology tab shows for the displayed entity. Kept by the component, keyed by
+ * ontology namespace: the ontology catalog it receives is only read, never written.
+ */
+interface OntologyTabContent {
+  /** rico:name, shown in the name field (RiC-O tab only), or null. */
+  namePropertyOfDisplayedEntity: any | null;
+  /** The main property rows, keyed by the local name of the configured type. */
+  mainPropertyRowsOfDisplayedEntityByType: Record<string, any[]>;
+  /** The entity's other properties in this ontology. */
+  otherPropertiesOfDisplayedEntity: any[];
+}
+
 @Component({
   selector: 'app-entity-editor-dialog',
   standalone: true,
@@ -67,8 +80,13 @@ export class EntityEditorDialogComponent implements OnInit {
 
   private readonly RICO_NAME_PROPERTY_IRI = 'https://www.ica.org/standards/RiC/ontology#name';
 
-  initialEntityIri: string = "";
-  ontologyCatalog: Record<string, any> = {};
+  /** The IRI the editor was opened on; navigation changes displayedEntity, not this. */
+  readonly initialEntityIri: string;
+  /** The ontology catalog (GET /ontology/types), keyed by namespace: only read. */
+  readonly ontologyCatalog: Record<string, any>;
+
+  /** The content of each ontology tab for the displayed entity (see distributeEntityPropertiesIntoOntologyTabs). */
+  ontologyTabContentByNamespace: Record<string, OntologyTabContent> = {};
 
   entityNavigationHistory = new Stack<any>();
 
@@ -123,8 +141,8 @@ export class EntityEditorDialogComponent implements OnInit {
    * label properties, else its IRI.
    */
   get displayedEntityName(): string {
-    for (const ontologyCatalogEntry of Object.values<any>(this.ontologyCatalog ?? {})) {
-      const nameValue = (ontologyCatalogEntry?.namePropertyOfDisplayedEntity?.values ?? []).find((value: any) => !this.isBlankValue(value?.value));
+    for (const ontologyTabContent of Object.values(this.ontologyTabContentByNamespace)) {
+      const nameValue = (ontologyTabContent.namePropertyOfDisplayedEntity?.values ?? []).find((value: any) => !this.isBlankValue(value?.value));
       if (nameValue) return nameValue.value;
     }
     const FALLBACK_LABEL_PREDICATE_IRIS = [
@@ -141,13 +159,14 @@ export class EntityEditorDialogComponent implements OnInit {
   }
 
   /** Number of the displayed entity's properties with a value in one ontology tab (shown in the tab label). */
-  countPropertiesWithValueInOntologyTab(ontologyCatalogEntry: any): number {
+  countPropertiesWithValueInOntologyTab(ontologyNamespace: string): number {
+    const ontologyTabContent = this.ontologyTabContentByNamespace[ontologyNamespace];
     const propertyHasNonBlankValue = (property: any) => (property?.values ?? []).some((value: any) => !this.isBlankValue(value?.value));
-    let propertiesWithValueCount = (ontologyCatalogEntry?.otherPropertiesOfDisplayedEntity ?? []).filter(propertyHasNonBlankValue).length;
-    for (const mainPropertyRowsOfOneType of Object.values<any>(ontologyCatalogEntry?.mainPropertyRowsOfDisplayedEntityByType ?? {})) {
+    let propertiesWithValueCount = (ontologyTabContent?.otherPropertiesOfDisplayedEntity ?? []).filter(propertyHasNonBlankValue).length;
+    for (const mainPropertyRowsOfOneType of Object.values<any>(ontologyTabContent?.mainPropertyRowsOfDisplayedEntityByType ?? {})) {
       if (Array.isArray(mainPropertyRowsOfOneType)) propertiesWithValueCount += mainPropertyRowsOfOneType.filter(propertyHasNonBlankValue).length;
     }
-    if (propertyHasNonBlankValue(ontologyCatalogEntry?.namePropertyOfDisplayedEntity)) propertiesWithValueCount++;
+    if (propertyHasNonBlankValue(ontologyTabContent?.namePropertyOfDisplayedEntity)) propertiesWithValueCount++;
     return propertiesWithValueCount;
   }
 
@@ -197,13 +216,9 @@ export class EntityEditorDialogComponent implements OnInit {
     return rangeCandidate.iri;
   }
 
+  /** A new empty value can be added once every existing value of the property is filled in. */
   canAddEmptyLiteralValue(literalProperty : any) : boolean {
-    for (const existingValue of literalProperty.values) {
-      if (!existingValue.value || existingValue.value.trim() === '') {
-        return false;
-      }
-    }
-    return true;
+    return !literalProperty.values.some((existingValue: any) => this.isBlankValue(existingValue.value));
   }
 
   addEmptyLiteralValue(literalProperty: any) {
@@ -438,15 +453,16 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
    * is only read, never modified, so nothing carries over from one entity to the next.
    * rico:name is never placed here: it has its own field (see moveRicoNamePropertyToNameField).
    */
-  buildMainPropertyRowsOfDisplayedEntity(displayedEntity: any, ontologyCatalog: any) {
+  buildMainPropertyRowsOfDisplayedEntity(ontologyCatalog: any) {
 
     for (const [ontologyNamespace, ontologyCatalogEntry] of Object.entries<any>(ontologyCatalog)) {
 
       const configuredMainPropertiesByType = ontologyCatalogEntry?.mainProperties;
       const propertyDefinitionsOfOntology: any[] = ontologyCatalogEntry?.properties?.value || [];
-      const otherPropertiesOfDisplayedEntity: any[] = ontologyCatalogEntry?.otherPropertiesOfDisplayedEntity || [];
+      const ontologyTabContent = this.ontologyTabContentOf(ontologyNamespace);
+      const otherPropertiesOfDisplayedEntity: any[] = ontologyTabContent.otherPropertiesOfDisplayedEntity;
 
-      ontologyCatalogEntry.mainPropertyRowsOfDisplayedEntityByType = {};
+      ontologyTabContent.mainPropertyRowsOfDisplayedEntityByType = {};
 
       if (!configuredMainPropertiesByType || typeof configuredMainPropertiesByType !== 'object') {
         continue;
@@ -529,7 +545,6 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
             domainLocalName: propertyDefinition.domainLocalName,
             datatypeCategory: propertyDefinition.datatypeCategory,
             datatypeUri: propertyDefinition.datatypeUri,
-            lang: propertyDefinition.lang,
           };
 
           if (existingPropertyOfEntity) {
@@ -547,8 +562,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         }
 
         if (mainPropertyRowsOfThisType.length) {
-          ontologyCatalogEntry.mainPropertyRowsOfDisplayedEntityByType[configuredTypeLocalName] = [
-            ...(ontologyCatalogEntry.mainPropertyRowsOfDisplayedEntityByType[configuredTypeLocalName] || []),
+          ontologyTabContent.mainPropertyRowsOfDisplayedEntityByType[configuredTypeLocalName] = [
+            ...(ontologyTabContent.mainPropertyRowsOfDisplayedEntityByType[configuredTypeLocalName] || []),
             ...mainPropertyRowsOfThisType
           ];
         }
@@ -581,41 +596,37 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
                       entityProperty.domainLocalName = propertyDefinition.domainLocalName;
                       entityProperty.datatypeCategory = propertyDefinition.datatypeCategory;
                       entityProperty.datatypeUri = propertyDefinition.datatypeUri;
-                      entityProperty.lang = propertyDefinition.lang;
                   }
               }
           }
       }
 
-      this.buildMainPropertyRowsOfDisplayedEntity(
-          displayedEntity,
-          ontologyCatalog
-      );
+      this.buildMainPropertyRowsOfDisplayedEntity(ontologyCatalog);
 
       console.log("DISPLAYED ENTITY WITH ONTOLOGY DEFINITIONS :", displayedEntity);
-      console.log("ONTOLOGY CATALOG WITH MAIN PROPERTY ROWS :", ontologyCatalog);
+      console.log("ONTOLOGY TABS WITH MAIN PROPERTY ROWS :", this.ontologyTabContentByNamespace);
   }
 
   distributeEntityPropertiesIntoOntologyTabs(entityProperties : any[], ontologyCatalog : any) : void {
 
-    for (const [ontologyNamespace, ontologyCatalogEntry] of Object.entries<any>(ontologyCatalog)) {
-      ontologyCatalogEntry.otherPropertiesOfDisplayedEntity = [];
-      ontologyCatalogEntry.namePropertyOfDisplayedEntity = null;
+    this.ontologyTabContentByNamespace = {};
+    for (const ontologyNamespace of Object.keys(ontologyCatalog)) {
+      this.ontologyTabContentByNamespace[ontologyNamespace] = this.emptyOntologyTabContent();
     }
 
 
     for (const entityProperty of entityProperties) {
 
-      for(const [ontologyNamespace, ontologyCatalogEntry] of Object.entries<any>(ontologyCatalog)){
+      for(const ontologyNamespace of Object.keys(ontologyCatalog)){
         if (entityProperty.predicate.startsWith(ontologyNamespace)){
           entityProperty.predicateLocalName = this.localNameOfIri(entityProperty.predicate);
-          ontologyCatalogEntry.otherPropertiesOfDisplayedEntity.push(entityProperty);
+          this.ontologyTabContentByNamespace[ontologyNamespace].otherPropertiesOfDisplayedEntity.push(entityProperty);
         }
 
       }
     }
 
-    console.log("ONTOLOGY CATALOG WITH THE ENTITY'S PROPERTIES :" ,ontologyCatalog);
+    console.log("ONTOLOGY TABS WITH THE ENTITY'S PROPERTIES :" ,this.ontologyTabContentByNamespace);
   }
 
   /**
@@ -628,7 +639,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
     for (const [ontologyNamespace, ontologyCatalogEntry] of Object.entries<any>(ontologyCatalog)) {
 
-      const otherPropertiesOfDisplayedEntity: any[] = ontologyCatalogEntry?.otherPropertiesOfDisplayedEntity || [];
+      const ontologyTabContent = this.ontologyTabContentOf(ontologyNamespace);
+      const otherPropertiesOfDisplayedEntity: any[] = ontologyTabContent.otherPropertiesOfDisplayedEntity;
       const propertyDefinitionsOfOntology: any[] = ontologyCatalogEntry?.properties?.value || [];
 
       let ricoNameProperty: any = null;
@@ -643,7 +655,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
       // Defensive: if configuration.json ever lists `name` under mainProperties,
       // splice it out of there too so it is never rendered twice.
-      const mainPropertyRowsByType = ontologyCatalogEntry?.mainPropertyRowsOfDisplayedEntityByType;
+      const mainPropertyRowsByType = ontologyTabContent.mainPropertyRowsOfDisplayedEntityByType;
       if (mainPropertyRowsByType && typeof mainPropertyRowsByType === 'object') {
         for (const mainPropertyRowsOfOneType of Object.values<any>(mainPropertyRowsByType)) {
           if (!Array.isArray(mainPropertyRowsOfOneType)) {
@@ -697,7 +709,6 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
             domainLocalName: ricoNamePropertyDefinition.domainLocalName,
             datatypeCategory: ricoNamePropertyDefinition.datatypeCategory,
             datatypeUri: ricoNamePropertyDefinition.datatypeUri,
-            lang: ricoNamePropertyDefinition.lang,
           },
         };
 
@@ -708,7 +719,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         }
       }
 
-      ontologyCatalogEntry.namePropertyOfDisplayedEntity = ricoNameProperty;
+      ontologyTabContent.namePropertyOfDisplayedEntity = ricoNameProperty;
     }
   }
 
@@ -754,10 +765,17 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   }
 
 
-  ngOnInit(): void {
-    this.ontologyCatalog = this.dialogData.ontologyCatalog;
-    this.initialEntityIri = this.dialogData.initialEntityIri;
+  private emptyOntologyTabContent(): OntologyTabContent {
+    return { namePropertyOfDisplayedEntity: null, mainPropertyRowsOfDisplayedEntityByType: {}, otherPropertiesOfDisplayedEntity: [] };
+  }
 
+  /** The content of one ontology tab, created empty if the tabs were not distributed yet. */
+  private ontologyTabContentOf(ontologyNamespace: string): OntologyTabContent {
+    return this.ontologyTabContentByNamespace[ontologyNamespace]
+      ??= this.emptyOntologyTabContent();
+  }
+
+  ngOnInit(): void {
     console.log("Dialog data:", this.dialogData);
     if (this.initialEntityIri) {
       this.gestionRessourcesService
@@ -907,14 +925,15 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   }
 
 
-  private predicateIrisAlreadyShownInOntologyTab(ontologyCatalogEntry: any): Set<string> {
+  private predicateIrisAlreadyShownInOntologyTab(ontologyNamespace: string): Set<string> {
     const shownPredicateIris = new Set<string>();
+    const ontologyTabContent = this.ontologyTabContentByNamespace[ontologyNamespace];
 
     // 0. rico:name, shown in its own field at the top
-    if (ontologyCatalogEntry?.namePropertyOfDisplayedEntity?.predicate) shownPredicateIris.add(ontologyCatalogEntry.namePropertyOfDisplayedEntity.predicate);
+    if (ontologyTabContent?.namePropertyOfDisplayedEntity?.predicate) shownPredicateIris.add(ontologyTabContent.namePropertyOfDisplayedEntity.predicate);
 
     // 1. Predicates already shown in "main properties" for this entity (per type)
-    const mainPropertyRowsByType = ontologyCatalogEntry?.mainPropertyRowsOfDisplayedEntityByType;
+    const mainPropertyRowsByType = ontologyTabContent?.mainPropertyRowsOfDisplayedEntityByType;
     if (mainPropertyRowsByType && typeof mainPropertyRowsByType === 'object') {
       for (const mainPropertyRowsOfOneType of Object.values<any>(mainPropertyRowsByType)) {
         if (!Array.isArray(mainPropertyRowsOfOneType)) continue;
@@ -926,7 +945,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     }
 
     // 2. Predicates already shown in "other properties"
-    const otherPropertiesOfDisplayedEntity = ontologyCatalogEntry?.otherPropertiesOfDisplayedEntity;
+    const otherPropertiesOfDisplayedEntity = ontologyTabContent?.otherPropertiesOfDisplayedEntity;
     if (Array.isArray(otherPropertiesOfDisplayedEntity)) {
       for (const otherProperty of otherPropertiesOfDisplayedEntity) {
         if (otherProperty?.predicate) shownPredicateIris.add(otherProperty.predicate);
@@ -949,7 +968,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     console.log("ENTITY TYPES : ", displayedEntityTypeIris);
     console.log("ENTITY TYPES WITH SUPERCLASSES : ", typeIrisWithSuperclasses);
 
-    const predicateIrisAlreadyShown = this.predicateIrisAlreadyShownInOntologyTab(this.activeOntologyTab.value);
+    const predicateIrisAlreadyShown = this.predicateIrisAlreadyShownInOntologyTab(this.activeOntologyTab.key);
 
     const addablePropertyDefinitions = this.activeOntologyTab.value.properties.value.filter(
       (propertyDefinition: any) =>
@@ -1089,10 +1108,10 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   /** Loads in advance the range candidates of the object properties of the active tab. */
   private preloadRangeCandidatesOfActiveTab(): void {
-    const activeOntologyCatalogEntry = this.activeOntologyTab?.value;
-    if (!activeOntologyCatalogEntry || !this.displayedEntity) return;
-    const propertiesShownInActiveTab: any[] = [...(activeOntologyCatalogEntry.otherPropertiesOfDisplayedEntity ?? [])];
-    for (const mainPropertyRowsOfOneType of Object.values<any>(activeOntologyCatalogEntry.mainPropertyRowsOfDisplayedEntityByType ?? {})) {
+    if (!this.activeOntologyTab?.value || !this.displayedEntity) return;
+    const activeOntologyTabContent = this.ontologyTabContentByNamespace[this.activeOntologyTab.key];
+    const propertiesShownInActiveTab: any[] = [...(activeOntologyTabContent?.otherPropertiesOfDisplayedEntity ?? [])];
+    for (const mainPropertyRowsOfOneType of Object.values<any>(activeOntologyTabContent?.mainPropertyRowsOfDisplayedEntityByType ?? {})) {
       if (Array.isArray(mainPropertyRowsOfOneType)) propertiesShownInActiveTab.push(...mainPropertyRowsOfOneType);
     }
     for (const shownProperty of propertiesShownInActiveTab) {
