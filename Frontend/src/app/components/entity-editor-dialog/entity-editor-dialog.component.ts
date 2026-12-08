@@ -223,6 +223,12 @@ export class EntityEditorDialogComponent implements OnInit {
 
   addEmptyLiteralValue(literalProperty: any) {
     literalProperty.values.push({kind : 'literal', lang : null, value : '', source : 'internal', isBeingEdited: true, datatype : "http://www.w3.org/2001/XMLSchema#string"});
+    // An empty main property row is a placeholder built by buildMainPropertyRowsOfDisplayedEntity(), absent
+    // from displayedEntity.properties: adopt it, otherwise saveDisplayedEntityToInternalSource() (which
+    // serializes displayedEntity.properties) never saves the value typed in it. Same as addLinkedEntityValue().
+    if (!this.displayedEntity.properties.includes(literalProperty)) {
+      this.displayedEntity.properties.push(literalProperty);
+    }
     console.log("Add an empty literal value: ", literalProperty);
   }
 
