@@ -24,70 +24,71 @@ export interface IriOption {
   standalone: true,
   imports: [CommonModule, FormsModule, MatChipsModule, MatAutocompleteModule, MatFormFieldModule, MatTooltipModule],
   template: `
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full dense">
-      <mat-chip-grid #grid>
-        <mat-chip-row *ngFor="let v of values" (removed)="remove(v)" [matTooltip]="v"
-                      [ngClass]="isUnused(v) ? 'opacity-50' : ''">
-          {{ display(v) }}
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full iri-chip-input--dense">
+      <mat-chip-grid #chipGrid>
+        <mat-chip-row *ngFor="let iri of values" (removed)="removeIri(iri)" [matTooltip]="iri"
+                      [ngClass]="isUnusedInData(iri) ? 'opacity-50' : ''">
+          {{ compactIriForDisplay(iri) }}
           <button matChipRemove aria-label="remove">×</button>
         </mat-chip-row>
-        <input [placeholder]="placeholder" [(ngModel)]="text" [matChipInputFor]="grid" [matAutocomplete]="auto"
-               [matChipInputSeparatorKeyCodes]="separators" (matChipInputTokenEnd)="addTyped($event)">
+        <input [placeholder]="placeholder" [(ngModel)]="typedText" [matChipInputFor]="chipGrid" [matAutocomplete]="iriAutocomplete"
+               [matChipInputSeparatorKeyCodes]="chipSeparatorKeyCodes" (matChipInputTokenEnd)="addTypedIriOrCurie($event)">
       </mat-chip-grid>
-      <mat-autocomplete #auto="matAutocomplete" (optionSelected)="addSelected($event)">
-        <mat-option *ngFor="let o of filtered" [value]="o.iri">
-          <span class="text-sm">{{ o.curie }}</span>
-          <span *ngIf="o.label" class="text-xs text-gray-500"> — {{ o.label }}</span>
-          <span *ngIf="o.hint" class="text-xs text-gray-400 float-right ml-2">{{ o.hint }}</span>
+      <mat-autocomplete #iriAutocomplete="matAutocomplete" (optionSelected)="addSelectedIriOption($event)">
+        <mat-option *ngFor="let iriOption of iriOptionsMatchingTypedText" [value]="iriOption.iri">
+          <span class="text-sm">{{ iriOption.curie }}</span>
+          <span *ngIf="iriOption.label" class="text-xs text-gray-500"> — {{ iriOption.label }}</span>
+          <span *ngIf="iriOption.hint" class="text-xs text-gray-400 float-right ml-2">{{ iriOption.hint }}</span>
         </mat-option>
       </mat-autocomplete>
     </mat-form-field>
   `,
-  styles: [`:host ::ng-deep .dense .mat-mdc-form-field-infix { padding-top: 6px; padding-bottom: 6px; min-height: 0; }`]
+  styles: [`:host ::ng-deep .iri-chip-input--dense .mat-mdc-form-field-infix { padding-top: 6px; padding-bottom: 6px; min-height: 0; }`]
 })
 export class IriChipInputComponent {
   @Input() values: string[] = [];
-  @Input() options: IriOption[] = [];
+  @Input() iriOptions: IriOption[] = [];
   @Input() prefixes: Record<string, string> = {};
   @Input() placeholder = 'Add…';
   @Output() valuesChange = new EventEmitter<string[]>();
 
-  text = '';
-  readonly separators = [ENTER, COMMA];
+  typedText = '';
+  readonly chipSeparatorKeyCodes = [ENTER, COMMA];
 
-  get filtered(): IriOption[] {
-    const t = (this.text || '').toLowerCase();
-    return this.options
-      .filter(o => !this.values.includes(o.iri))
-      .filter(o => !t || o.curie.toLowerCase().includes(t) || (o.label ?? '').toLowerCase().includes(t))
+  get iriOptionsMatchingTypedText(): IriOption[] {
+    const lowerCaseTypedText = (this.typedText || '').toLowerCase();
+    return this.iriOptions
+      .filter(iriOption => !this.values.includes(iriOption.iri))
+      .filter(iriOption => !lowerCaseTypedText || iriOption.curie.toLowerCase().includes(lowerCaseTypedText)
+        || (iriOption.label ?? '').toLowerCase().includes(lowerCaseTypedText))
       .slice(0, 50);
   }
 
-  display(iri: string): string {
+  compactIriForDisplay(iri: string): string {
     return compactIri(iri, this.prefixes);
   }
 
-  isUnused(iri: string): boolean {
-    return !!this.options.find(o => o.iri === iri)?.unused;
+  isUnusedInData(iri: string): boolean {
+    return !!this.iriOptions.find(iriOption => iriOption.iri === iri)?.unused;
   }
 
-  addTyped(event: MatChipInputEvent): void {
-    const v = (event.value || '').trim();
-    if (v) this.add(expandCurie(v, this.prefixes));
-    event.chipInput.clear();
-    this.text = '';
+  addTypedIriOrCurie(chipInputEvent: MatChipInputEvent): void {
+    const typedIriOrCurie = (chipInputEvent.value || '').trim();
+    if (typedIriOrCurie) this.addIri(expandCurie(typedIriOrCurie, this.prefixes));
+    chipInputEvent.chipInput.clear();
+    this.typedText = '';
   }
 
-  addSelected(event: MatAutocompleteSelectedEvent): void {
-    this.add(event.option.value);
-    this.text = '';
+  addSelectedIriOption(autocompleteSelectedEvent: MatAutocompleteSelectedEvent): void {
+    this.addIri(autocompleteSelectedEvent.option.value);
+    this.typedText = '';
   }
 
-  remove(iri: string): void {
-    this.valuesChange.emit(this.values.filter(v => v !== iri));
+  removeIri(iri: string): void {
+    this.valuesChange.emit(this.values.filter(valueIri => valueIri !== iri));
   }
 
-  private add(iri: string): void {
+  private addIri(iri: string): void {
     if (!this.values.includes(iri)) this.valuesChange.emit([...this.values, iri]);
   }
 }

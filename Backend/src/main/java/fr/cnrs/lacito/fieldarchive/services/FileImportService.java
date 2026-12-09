@@ -1,7 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.dtos.ImportResult;
+import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
 import fr.cnrs.lacito.fieldarchive.exceptions.ImportException;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -56,7 +56,7 @@ public class FileImportService {
         this.events = events;
     }
 
-    public ImportResult importTurtle(InputStream ttlStream, String baseURI, String graphName) {
+    public ImportResultDto importTurtle(InputStream ttlStream, String baseURI, String graphName) {
         Repository repo = ProjectContext.getRepository();
         if (repo == null) {
             throw new ImportException("No project opened");
@@ -72,7 +72,7 @@ public class FileImportService {
     }
 
     // overload: already resolved the target graph, skip the lookup entirely
-    public ImportResult importTurtle(InputStream ttlStream, String baseURI, IRI ctxName) {
+    public ImportResultDto importTurtle(InputStream ttlStream, String baseURI, IRI ctxName) {
         Repository repo = ProjectContext.getRepository();
         if (repo == null) {
             throw new ImportException("No project opened");
@@ -92,7 +92,9 @@ public class FileImportService {
 
             conn.commit();
             events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
-            return ImportResult.success(ctxName.stringValue(), conn.size(ctxName));
+            ImportResultDto result = ImportResultDto.success(conn.size(ctxName));
+            result.targetGraphIri = ctxName.stringValue();
+            return result;
         } catch (RDFParseException e) {
             throw new ImportException(e.getLineNumber(), e.getColumnNumber(), e.getMessage());
         } catch (Exception e) {
@@ -106,7 +108,7 @@ public class FileImportService {
         * Le nom du projet est déduit du chemin interne du zip
         * (dossier parent de project-backup.trig), pas du nom de fichier uploadé.
     */
-    public ImportResult importBackup(InputStream zipStream) {
+    public ImportResultDto importBackup(InputStream zipStream) {
         byte[] trigContent = null;
         byte[] historyContent = null;
         Map<String, byte[]> matchingFiles = new LinkedHashMap<>();
@@ -197,7 +199,7 @@ public class FileImportService {
         events.publishEvent(new ProjectDataChangedEvent(projectName));
         events.publishEvent(new ProjectOpenedEvent(projectName));
 
-        return ImportResult.success(projectName, repo.getConnection().size());
+        return ImportResultDto.success(repo.getConnection().size());
     }
 
 }

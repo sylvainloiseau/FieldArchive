@@ -8,7 +8,7 @@ import java.util.Map;
 /** A group of equivalent classes and the concepts (properties) used to compare its members. */
 public class TypeGroupDto {
     public String id;
-    public String groupLabel;
+    public String label;
     public String note;
     public List<String> equivalentTypes = new ArrayList<>();
     /** Optional overrides of the defaults (null = inherit). */
@@ -16,5 +16,5 @@ public class TypeGroupDto {
     public Double minimumComparedWeight;
     public List<String> requiredConcepts = new ArrayList<>();
     /** Concept name → concept, in comparison order. */
-    public Map<String, MatchingConceptDto> properties = new LinkedHashMap<>();
+    public Map<String, MatchingConceptDto> concepts = new LinkedHashMap<>();
 }

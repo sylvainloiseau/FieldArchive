@@ -18,8 +18,8 @@ class MatchClustersTest {
     static MatchLink link(String id, String dsA, String iriA, String dsB, String iriB, MatchStatus status) {
         MatchLink l = new MatchLink();
         l.id = id;
-        l.a = new EntityNodeDto(dsA, iriA);
-        l.b = new EntityNodeDto(dsB, iriB);
+        l.entityA = new EntityNodeDto(dsA, iriA);
+        l.entityB = new EntityNodeDto(dsB, iriB);
         l.status = status;
         return l;
     }

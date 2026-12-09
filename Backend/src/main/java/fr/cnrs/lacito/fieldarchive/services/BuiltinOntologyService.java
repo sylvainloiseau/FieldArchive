@@ -3,8 +3,6 @@ package fr.cnrs.lacito.fieldarchive.services;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
-import fr.cnrs.lacito.fieldarchive.dtos.OntologyClassDto;
-import fr.cnrs.lacito.fieldarchive.dtos.OntologyLabelDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import org.eclipse.rdf4j.model.IRI;
@@ -97,124 +95,7 @@ public class BuiltinOntologyService {
         }
     }
 
-    public List<OntologyLabelDto> getKnownOntologies() {
-        requireProjectOpen();
 
-        String query = """
-                PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-                PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-                PREFIX app: <%s>
-                SELECT ?url ?label ?graph
-                WHERE {
-                  GRAPH <%s> {
-                    ?url rdf:type app:OntologyNamespace ;
-                         rdfs:label ?label ;
-                         app:graph ?graph ;
-                         app:builtIn true .
-                  }
-                }
-                ORDER BY LCASE(STR(?label))
-                """.formatted(RdfNamespaces.APP, RdfContexts.CTX_META);
-        List<OntologyLabelDto> out = new ArrayList<>();
-
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            TupleQuery tupleQuery = conn.prepareTupleQuery(query);
-
-            try (TupleQueryResult result = tupleQuery.evaluate()) {
-                while (result.hasNext()) {
-                    BindingSet binding = result.next();
-                    out.add(new OntologyLabelDto(
-                            binding.getValue("url").stringValue(),
-                            binding.getValue("label").stringValue(),
-                            binding.getValue("graph").stringValue(),
-                            true
-                    ));
-                }
-            }
-        }
-
-        return out;
-    }
-
-    public List<OntologyClassDto> getKnownOntologyClasses(String ontologyUrl) {
-        requireProjectOpen();
-
-        if (ontologyUrl == null || ontologyUrl.isBlank()) {
-            throw new BadRequestException("L'URL de l'ontologie est obligatoire.");
-        }
-
-        final IRI ontology;
-        try {
-            ontology = vf.createIRI(ontologyUrl.trim());
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException("URL d'ontologie invalide : " + ontologyUrl);
-        }
-
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            IRI ctxMeta = metaCtx();
-
-            boolean exists =
-                    conn.hasStatement(ontology, RDF.TYPE, ontologyType(), false, ctxMeta)
-                            && conn.hasStatement(ontology, pBuiltIn(), vf.createLiteral(true), false, ctxMeta);
-
-            if (!exists) {
-                throw new NotFoundException("Ontologie connue introuvable : " + ontology.stringValue());
-            }
-
-            String graphIri = getIri(conn, ontology, pGraph(), ctxMeta);
-            if (graphIri == null) {
-                throw new NotFoundException("Aucun graphe associé à l'ontologie : " + ontology.stringValue());
-            }
-
-            String query = """
-                    PREFIX owl: <http://www.w3.org/2002/07/owl#>
-                    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-                    SELECT ?type (SAMPLE(?lbl) AS ?label)
-                    WHERE {
-                      GRAPH <%s> {
-                        { ?type a owl:Class . }
-                        UNION
-                        { ?type a rdfs:Class . }
-
-                        FILTER(isIRI(?type))
-                        FILTER(STRSTARTS(STR(?type), "%s"))
-
-                        OPTIONAL {
-                          ?type rdfs:label ?lbl .
-                          FILTER(lang(?lbl) = "" || langMatches(lang(?lbl), "en") || langMatches(lang(?lbl), "fr"))
-                        }
-                      }
-                    }
-                    GROUP BY ?type
-                    ORDER BY ?type
-                    """.formatted(graphIri, ontology.stringValue());
-
-            List<OntologyClassDto> out = new ArrayList<>();
-            TupleQuery tupleQuery = conn.prepareTupleQuery(query);
-
-            try (TupleQueryResult result = tupleQuery.evaluate()) {
-                while (result.hasNext()) {
-                    BindingSet binding = result.next();
-                    Value typeValue = binding.getValue("type");
-                    if (!(typeValue instanceof IRI typeIri)) {
-                        continue;
-                    }
-
-                    String localName = typeIri.getLocalName();
-                    Value labelValue = binding.getValue("label");
-                    String label = (labelValue != null) ? labelValue.stringValue() : localName;
-
-                    out.add(new OntologyClassDto(
-                            typeIri.stringValue(),
-                            localName,
-                            label
-                    ));
-                }
-            }
-
-            return out;
-        }
-    }
 
     private void loadRicoGraphFromClasspath(RepositoryConnection conn, IRI ctxRico) {
         ClassPathResource resource = new ClassPathResource(RICO_RESOURCE_PATH);
@@ -243,16 +124,5 @@ public class BuiltinOntologyService {
         conn.add(rico, pBuiltIn(), vf.createLiteral(true), ctxMeta);
     }
 
-    private String getIri(RepositoryConnection conn, IRI subject, IRI predicate, IRI ctx) {
-        try (RepositoryResult<Statement> stmts = conn.getStatements(subject, predicate, null, false, ctx)) {
-            if (stmts.hasNext()) {
-                Value value = stmts.next().getObject();
-                if (value.isIRI()) {
-                    return value.stringValue();
-                }
-            }
-        }
-        return null;
-    }
 
 }

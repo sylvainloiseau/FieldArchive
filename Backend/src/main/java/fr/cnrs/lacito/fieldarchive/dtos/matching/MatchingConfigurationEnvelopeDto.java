@@ -5,6 +5,6 @@ public class MatchingConfigurationEnvelopeDto {
     public MatchingConfigurationDto configuration;
     /** "project" (the project file) or "default" (the bundled configuration). */
     public String origin;
-    public String hash;
+    public String configurationHash;
     public ValidationReportDto validation;
 }

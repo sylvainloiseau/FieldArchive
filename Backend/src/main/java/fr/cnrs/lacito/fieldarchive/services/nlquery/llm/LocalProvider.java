@@ -3,7 +3,7 @@ package fr.cnrs.lacito.fieldarchive.services.nlquery.llm;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
-import fr.cnrs.lacito.fieldarchive.dtos.ProviderStatusDto;
+import fr.cnrs.lacito.fieldarchive.dtos.AgentStatusDto;
 import fr.cnrs.lacito.fieldarchive.services.nlquery.ApiKeyStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -72,13 +72,13 @@ public class LocalProvider extends OpenAiProvider {
     }
 
     @Override
-    public ProviderStatusDto status() {
-        ProviderStatusDto s = new ProviderStatusDto();
-        s.id = id();
+    public AgentStatusDto status() {
+        AgentStatusDto s = new AgentStatusDto();
+        s.agentId = id();
         s.label = label();
         s.model = localModel;
-        s.free = true;
-        s.keySource = null;
+        s.isFree = true;
+        s.apiKeySource = null;
         try {
             HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(ollamaRoot() + "/api/tags"))
@@ -89,12 +89,12 @@ public class LocalProvider extends OpenAiProvider {
                 String name = m.path("name").asText("");
                 if (name.equals(localModel) || name.equals(localModel + ":latest")) installed = true;
             }
-            s.available = installed;
-            s.reason = installed ? null
+            s.isAvailable = installed;
+            s.unavailabilityReason = installed ? null
                     : "Model " + localModel + " is not installed: run `ollama pull " + localModel + "`";
         } catch (Exception e) {
-            s.available = false;
-            s.reason = "Ollama is not running (install it from ollama.com)";
+            s.isAvailable = false;
+            s.unavailabilityReason = "Ollama is not running (install it from ollama.com)";
         }
         return s;
     }

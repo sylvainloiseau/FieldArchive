@@ -8,5 +8,5 @@ public class SameAsDto {
     public String iri;
     public String label;
     /** Data sources in which that IRI has statements. */
-    public List<String> datasourceShortNames = new ArrayList<>();
+    public List<String> dataSourceShortNames = new ArrayList<>();
 }

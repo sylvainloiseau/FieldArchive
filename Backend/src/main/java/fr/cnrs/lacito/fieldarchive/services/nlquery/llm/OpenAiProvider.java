@@ -9,7 +9,7 @@ import com.openai.errors.*;
 import com.openai.models.Reasoning;
 import com.openai.models.ReasoningEffort;
 import com.openai.models.responses.*;
-import fr.cnrs.lacito.fieldarchive.dtos.ProviderStatusDto;
+import fr.cnrs.lacito.fieldarchive.dtos.AgentStatusDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.services.nlquery.ApiKeyStore;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,15 +61,15 @@ public class OpenAiProvider implements LlmProvider {
     protected String agentName() { return "ChatGPT"; }
 
     @Override
-    public ProviderStatusDto status() {
-        ProviderStatusDto s = new ProviderStatusDto();
-        s.id = id();
+    public AgentStatusDto status() {
+        AgentStatusDto s = new AgentStatusDto();
+        s.agentId = id();
         s.label = label();
         s.model = model;
-        s.free = false;
-        s.keySource = keys.keySource(id());
-        s.available = s.keySource != null;
-        s.reason = s.available ? null : "No OpenAI API key";
+        s.isFree = false;
+        s.apiKeySource = keys.keySource(id());
+        s.isAvailable = s.apiKeySource != null;
+        s.unavailabilityReason = s.isAvailable ? null : "No OpenAI API key";
         return s;
     }
 

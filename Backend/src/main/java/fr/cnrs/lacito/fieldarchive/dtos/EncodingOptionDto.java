@@ -7,5 +7,5 @@ public class EncodingOptionDto {
     public String description;
     public String basis;         // project data | configuration | RiC-O
     public String exampleTriple;
-    public String statement;     // copied into NlClarification.statement when picked
+    public String statement;     // copied into QuestionClarificationDto.statement when picked
 }

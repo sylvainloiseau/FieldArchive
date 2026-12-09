@@ -2,7 +2,7 @@ package fr.cnrs.lacito.fieldarchive.services.matching.config;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
-import fr.cnrs.lacito.fieldarchive.dtos.OntologyClassDto;
+import fr.cnrs.lacito.fieldarchive.dtos.OntologyTypeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.OntologyPropertyDto;
 import fr.cnrs.lacito.fieldarchive.dtos.OntologySchemaDto;
 import fr.cnrs.lacito.fieldarchive.dtos.PropertyKind;
@@ -130,7 +130,7 @@ public class MatchingVocabularyService {
             t.curie = MatchingConfigurationWriter.compact(iri, prefixes);
             t.label = info[0];
             t.ontologyNamespace = info[1];
-            t.defined = true;
+            t.isDefined = true;
             out.put(iri, t);
         });
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
@@ -145,12 +145,12 @@ public class MatchingVocabularyService {
                         x.curie = MatchingConfigurationWriter.compact(k, prefixes);
                         return x;
                     });
-                    t.usage.put(s.shortName(), longValue(bs.getValue("n")));
+                    t.usageCountByDataSourceShortName.put(s.shortName(), longValue(bs.getValue("n")));
                 }
             }
         }
         List<TypeCandidateDto> list = new ArrayList<>(out.values());
-        list.sort(Comparator.comparingLong((TypeCandidateDto t) -> -total(t.usage)).thenComparing(t -> t.curie));
+        list.sort(Comparator.comparingLong((TypeCandidateDto t) -> -total(t.usageCountByDataSourceShortName)).thenComparing(t -> t.curie));
         return list;
     }
 
@@ -160,7 +160,7 @@ public class MatchingVocabularyService {
         for (String ns : ontologyService.getConfiguredOntologies().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
             if (schema == null || schema.getTypes() == null) continue;
-            for (OntologyClassDto c : schema.getTypes()) {
+            for (OntologyTypeDto c : schema.getTypes()) {
                 if (c.iri != null) out.putIfAbsent(c.iri, new String[]{c.label, ns});
             }
         }
@@ -205,7 +205,7 @@ public class MatchingVocabularyService {
                             if (!d.sampleValues.contains(sample)) d.sampleValues.add(sample.length() > 80 ? sample.substring(0, 80) + "…" : sample);
                         }
                     }
-                    subjects.forEach((p, subs) -> out.get(p).usage.put(s.shortName(), (long) subs.size()));
+                    subjects.forEach((p, subs) -> out.get(p).usageCountByDataSourceShortName.put(s.shortName(), (long) subs.size()));
                 }
             }
         }
@@ -220,24 +220,24 @@ public class MatchingVocabularyService {
         Set<String> domains = withAncestors(types);
         for (String ns : ontologyService.getConfiguredOntologies().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
-            if (schema == null || schema.getProperties() == null) continue;
-            for (OntologyPropertyDto p : schema.getProperties()) {
-                if (p.getUri() == null || p.getDomainUri() == null || !domains.contains(p.getDomainUri())) continue;
-                PredicateCandidateDto d = out.computeIfAbsent(p.getUri(), k -> {
+            if (schema == null || schema.getPropertyDefinitions() == null) continue;
+            for (OntologyPropertyDto p : schema.getPropertyDefinitions()) {
+                if (p.getIri() == null || p.getDomainIri() == null || !domains.contains(p.getDomainIri())) continue;
+                PredicateCandidateDto d = out.computeIfAbsent(p.getIri(), k -> {
                     PredicateCandidateDto x = newPredicate(k, prefixes);
                     x.kind = p.getKind() == PropertyKind.OBJECT_PROPERTY ? "iri"
-                            : p.getDatatypeUri() != null ? "literal:" + MatchingConfigurationWriter.compact(p.getDatatypeUri(), prefixes)
+                            : p.getDatatypeIri() != null ? "literal:" + MatchingConfigurationWriter.compact(p.getDatatypeIri(), prefixes)
                             : "unknown";
                     return x;
                 });
-                d.defined = true;
+                d.isDefined = true;
                 if (d.label == null) d.label = p.getLabel();
             }
         }
         for (PredicateCandidateDto d : out.values()) d.suggestedComparator = suggestComparator(d);
 
         List<PredicateCandidateDto> list = new ArrayList<>(out.values());
-        list.sort(Comparator.comparingLong((PredicateCandidateDto d) -> -total(d.usage)).thenComparing(d -> d.curie));
+        list.sort(Comparator.comparingLong((PredicateCandidateDto d) -> -total(d.usageCountByDataSourceShortName)).thenComparing(d -> d.curie));
         return list;
     }
 
@@ -276,13 +276,13 @@ public class MatchingVocabularyService {
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
             for (DataSourceCatalog.DataSourceInfo s : catalog.list()) {
                 SourceCoverageDto sc = new SourceCoverageDto();
-                sc.dataSource = s.shortName();
+                sc.dataSourceShortName = s.shortName();
                 String g = s.graph().stringValue();
                 if (!types.isEmpty()) {
                     String typed = "GRAPH <" + g + "> { ?s a ?t . VALUES ?t { " + values(types) + "} }";
                     sc.entityCount = count(conn, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed + " }");
-                    if (request.group.properties != null) {
-                        for (Map.Entry<String, MatchingConceptDto> e : request.group.properties.entrySet()) {
+                    if (request.group.concepts != null) {
+                        for (Map.Entry<String, MatchingConceptDto> e : request.group.concepts.entrySet()) {
                             ConceptCoverageDto cc = new ConceptCoverageDto();
                             List<String> predicates = new ArrayList<>();
                             if (e.getValue() != null && e.getValue().predicates != null) {
@@ -337,8 +337,8 @@ public class MatchingVocabularyService {
         Map<String, List<String>> supers = new HashMap<>();
         for (String ns : ontologyService.getConfiguredOntologies().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
-            if (schema != null && schema.getHierarchy() != null) {
-                schema.getHierarchy().forEach((c, s) -> supers.computeIfAbsent(c, k -> new ArrayList<>()).addAll(s));
+            if (schema != null && schema.getSuperclassIrisByClassIri() != null) {
+                schema.getSuperclassIrisByClassIri().forEach((c, s) -> supers.computeIfAbsent(c, k -> new ArrayList<>()).addAll(s));
             }
         }
         Set<String> out = new LinkedHashSet<>(types);

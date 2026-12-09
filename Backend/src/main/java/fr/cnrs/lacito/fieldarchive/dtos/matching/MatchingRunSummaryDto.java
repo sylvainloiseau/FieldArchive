@@ -1,14 +1,19 @@
 package fr.cnrs.lacito.fieldarchive.dtos.matching;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** What a matching run on a pair of data sources did. Also stored, for the last run of each pair. */
 public class MatchingRunSummaryDto {
-    public String dataSourceA;
-    public String dataSourceB;
+    @JsonAlias("dataSourceA")
+    public String dataSourceShortNameA;
+    @JsonAlias("dataSourceB")
+    public String dataSourceShortNameB;
     public String startedAt;
-    public long durationMs;
+    @JsonAlias("durationMs")
+    public long durationInMilliseconds;
     public int algorithmVersion;
     public String configurationHash;
     public int entityCountA;
@@ -28,5 +33,6 @@ public class MatchingRunSummaryDto {
     public long belowThresholdCount;
     public long insufficientEvidenceCount;
     public int proposalCount;
-    public Map<String, Integer> proposalCountByGroup = new LinkedHashMap<>();
+    @JsonAlias("proposalCountByGroup")
+    public Map<String, Integer> proposalCountByTypeGroupId = new LinkedHashMap<>();
 }

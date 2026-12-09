@@ -29,7 +29,7 @@ public final class OntologySchemaExtractor {
     private OntologySchemaExtractor() {}
 
     public static OntologySchemaDto extract(Model model, String namespacePrefix) {
-        List<OntologyClassDto> types = extractTypes(model, namespacePrefix);
+        List<OntologyTypeDto> types = extractTypes(model, namespacePrefix);
         List<OntologyPropertyDto> properties = extractProperties(model, namespacePrefix);
         Map<String, List<String>> hierarchy = extractHierarchy(model, namespacePrefix);
         return new OntologySchemaDto(types, properties, hierarchy);
@@ -37,20 +37,20 @@ public final class OntologySchemaExtractor {
 
     // ================= TYPES =================
 
-    private static List<OntologyClassDto> extractTypes(Model model, String namespacePrefix) {
+    private static List<OntologyTypeDto> extractTypes(Model model, String namespacePrefix) {
         Set<Resource> classSubjects = new LinkedHashSet<>();
         classSubjects.addAll(model.filter(null, RDF.TYPE, OWL.CLASS).subjects());
         classSubjects.addAll(model.filter(null, RDF.TYPE, RDFS.CLASS).subjects());
 
-        List<OntologyClassDto> result = new ArrayList<>();
+        List<OntologyTypeDto> result = new ArrayList<>();
         for (Resource subject : classSubjects) {
             if (!(subject instanceof IRI iri)) continue;
             if (namespacePrefix != null && !iri.stringValue().startsWith(namespacePrefix)) continue;
 
             String label = firstLabel(model, iri).orElse(localName(iri.stringValue()));
-            result.add(new OntologyClassDto(iri.stringValue(), localName(iri.stringValue()), label));
+            result.add(new OntologyTypeDto(iri.stringValue(), localName(iri.stringValue()), label));
         }
-        //result.sort(Comparator.comparing(OntologyClassDto::getLocalName));
+        //result.sort(Comparator.comparing(OntologyTypeDto::getLocalName));
         return result;
     }
 
@@ -117,13 +117,13 @@ public final class OntologySchemaExtractor {
 
             for (IRI domainCtx : allDomainContexts) {
                 OntologyPropertyDto dto = new OntologyPropertyDto();
-                dto.setUri(propertyIri.stringValue());
+                dto.setIri(propertyIri.stringValue());
                 dto.setLocalName(localName(propertyIri.stringValue()));
                 dto.setLabel(label);
                 dto.setKind(kind);
 
                 if (domainCtx != null) {
-                    dto.setDomainUri(domainCtx.stringValue());
+                    dto.setDomainIri(domainCtx.stringValue());
                     dto.setDomainLocalName(localName(domainCtx.stringValue()));
                 }
 
@@ -132,10 +132,10 @@ public final class OntologySchemaExtractor {
                         ? restrictionRangeOverride.get(ctxKey) : globalRanges;
 
                 if (kind == PropertyKind.OBJECT_PROPERTY) {
-                    List<OntologyRangeDto> rangeDtos = effectiveRanges.stream()
-                            .map(r -> new OntologyRangeDto(r.stringValue(), localName(r.stringValue())))
+                    List<RangeTypeDto> rangeDtos = effectiveRanges.stream()
+                            .map(r -> new RangeTypeDto(r.stringValue(), localName(r.stringValue())))
                             .collect(Collectors.toList());
-                    dto.setRanges(rangeDtos);
+                    dto.setRangeTypes(rangeDtos);
                 } else if (kind == PropertyKind.DATA_PROPERTY) {
                     IRI effectiveRange = effectiveRanges.isEmpty() ? null : effectiveRanges.get(0);
                     applyDatatypeInfo(dto, effectiveRange);
@@ -281,16 +281,16 @@ public final class OntologySchemaExtractor {
         if (uri.equals(RDF.LANGSTRING.stringValue())) {
             dto.setDatatypeCategory(DataTypeCategory.STRING);
             dto.setLanguage("*");
-            dto.setDatatypeUri(uri);
+            dto.setDatatypeIri(uri);
             return;
         }
         if (uri.equals(RDFS.LITERAL.stringValue())) {
             dto.setDatatypeCategory(DataTypeCategory.LITERAL);
-            dto.setDatatypeUri(uri);
+            dto.setDatatypeIri(uri);
             return;
         }
 
-        dto.setDatatypeUri(uri);
+        dto.setDatatypeIri(uri);
         dto.setDatatypeCategory(XSD_CATEGORY_MAP.getOrDefault(uri, DataTypeCategory.LITERAL));
     }
 

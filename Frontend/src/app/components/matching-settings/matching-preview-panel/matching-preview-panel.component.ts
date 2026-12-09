@@ -19,113 +19,124 @@ import { MatchingConfiguration, MatchingPreview, PreviewSample, nodeName } from 
   template: `
     <div class="flex flex-wrap items-center gap-3">
       <span class="text-sm font-medium">Preview on</span>
-      <select class="border rounded px-2 py-1 text-sm border-gray-200" [(ngModel)]="pairKey">
-        <option *ngFor="let p of pairs" [value]="p.key">{{ p.a }} ⇄ {{ p.b }}</option>
+      <select class="border rounded px-2 py-1 text-sm border-gray-200" [(ngModel)]="selectedSourcePairKey">
+        <option *ngFor="let sourcePair of sourcePairs" [value]="sourcePair.sourcePairKey">{{ sourcePair.dataSourceShortNameA }} ⇄ {{ sourcePair.dataSourceShortNameB }}</option>
       </select>
-      <button mat-stroked-button color="primary" [disabled]="!pairKey || running" (click)="run()">▶ Preview</button>
-      <button mat-button *ngIf="running" (click)="cancel()">Cancel</button>
+      <button mat-stroked-button color="primary" [disabled]="!selectedSourcePairKey || isRunning" (click)="runPreview()">▶ Preview</button>
+      <button mat-button *ngIf="isRunning" (click)="ignorePreviewResult()">Cancel</button>
       <span class="text-xs text-gray-500">Runs the settings being edited; nothing is saved.</span>
     </div>
-    <mat-progress-bar *ngIf="running" mode="indeterminate" class="mt-2"></mat-progress-bar>
-    <p *ngIf="error" class="mt-2 text-sm text-red-700">{{ error }}</p>
+    <mat-progress-bar *ngIf="isRunning" mode="indeterminate" class="mt-2"></mat-progress-bar>
+    <p *ngIf="errorMessage" class="mt-2 text-sm text-red-700">{{ errorMessage }}</p>
 
-    <div *ngIf="result as r" class="mt-3 grid grid-cols-1 lg:grid-cols-3 gap-4 text-sm">
+    <div *ngIf="matchingPreview as preview" class="mt-3 grid grid-cols-1 lg:grid-cols-3 gap-4 text-sm">
       <div>
         <div class="font-medium mb-1">Proposals</div>
-        <p>{{ r.summary.proposalCount }} proposal(s):
-          <span class="text-emerald-700">+{{ r.proposalDiff.added }}</span>
-          <span class="text-red-600 ml-1">−{{ r.proposalDiff.removed }}</span>
-          <span class="text-gray-500 ml-1">{{ r.proposalDiff.unchanged }} unchanged</span>
+        <p>{{ preview.summary.proposalCount }} proposal(s):
+          <span class="text-emerald-700">+{{ preview.proposalDiff.added }}</span>
+          <span class="text-red-600 ml-1">−{{ preview.proposalDiff.removed }}</span>
+          <span class="text-gray-500 ml-1">{{ preview.proposalDiff.unchanged }} unchanged</span>
         </p>
-        <p class="text-xs text-gray-500">{{ r.summary.comparedPairCount }} pair(s) compared ·
-          {{ r.summary.insufficientEvidenceCount }} without enough evidence · {{ r.summary.belowThresholdCount }} below the threshold</p>
-        <button *ngIf="r.proposalDiff.samplesAdded.length || r.proposalDiff.samplesRemoved.length" type="button"
-                class="text-xs text-blue-700 mt-1" (click)="showDiff = !showDiff">
-          {{ showDiff ? 'Hide' : 'Show' }} new / lost proposals
+        <p class="text-xs text-gray-500">{{ preview.summary.comparedPairCount }} pair(s) compared ·
+          {{ preview.summary.insufficientEvidenceCount }} without enough evidence · {{ preview.summary.belowThresholdCount }} below the defaultThreshold</p>
+        <button *ngIf="preview.proposalDiff.samplesAdded.length || preview.proposalDiff.samplesRemoved.length" type="button"
+                class="text-xs text-blue-700 mt-1" (click)="isDifferenceShown = !isDifferenceShown">
+          {{ isDifferenceShown ? 'Hide' : 'Show' }} new / lost proposals
         </button>
-        <div *ngIf="showDiff" class="mt-1 text-xs space-y-0.5">
-          <div *ngFor="let s of r.proposalDiff.samplesAdded" class="text-emerald-700">+ {{ sample(s) }}</div>
-          <div *ngFor="let s of r.proposalDiff.samplesRemoved" class="text-red-600">− {{ sample(s) }}</div>
+        <div *ngIf="isDifferenceShown" class="mt-1 text-xs space-y-0.5">
+          <div *ngFor="let previewSample of preview.proposalDiff.samplesAdded" class="text-emerald-700">+ {{ previewSampleText(previewSample) }}</div>
+          <div *ngFor="let previewSample of preview.proposalDiff.samplesRemoved" class="text-red-600">− {{ previewSampleText(previewSample) }}</div>
         </div>
       </div>
       <div>
         <div class="font-medium mb-1">Your past decisions</div>
-        <p>Confirmed links found again: <b>{{ r.decisionAgreement.confirmedAbove }}</b>
-          / {{ r.decisionAgreement.confirmedAbove + r.decisionAgreement.confirmedBelow }}</p>
-        <p>Rejected pairs that would be proposed: <b [ngClass]="r.decisionAgreement.rejectedAbove ? 'text-red-600' : ''">{{ r.decisionAgreement.rejectedAbove }}</b>
-          / {{ r.decisionAgreement.rejectedAbove + r.decisionAgreement.rejectedBelow }}</p>
+        <p>Confirmed links found again: <b>{{ preview.decisionAgreement.confirmedAbove }}</b>
+          / {{ preview.decisionAgreement.confirmedAbove + preview.decisionAgreement.confirmedBelow }}</p>
+        <p>Rejected pairs that would be proposed: <b [ngClass]="preview.decisionAgreement.rejectedAbove ? 'text-red-600' : ''">{{ preview.decisionAgreement.rejectedAbove }}</b>
+          / {{ preview.decisionAgreement.rejectedAbove + preview.decisionAgreement.rejectedBelow }}</p>
         <div class="mt-1 text-xs space-y-0.5">
-          <div *ngFor="let s of r.decisionAgreement.samples" class="text-gray-600">
-            {{ s.status === 'REJECTED' ? 'rejected, would be proposed:' : 'confirmed, not found:' }} {{ sample(s) }}
+          <div *ngFor="let previewSample of preview.decisionAgreement.samples" class="text-gray-600">
+            {{ previewSample.status === 'REJECTED' ? 'rejected, would be proposed:' : 'confirmed, not found:' }} {{ previewSampleText(previewSample) }}
           </div>
         </div>
       </div>
       <div>
         <div class="font-medium mb-1">Scores of the compared pairs</div>
         <div class="relative flex items-end gap-px h-20 border-b border-gray-300">
-          <div *ngFor="let n of r.scoreHistogram; let i = index" class="flex-1 rounded-t"
-               [ngClass]="i / 20 >= threshold ? 'bg-emerald-400' : 'bg-gray-300'"
-               [style.height.%]="max(r) ? (n / max(r)) * 100 : 0" [title]="(i * 5) + '–' + (i * 5 + 5) + ' %: ' + n"></div>
-          <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-red-400" [style.left.%]="threshold * 100"></div>
+          <div *ngFor="let pairCountOfBin of preview.scoreHistogram; let i = index" class="flex-1 rounded-t"
+               [ngClass]="i / 20 >= defaultThreshold ? 'bg-emerald-400' : 'bg-gray-300'"
+               [style.height.%]="highestHistogramCount(preview) ? (pairCountOfBin / highestHistogramCount(preview)) * 100 : 0" [title]="(i * 5) + '–' + (i * 5 + 5) + ' %: ' + pairCountOfBin"></div>
+          <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-red-400" [style.left.%]="defaultThreshold * 100"></div>
         </div>
-        <div class="flex justify-between text-[10px] text-gray-500"><span>0 %</span><span>threshold {{ threshold * 100 | number:'1.0-0' }} %</span><span>100 %</span></div>
+        <div class="flex justify-between text-[10px] text-gray-500"><span>0 %</span><span>defaultThreshold {{ defaultThreshold * 100 | number:'1.0-0' }} %</span><span>100 %</span></div>
       </div>
     </div>
   `
 })
 export class MatchingPreviewPanelComponent implements OnChanges {
-  @Input({ required: true }) configuration!: MatchingConfiguration;
-  @Input() dataSources: string[] = [];
+  @Input({ required: true }) configurationToPreview!: MatchingConfiguration;
+  @Input() dataSourceShortNames: string[] = [];
 
-  pairKey = '';
-  pairs: { key: string; a: string; b: string }[] = [];
-  running = false;
-  error: string | null = null;
-  result: MatchingPreview | null = null;
-  showDiff = false;
-  private sub: Subscription | null = null;
+  selectedSourcePairKey = '';
+  sourcePairs: { sourcePairKey: string; dataSourceShortNameA: string; dataSourceShortNameB: string }[] = [];
+  isRunning = false;
+  errorMessage: string | null = null;
+  matchingPreview: MatchingPreview | null = null;
+  isDifferenceShown = false;
+  private previewSubscription: Subscription | null = null;
 
-  constructor(private settings: MatchingSettingsHttpService) {}
+  constructor(private matchingSettingsHttpService: MatchingSettingsHttpService) {}
 
   ngOnChanges(): void {
-    const s = [...this.dataSources].sort();
-    this.pairs = [];
-    for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) this.pairs.push({ key: `${s[i]}⇄${s[j]}`, a: s[i], b: s[j] });
-    if (!this.pairs.some(p => p.key === this.pairKey)) this.pairKey = this.pairs[0]?.key ?? '';
+    const sortedShortNames = [...this.dataSourceShortNames].sort();
+    this.sourcePairs = [];
+    for (let firstIndex = 0; firstIndex < sortedShortNames.length; firstIndex++) {
+      for (let secondIndex = firstIndex + 1; secondIndex < sortedShortNames.length; secondIndex++) {
+        this.sourcePairs.push({
+          sourcePairKey: `${sortedShortNames[firstIndex]}⇄${sortedShortNames[secondIndex]}`,
+          dataSourceShortNameA: sortedShortNames[firstIndex],
+          dataSourceShortNameB: sortedShortNames[secondIndex]
+        });
+      }
+    }
+    if (!this.sourcePairs.some(sourcePair => sourcePair.sourcePairKey === this.selectedSourcePairKey)) {
+      this.selectedSourcePairKey = this.sourcePairs[0]?.sourcePairKey ?? '';
+    }
   }
 
-  get threshold(): number {
-    return this.configuration?.defaults?.threshold ?? 0.75;
+  get defaultThreshold(): number {
+    return this.configurationToPreview?.defaults?.threshold ?? 0.75;
   }
 
-  max(r: MatchingPreview): number {
-    return Math.max(...r.scoreHistogram);
+  highestHistogramCount(matchingPreview: MatchingPreview): number {
+    return Math.max(...matchingPreview.scoreHistogram);
   }
 
-  sample(s: PreviewSample): string {
-    return `${nodeName(s.a)} / ${nodeName(s.b)} (${Math.round(s.score * 100)} %)`;
+  previewSampleText(previewSample: PreviewSample): string {
+    return `${nodeName(previewSample.entityA)} / ${nodeName(previewSample.entityB)} (${Math.round(previewSample.score * 100)} %)`;
   }
 
-  run(): void {
-    const pair = this.pairs.find(p => p.key === this.pairKey);
-    if (!pair) return;
-    this.running = true;
-    this.error = null;
-    this.sub = this.settings.preview(this.configuration, pair.a, pair.b).subscribe({
-      next: r => {
-        this.result = r;
-        this.running = false;
+  runPreview(): void {
+    const sourcePair = this.sourcePairs.find(candidatePair => candidatePair.sourcePairKey === this.selectedSourcePairKey);
+    if (!sourcePair) return;
+    this.isRunning = true;
+    this.errorMessage = null;
+    this.previewSubscription = this.matchingSettingsHttpService.previewConfiguration(
+      this.configurationToPreview, sourcePair.dataSourceShortNameA, sourcePair.dataSourceShortNameB).subscribe({
+      next: matchingPreview => {
+        this.matchingPreview = matchingPreview;
+        this.isRunning = false;
       },
       error: err => {
-        this.error = MatchingHttpService.errorMessage(err);
-        this.running = false;
+        this.errorMessage = MatchingHttpService.errorMessage(err);
+        this.isRunning = false;
       }
     });
   }
 
   /** Ignores the result; the backend finishes the (read-only) computation anyway. */
-  cancel(): void {
-    this.sub?.unsubscribe();
-    this.running = false;
+  ignorePreviewResult(): void {
+    this.previewSubscription?.unsubscribe();
+    this.isRunning = false;
   }
 }

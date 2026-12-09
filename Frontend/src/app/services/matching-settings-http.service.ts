@@ -12,55 +12,55 @@ import {
 })
 export class MatchingSettingsHttpService {
 
-  private readonly baseUrl = 'http://localhost:8080/matching/configuration';
+  private readonly matchingConfigurationApiUrl = 'http://localhost:8080/matching/configuration';
 
   constructor(private http: HttpClient) {}
 
-  get(): Observable<MatchingConfigurationEnvelope> {
-    return this.http.get<MatchingConfigurationEnvelope>(this.baseUrl);
+  getConfiguration(): Observable<MatchingConfigurationEnvelope> {
+    return this.http.get<MatchingConfigurationEnvelope>(this.matchingConfigurationApiUrl);
   }
 
-  getDefault(): Observable<MatchingConfigurationEnvelope> {
-    return this.http.get<MatchingConfigurationEnvelope>(`${this.baseUrl}/default`);
+  getDefaultConfiguration(): Observable<MatchingConfigurationEnvelope> {
+    return this.http.get<MatchingConfigurationEnvelope>(`${this.matchingConfigurationApiUrl}/default`);
   }
 
-  save(configuration: MatchingConfiguration): Observable<MatchingConfigurationEnvelope> {
-    return this.http.put<MatchingConfigurationEnvelope>(this.baseUrl, configuration);
+  saveConfiguration(configuration: MatchingConfiguration): Observable<MatchingConfigurationEnvelope> {
+    return this.http.put<MatchingConfigurationEnvelope>(this.matchingConfigurationApiUrl, configuration);
   }
 
-  reset(): Observable<MatchingConfigurationEnvelope> {
-    return this.http.delete<MatchingConfigurationEnvelope>(this.baseUrl);
+  resetConfigurationToDefault(): Observable<MatchingConfigurationEnvelope> {
+    return this.http.delete<MatchingConfigurationEnvelope>(this.matchingConfigurationApiUrl);
   }
 
-  validate(configuration: MatchingConfiguration): Observable<ValidationReport> {
-    return this.http.post<ValidationReport>(`${this.baseUrl}/validate`, configuration);
+  validateConfiguration(configuration: MatchingConfiguration): Observable<ValidationReport> {
+    return this.http.post<ValidationReport>(`${this.matchingConfigurationApiUrl}/validate`, configuration);
   }
 
-  types(): Observable<TypeCandidate[]> {
-    return this.http.get<TypeCandidate[]>(`${this.baseUrl}/vocabulary/types`);
+  getTypeCandidates(): Observable<TypeCandidate[]> {
+    return this.http.get<TypeCandidate[]>(`${this.matchingConfigurationApiUrl}/type-candidates`);
   }
 
-  predicates(types: string[]): Observable<PredicateCandidate[]> {
+  getPredicateCandidates(typeIris: string[]): Observable<PredicateCandidate[]> {
     let params = new HttpParams();
-    types.forEach(t => params = params.append('types', t));
-    return this.http.get<PredicateCandidate[]>(`${this.baseUrl}/vocabulary/predicates`, { params });
+    typeIris.forEach(typeIri => params = params.append('typeIris', typeIri));
+    return this.http.get<PredicateCandidate[]>(`${this.matchingConfigurationApiUrl}/predicate-candidates`, { params });
   }
 
-  coverage(group: TypeGroup, prefixes: Record<string, string>, includeSubclasses: boolean): Observable<GroupCoverage> {
-    return this.http.post<GroupCoverage>(`${this.baseUrl}/coverage`, { group, prefixes, includeSubclasses });
+  getGroupCoverage(group: TypeGroup, prefixes: Record<string, string>, includeSubclasses: boolean): Observable<GroupCoverage> {
+    return this.http.post<GroupCoverage>(`${this.matchingConfigurationApiUrl}/coverage`, { group, prefixes, includeSubclasses });
   }
 
-  preview(configuration: MatchingConfiguration, dataSourceA: string, dataSourceB: string): Observable<MatchingPreview> {
-    return this.http.post<MatchingPreview>(`${this.baseUrl}/preview`, { configuration, dataSourceA, dataSourceB });
+  previewConfiguration(configuration: MatchingConfiguration, dataSourceShortNameA: string, dataSourceShortNameB: string): Observable<MatchingPreview> {
+    return this.http.post<MatchingPreview>(`${this.matchingConfigurationApiUrl}/preview`, { configuration, dataSourceShortNameA, dataSourceShortNameB });
   }
 
-  exportFile(): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/export`, { responseType: 'blob' });
+  exportConfigurationFile(): Observable<Blob> {
+    return this.http.get(`${this.matchingConfigurationApiUrl}/export`, { responseType: 'blob' });
   }
 
-  importFile(file: File): Observable<MatchingConfigurationEnvelope> {
+  parseConfigurationFile(file: File): Observable<MatchingConfigurationEnvelope> {
     const form = new FormData();
     form.append('file', file);
-    return this.http.post<MatchingConfigurationEnvelope>(`${this.baseUrl}/import`, form);
+    return this.http.post<MatchingConfigurationEnvelope>(`${this.matchingConfigurationApiUrl}/parse`, form);
   }
 }

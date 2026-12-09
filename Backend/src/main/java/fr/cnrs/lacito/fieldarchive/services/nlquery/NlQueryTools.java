@@ -103,16 +103,16 @@ public class NlQueryTools {
 
     private Outcome searchEntities(String text, String type, int maxChars, Map<String, String> prefixes) {
         String typeIri = type == null || type.isBlank() ? null : Prefixes.expand(type, prefixes);
-        List<EntityMatchDto> matches = rdfEntityService.searchByLabel(text, typeIri, 20);
+        List<CandidateEntityDto> matches = rdfEntityService.searchByLabel(text, typeIri, 20);
         StringBuilder sb = new StringBuilder();
         if (matches.isEmpty()) sb.append("No entity matches ").append(quote(text)).append('.');
-        for (EntityMatchDto m : matches) {
+        for (CandidateEntityDto m : matches) {
             List<String> types = new ArrayList<>();
-            for (String t : m.types) types.add(Prefixes.curie(t, prefixes));
+            for (String t : m.typeIris) types.add(Prefixes.curie(t, prefixes));
             sb.append('<').append(m.iri).append(">  \"").append(m.label).append("\"  types: ").append(String.join(", ", types))
-                    .append("  source: ").append("internal".equals(m.source) ? "internal (editable)"
-                            : "external" + (m.datasourceShortName != null ? " (" + m.datasourceShortName + ", read-only)" : " (read-only)"))
-                    .append("  score: ").append(m.score).append('\n');
+                    .append("  source: ").append("internal".equals(m.dataSourceKind) ? "internal (editable)"
+                            : "external" + (m.dataSourceShortName != null ? " (" + m.dataSourceShortName + ", read-only)" : " (read-only)"))
+                    .append("  score: ").append(m.labelMatchScore).append('\n');
         }
         String trace = "search_entities(" + quote(text) + (typeIri != null ? ", " + Prefixes.curie(typeIri, prefixes) : "") + ") → "
                 + matches.size() + (matches.size() == 1 ? " match" : " matches");
@@ -120,24 +120,24 @@ public class NlQueryTools {
     }
 
     private Outcome describeEntity(String iri, int maxChars, Map<String, String> prefixes) {
-        RdfEntityDto e;
+        EntityDto e;
         try {
             e = rdfEntityService.getByIri(SimpleValueFactory.getInstance().createIRI(Prefixes.expand(iri, prefixes)));
         } catch (RuntimeException ex) {
             return new Outcome("No entity <" + iri + ">.", true, "describe_entity(<" + iri + ">) → not found");
         }
-        StringBuilder sb = new StringBuilder("<").append(e.iri).append(">  (").append(e.source).append(")\n");
-        for (RdfTypeDto t : e.types) {
-            sb.append("  rdf:type ").append(Prefixes.curie(t.iri, prefixes)).append("  [").append(t.datasourceShortName).append("]\n");
+        StringBuilder sb = new StringBuilder("<").append(e.iri).append(">  (").append(e.dataSourceKind).append(")\n");
+        for (EntityTypeDto t : e.types) {
+            sb.append("  rdf:type ").append(Prefixes.curie(t.iri, prefixes)).append("  [").append(t.dataSourceShortName).append("]\n");
         }
-        for (RdfPropertyDto p : e.properties) {
-            for (RdfValueDto v : p.values) {
-                String value = "iri".equals(v.kind)
-                        ? "<" + v.value + ">" + (v.name != null && !v.name.isBlank() ? " (\"" + v.name + "\")" : "")
+        for (EntityPropertyDto p : e.properties) {
+            for (EntityPropertyValueDto v : p.values) {
+                String value = "iri".equals(v.valueKind)
+                        ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
                         : "\"" + (v.value.length() > 200 ? v.value.substring(0, 200) + "…" : v.value) + "\""
-                          + (v.lang != null ? "@" + v.lang : v.datatype != null && !v.datatype.endsWith("#string") ? "^^" + Prefixes.curie(v.datatype, prefixes) : "");
-                sb.append("  ").append(Prefixes.curie(p.predicate, prefixes)).append(' ').append(value)
-                        .append("  [").append(v.datasourceShortName).append("]\n");
+                          + (v.languageTag != null ? "@" + v.languageTag : v.datatype != null && !v.datatype.endsWith("#string") ? "^^" + Prefixes.curie(v.datatype, prefixes) : "");
+                sb.append("  ").append(Prefixes.curie(p.predicateIri, prefixes)).append(' ').append(value)
+                        .append("  [").append(v.dataSourceShortName).append("]\n");
             }
         }
         String label = rdfEntityService.bestLabel(SimpleValueFactory.getInstance().createIRI(e.iri));
@@ -177,7 +177,7 @@ public class NlQueryTools {
     }
 
     private Outcome searchHistory(String text, int maxChars) {
-        List<NlHistoryEntry> entries = history.search(text, 10);
+        List<QuestionHistoryEntryDto> entries = history.search(text, 10);
         String out = entries.isEmpty() ? "No history entry matches " + quote(text) + "." : history.render(entries);
         return new Outcome(trim(out, maxChars), false, "search_history(" + quote(text) + ") → " + entries.size() + " entries");
     }

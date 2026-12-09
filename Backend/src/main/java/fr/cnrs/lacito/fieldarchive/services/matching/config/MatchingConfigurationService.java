@@ -115,7 +115,7 @@ public class MatchingConfigurationService {
         MatchingConfigurationEnvelopeDto e = new MatchingConfigurationEnvelopeDto();
         e.configuration = dto;
         e.origin = origin;
-        e.hash = MatchingConfigurationLoader.hash(dto);
+        e.configurationHash = MatchingConfigurationLoader.hash(dto);
         e.validation = MatchingConfigurationValidator.validate(dto, data);
         return e;
     }

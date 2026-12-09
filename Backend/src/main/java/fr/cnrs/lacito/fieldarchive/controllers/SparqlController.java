@@ -1,8 +1,9 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
-import fr.cnrs.lacito.fieldarchive.dtos.SparqlRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.SparqlRunRequest;
 import fr.cnrs.lacito.fieldarchive.services.SparqlService;
 import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,19 +21,20 @@ public class SparqlController {
         this.historyService = historyService;
     }
 
-    /** {@code nl} is present only when the query comes from a natural-language question: it is then recorded. */
+    /** {@code questionContext} is present only when the SPARQL comes from a question: the run is then recorded in the history. */
     @PostMapping("/select")
-    public List<Map<String, String>> select(@RequestBody SparqlRequest body) {
-        List<Map<String, String>> rows = service.select(body.query);
-        if (body.nl != null) historyService.record(body.nl, body.query, "SELECT", rows.size());
+    public List<Map<String, String>> runSparqlSelect(@RequestBody SparqlRunRequest request) {
+        List<Map<String, String>> rows = service.select(request.sparql);
+        if (request.questionContext != null) historyService.record(request.questionContext, request.sparql, "SELECT", rows.size());
         return rows;
     }
 
     @PostMapping("/update")
-    public void update(@RequestBody SparqlRequest body){
+    public ResponseEntity<Void> runSparqlUpdate(@RequestBody SparqlRunRequest request) {
         // Entity names as they were when the question was asked (a rename changes them).
-        var entitiesBefore = body.nl != null ? historyService.entitiesIn(body.query) : null;
-        service.update(body.query);
-        if (body.nl != null) historyService.record(body.nl, body.query, "UPDATE", null, entitiesBefore);
+        var entitiesBefore = request.questionContext != null ? historyService.entitiesIn(request.sparql) : null;
+        service.update(request.sparql);
+        if (request.questionContext != null) historyService.record(request.questionContext, request.sparql, "UPDATE", null, entitiesBefore);
+        return ResponseEntity.noContent().build();
     }
 }

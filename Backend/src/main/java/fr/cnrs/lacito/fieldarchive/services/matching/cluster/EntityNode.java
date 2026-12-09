@@ -6,7 +6,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
 public record EntityNode(String dataSource, String iri) {
 
     public static EntityNode of(EntityNodeDto dto) {
-        return new EntityNode(dto.dataSource, dto.iri);
+        return new EntityNode(dto.dataSourceShortName, dto.iri);
     }
 
     public EntityNodeDto toDto() {

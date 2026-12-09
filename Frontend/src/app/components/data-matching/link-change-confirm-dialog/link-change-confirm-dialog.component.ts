@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatButtonModule } from '@angular/material/button';
 import { LinkChangeResult, nodeName } from '../../../models/matching.model';
 
-export interface LinkChangeConfirmData {
+export interface LinkChangeConfirmDialogData {
   title: string;
   confirmLabel: string;
   result: LinkChangeResult;
@@ -16,39 +16,39 @@ export interface LinkChangeConfirmData {
   standalone: true,
   imports: [CommonModule, MatDialogModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title>{{ data.title }}</h2>
+    <h2 mat-dialog-title>{{ linkChangeConfirmDialogData.title }}</h2>
     <mat-dialog-content class="text-sm space-y-3">
-      <div *ngIf="data.result.inferredAdded.length">
-        <p class="font-medium text-emerald-700">{{ data.result.inferredAdded.length }} link(s) will be inferred:</p>
+      <div *ngIf="linkChangeConfirmDialogData.result.inferredAdded.length">
+        <p class="font-medium text-emerald-700">{{ linkChangeConfirmDialogData.result.inferredAdded.length }} link(s) will be inferred:</p>
         <ul class="list-disc ml-5">
-          <li *ngFor="let l of data.result.inferredAdded">
-            {{ name(l.a) }} <span class="text-gray-500">({{ l.a.dataSource }})</span> ≡
-            {{ name(l.b) }} <span class="text-gray-500">({{ l.b.dataSource }})</span>
+          <li *ngFor="let link of linkChangeConfirmDialogData.result.inferredAdded">
+            {{ nodeName(link.entityA) }} <span class="text-gray-500">({{ link.entityA.dataSourceShortName }})</span> ≡
+            {{ nodeName(link.entityB) }} <span class="text-gray-500">({{ link.entityB.dataSourceShortName }})</span>
           </li>
         </ul>
       </div>
-      <div *ngIf="data.result.inferredRemoved.length">
-        <p class="font-medium text-amber-700">{{ data.result.inferredRemoved.length }} inferred link(s) will be removed:</p>
+      <div *ngIf="linkChangeConfirmDialogData.result.inferredRemoved.length">
+        <p class="font-medium text-amber-700">{{ linkChangeConfirmDialogData.result.inferredRemoved.length }} inferred link(s) will be removed:</p>
         <ul class="list-disc ml-5">
-          <li *ngFor="let l of data.result.inferredRemoved">
-            {{ name(l.a) }} <span class="text-gray-500">({{ l.a.dataSource }})</span> ≡
-            {{ name(l.b) }} <span class="text-gray-500">({{ l.b.dataSource }})</span>
+          <li *ngFor="let link of linkChangeConfirmDialogData.result.inferredRemoved">
+            {{ nodeName(link.entityA) }} <span class="text-gray-500">({{ link.entityA.dataSourceShortName }})</span> ≡
+            {{ nodeName(link.entityB) }} <span class="text-gray-500">({{ link.entityB.dataSourceShortName }})</span>
           </li>
         </ul>
       </div>
-      <div *ngIf="data.result.warnings.length" class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800">
-        <p *ngFor="let w of data.result.warnings">⚠ {{ w }}</p>
+      <div *ngIf="linkChangeConfirmDialogData.result.warnings.length" class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800">
+        <p *ngFor="let warning of linkChangeConfirmDialogData.result.warnings">⚠ {{ warning }}</p>
       </div>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button (click)="ref.close(false)">Cancel</button>
-      <button mat-flat-button color="primary" (click)="ref.close(true)">{{ data.confirmLabel }}</button>
+      <button mat-button (click)="dialogRef.close(false)">Cancel</button>
+      <button mat-flat-button color="primary" (click)="dialogRef.close(true)">{{ linkChangeConfirmDialogData.confirmLabel }}</button>
     </mat-dialog-actions>
   `
 })
 export class LinkChangeConfirmDialogComponent {
-  name = nodeName;
+  nodeName = nodeName;
 
-  constructor(public ref: MatDialogRef<LinkChangeConfirmDialogComponent, boolean>,
-              @Inject(MAT_DIALOG_DATA) public data: LinkChangeConfirmData) {}
+  constructor(public dialogRef: MatDialogRef<LinkChangeConfirmDialogComponent, boolean>,
+              @Inject(MAT_DIALOG_DATA) public linkChangeConfirmDialogData: LinkChangeConfirmDialogData) {}
 }

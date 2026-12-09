@@ -2,7 +2,7 @@ package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.ImporterDtos.ImporterDto;
 import fr.cnrs.lacito.fieldarchive.dtos.ImporterDtos.ImporterOptionDto;
-import fr.cnrs.lacito.fieldarchive.dtos.ImporterDtos.ImportersDto;
+import fr.cnrs.lacito.fieldarchive.dtos.ImporterDtos.ImporterCatalogDto;
 import fr.cnrs.lacito.fieldarchive.dtos.ImporterDtos.PluginDirectoriesDto;
 import fr.cnrs.lacito.fieldarchive.dtos.ImporterDtos.PluginProblemDto;
 import fr.cnrs.lacito.fieldarchive.services.importer.Importer;
@@ -26,18 +26,18 @@ public class ImporterController {
     }
 
     @GetMapping
-    public ImportersDto list() {
+    public ImporterCatalogDto list() {
         return toDto(registry.snapshot());
     }
 
     /** Scans the plugin directories again (a plugin was added or removed). */
     @PostMapping("/rescan")
-    public ImportersDto rescan() {
+    public ImporterCatalogDto rescan() {
         return toDto(registry.rescan());
     }
 
-    private static ImportersDto toDto(ImporterRegistry.Snapshot snapshot) {
-        return new ImportersDto(
+    private static ImporterCatalogDto toDto(ImporterRegistry.Snapshot snapshot) {
+        return new ImporterCatalogDto(
                 snapshot.importers().stream().map(ImporterController::toDto).toList(),
                 snapshot.problems().stream().map(p -> new PluginProblemDto(p.location(), p.message(), p.error())).toList(),
                 new PluginDirectoriesDto(string(snapshot.bundledDirectory()), string(snapshot.userDirectory())));

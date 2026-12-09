@@ -15,7 +15,7 @@ import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
 import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
 import {
-  LinkAction, MatchLink, MatchStatus, PairOverview, STALE_REASON_LABELS, nodeName
+  LinkAction, MatchLink, MatchStatus, SourcePairOverview, STALE_REASON_LABELS, nodeName
 } from '../../../models/matching.model';
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
 import { MatchingComparisonDialogComponent } from '../matching-comparison-dialog/matching-comparison-dialog.component';
@@ -34,31 +34,31 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
       <!-- header -->
       <div class="flex items-start gap-3 mb-3">
         <div class="flex-1">
-          <h2 class="text-lg font-semibold">{{ pair.dataSourceA }} <span class="text-gray-400">⇄</span> {{ pair.dataSourceB }}</h2>
-          <p class="text-xs text-gray-500" *ngIf="pair.lastRun as r">
-            Last run {{ r.startedAt | date:'short' }} · {{ r.proposalCount }} proposal(s) ·
-            {{ r.comparedPairCount }} pair(s) compared in {{ r.durationMs }} ms
-            <span *ngIf="r.identicalIriCount"> · {{ r.identicalIriCount }} identical IRI(s)</span>
+          <h2 class="text-lg font-semibold">{{ sourcePair.dataSourceShortNameA }} <span class="text-gray-400">⇄</span> {{ sourcePair.dataSourceShortNameB }}</h2>
+          <p class="text-xs text-gray-500" *ngIf="sourcePair.lastRun as lastRunSummary">
+            Last run {{ lastRunSummary.startedAt | date:'short' }} · {{ lastRunSummary.proposalCount }} proposal(s) ·
+            {{ lastRunSummary.comparedPairCount }} pair(s) compared in {{ lastRunSummary.durationInMilliseconds }} ms
+            <span *ngIf="lastRunSummary.identicalIriCount"> · {{ lastRunSummary.identicalIriCount }} identical IRI(s)</span>
           </p>
-          <p class="text-xs text-gray-500" *ngIf="!pair.lastRun">Never run.</p>
-          <p class="text-xs text-amber-700 mt-0.5" *ngIf="pair.stale && pair.lastRun">
-            ⚠ To rerun: {{ staleText }}
+          <p class="text-xs text-gray-500" *ngIf="!sourcePair.lastRun">Never run.</p>
+          <p class="text-xs text-amber-700 mt-0.5" *ngIf="sourcePair.isStale && sourcePair.lastRun">
+            ⚠ To rerun: {{ staleReasonsText }}
           </p>
         </div>
-        <button mat-stroked-button *ngIf="pair.counts['orphaned']" (click)="removeOrphaned()"
+        <button mat-stroked-button *ngIf="sourcePair.linkCountByStatus['orphaned']" (click)="removeOrphanedLinksOfSourcePair()"
                 matTooltip="Links whose entity no longer exists in its source">
-          Remove {{ pair.counts['orphaned'] }} orphaned
+          Remove {{ sourcePair.linkCountByStatus['orphaned'] }} orphaned
         </button>
-        <button mat-flat-button color="primary" [disabled]="running" (click)="runPair()">▶ Run matching</button>
+        <button mat-flat-button color="primary" [disabled]="isRunning" (click)="runSourcePair()">▶ Run matching</button>
       </div>
-      <mat-progress-bar *ngIf="running || loading" mode="indeterminate" class="mb-2"></mat-progress-bar>
+      <mat-progress-bar *ngIf="isRunning || isLoading" mode="indeterminate" class="mb-2"></mat-progress-bar>
 
       <!-- tabs -->
       <div class="flex flex-wrap gap-1 border-b border-gray-200 mb-2">
-        <button *ngFor="let t of tabs" type="button" (click)="setTab(t.id)"
+        <button *ngFor="let reviewTab of reviewTabs" type="button" (click)="showReviewTab(reviewTab.id)"
                 class="px-3 py-1.5 text-sm -mb-px border-b-2"
-                [ngClass]="tab === t.id ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-gray-600 hover:text-gray-900'">
-          {{ t.label }} <span class="text-xs text-gray-400" *ngIf="tabCount(t.id) != null">{{ tabCount(t.id) }}</span>
+                [ngClass]="activeReviewTab === reviewTab.id ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-gray-600 hover:text-gray-900'">
+          {{ reviewTab.label }} <span class="text-xs text-gray-400" *ngIf="linkCountOfReviewTab(reviewTab.id) != null">{{ linkCountOfReviewTab(reviewTab.id) }}</span>
         </button>
       </div>
 
@@ -66,120 +66,120 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
       <div class="flex flex-wrap items-center gap-3 mb-2">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-56">
           <mat-label>Type group</mat-label>
-          <mat-select [(ngModel)]="typeGroupId" (selectionChange)="reload()">
+          <mat-select [(ngModel)]="typeGroupIdFilter" (selectionChange)="reloadLinksOfActiveTab()">
             <mat-option [value]="null">All</mat-option>
-            <mat-option *ngFor="let g of typeGroups" [value]="g.id">{{ g.label }}</mat-option>
+            <mat-option *ngFor="let typeGroupIdAndLabel of typeGroupIdsAndLabels" [value]="typeGroupIdAndLabel.id">{{ typeGroupIdAndLabel.label }}</mat-option>
           </mat-select>
         </mat-form-field>
-        <div class="flex items-center gap-2 text-sm" *ngIf="tab === 'toReview' || tab === 'all'">
-          <span class="text-gray-600">Score ≥ {{ minScore }} %</span>
+        <div class="flex items-center gap-2 text-sm" *ngIf="activeReviewTab === 'toReview' || activeReviewTab === 'all'">
+          <span class="text-gray-600">Score ≥ {{ minimumScorePercentFilter }} %</span>
           <mat-slider min="0" max="100" step="5" class="w-40">
-            <input matSliderThumb [(ngModel)]="minScore" (ngModelChange)="filter$.next()">
+            <input matSliderThumb [(ngModel)]="minimumScorePercentFilter" (ngModelChange)="linkFilterChanged$.next()">
           </mat-slider>
         </div>
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-64">
           <mat-label>Search</mat-label>
-          <input matInput [(ngModel)]="q" (ngModelChange)="filter$.next()">
+          <input matInput [(ngModel)]="linkSearchText" (ngModelChange)="linkFilterChanged$.next()">
         </mat-form-field>
         <span class="flex-1"></span>
         <span class="text-xs text-gray-400" matTooltip="j/k or ↓/↑ move · a accept · r reject · u undo · space details · c compare · m manual link">⌨ keys</span>
       </div>
 
       <!-- list -->
-      <div #list class="flex-1 overflow-y-auto border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 border-gray-200"
-           tabindex="0" (keydown)="onKey($event)">
+      <div #linkList class="flex-1 overflow-y-auto border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 border-gray-200"
+           tabindex="0" (keydown)="onReviewKeyboardShortcut($event)">
         <div class="grid grid-cols-[1fr_1fr_9rem_9rem] gap-2 px-3 py-2 text-xs font-medium text-gray-500 border-b sticky top-0 bg-white z-10 border-gray-200">
-          <div>{{ pair.dataSourceA }}</div><div>{{ pair.dataSourceB }}</div><div>Score</div><div class="text-right">Actions</div>
+          <div>{{ sourcePair.dataSourceShortNameA }}</div><div>{{ sourcePair.dataSourceShortNameB }}</div><div>Score</div><div class="text-right">Actions</div>
         </div>
-        <div *ngFor="let l of links; let i = index" [attr.data-row]="i"
-             class="border-b border-gray-100" [ngClass]="i === cursor ? 'bg-blue-50' : ''">
-          <div class="grid grid-cols-[1fr_1fr_9rem_9rem] gap-2 px-3 py-2 items-center cursor-pointer" (click)="cursor = i; toggle(l)">
+        <div *ngFor="let link of linksOfActiveTab; let i = index" [attr.data-row]="i"
+             class="border-b border-gray-100" [ngClass]="i === keyboardFocusedLinkIndex ? 'bg-blue-50' : ''">
+          <div class="grid grid-cols-[1fr_1fr_9rem_9rem] gap-2 px-3 py-2 items-center cursor-pointer" (click)="keyboardFocusedLinkIndex = i; toggleLinkEvidence(link)">
             <div class="min-w-0">
-              <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntity(l.a.iri)"
-                      [ngClass]="l.orphanA ? 'text-gray-400 line-through' : ''">{{ name(l.a) }}</button>
-              <div class="text-xs text-gray-400 truncate">{{ l.a.iri }}</div>
+              <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntityEditor(link.entityA.iri)"
+                      [ngClass]="link.isOrphanA ? 'text-gray-400 line-through' : ''">{{ nodeName(link.entityA) }}</button>
+              <div class="text-xs text-gray-400 truncate">{{ link.entityA.iri }}</div>
             </div>
             <div class="min-w-0">
-              <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntity(l.b.iri)"
-                      [ngClass]="l.orphanB ? 'text-gray-400 line-through' : ''">{{ name(l.b) }}</button>
-              <div class="text-xs text-gray-400 truncate">{{ l.b.iri }}</div>
+              <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntityEditor(link.entityB.iri)"
+                      [ngClass]="link.isOrphanB ? 'text-gray-400 line-through' : ''">{{ nodeName(link.entityB) }}</button>
+              <div class="text-xs text-gray-400 truncate">{{ link.entityB.iri }}</div>
             </div>
             <div>
-              <div *ngIf="l.score != null" class="flex items-center gap-1">
+              <div *ngIf="link.score != null" class="flex items-center gap-1">
                 <div class="h-2 w-16 bg-gray-200 rounded">
-                  <div class="h-2 rounded" [ngClass]="l.score >= 0.9 ? 'bg-emerald-500' : l.score >= 0.75 ? 'bg-amber-400' : 'bg-red-400'"
-                       [style.width.%]="l.score * 100"></div>
+                  <div class="h-2 rounded" [ngClass]="link.score >= 0.9 ? 'bg-emerald-500' : link.score >= 0.75 ? 'bg-amber-400' : 'bg-red-400'"
+                       [style.width.%]="link.score * 100"></div>
                 </div>
-                <span class="text-xs">{{ l.score * 100 | number:'1.0-0' }} %</span>
+                <span class="text-xs">{{ link.score * 100 | number:'1.0-0' }} %</span>
               </div>
               <div class="flex flex-wrap gap-1 mt-0.5 text-[10px]">
-                <span class="px-1 rounded" [ngClass]="statusClass(l.status)">{{ l.status.toLowerCase() }}</span>
-                <span *ngIf="l.typeGroupLabel" class="px-1 rounded bg-gray-100 text-gray-600">{{ l.typeGroupLabel }}</span>
-                <span *ngIf="l.superseded" class="px-1 rounded bg-gray-200 text-gray-600" matTooltip="One of these entities already has a counterpart, or accepting would contradict other links">superseded</span>
-                <span *ngIf="l.typeMismatch" class="px-1 rounded bg-amber-100 text-amber-700" matTooltip="The two entities share no type group">type mismatch</span>
-                <span *ngIf="l.orphanA || l.orphanB" class="px-1 rounded bg-gray-200 text-gray-600" matTooltip="An entity no longer exists in its source">orphaned</span>
-                <span *ngIf="l.conflict" class="px-1 rounded bg-red-100 text-red-700">conflict</span>
-                <span *ngIf="l.note" class="px-1 rounded bg-yellow-100 text-yellow-800" [matTooltip]="l.note">note</span>
+                <span class="px-1 rounded" [ngClass]="matchStatusBadgeClass(link.status)">{{ link.status.toLowerCase() }}</span>
+                <span *ngIf="link.typeGroupLabel" class="px-1 rounded bg-gray-100 text-gray-600">{{ link.typeGroupLabel }}</span>
+                <span *ngIf="link.isSuperseded" class="px-1 rounded bg-gray-200 text-gray-600" matTooltip="One of these entities already has a counterpart, or accepting would contradict other links">superseded</span>
+                <span *ngIf="link.hasTypeMismatch" class="px-1 rounded bg-amber-100 text-amber-700" matTooltip="The two entities share no type group">type mismatch</span>
+                <span *ngIf="link.isOrphanA || link.isOrphanB" class="px-1 rounded bg-gray-200 text-gray-600" matTooltip="An entity no longer exists in its source">orphaned</span>
+                <span *ngIf="link.isInConflict" class="px-1 rounded bg-red-100 text-red-700">conflict</span>
+                <span *ngIf="link.note" class="px-1 rounded bg-yellow-100 text-yellow-800" [matTooltip]="link.note">note</span>
               </div>
             </div>
             <div class="flex justify-end gap-1" (click)="$event.stopPropagation()">
-              <ng-container [ngSwitch]="l.status">
+              <ng-container [ngSwitch]="link.status">
                 <ng-container *ngSwitchCase="'PROPOSED'">
-                  <button class="act text-emerald-700" [disabled]="l.superseded" matTooltip="Accept (a)" (click)="act(l, 'ACCEPT')">✓</button>
-                  <button class="act text-red-600" matTooltip="Reject (r)" (click)="act(l, 'REJECT')">✗</button>
+                  <button class="act text-emerald-700" [disabled]="link.isSuperseded" matTooltip="Accept (a)" (click)="applyLinkActionIfAllowed(link, 'ACCEPT')">✓</button>
+                  <button class="act text-red-600" matTooltip="Reject (r)" (click)="applyLinkActionIfAllowed(link, 'REJECT')">✗</button>
                 </ng-container>
                 <ng-container *ngSwitchCase="'INFERRED'"></ng-container>
                 <ng-container *ngSwitchDefault>
-                  <button class="act text-gray-600" matTooltip="Undo (u)" (click)="act(l, 'UNDO')">↺</button>
-                  <button *ngIf="l.status !== 'REJECTED'" class="act text-red-600" matTooltip="Reject (r)" (click)="act(l, 'REJECT')">✗</button>
+                  <button class="act text-gray-600" matTooltip="Undo (u)" (click)="applyLinkActionIfAllowed(link, 'UNDO')">↺</button>
+                  <button *ngIf="link.status !== 'REJECTED'" class="act text-red-600" matTooltip="Reject (r)" (click)="applyLinkActionIfAllowed(link, 'REJECT')">✗</button>
                 </ng-container>
               </ng-container>
-              <button class="act text-blue-700" matTooltip="Compare side by side (c)" (click)="compare(l)">⇆</button>
+              <button class="act text-blue-700" matTooltip="Compare side by side (c)" (click)="openMatchingComparisonDialog(link)">⇆</button>
             </div>
           </div>
 
           <!-- details -->
-          <div *ngIf="expanded.has(l.id)" class="px-3 pb-3 pt-1 bg-gray-50">
-            <ng-container *ngIf="l.status === 'INFERRED'; else evidenceTpl">
+          <div *ngIf="idsOfLinksWithEvidenceShown.has(link.id)" class="px-3 pb-3 pt-1 bg-gray-50">
+            <ng-container *ngIf="link.status === 'INFERRED'; else evidenceTpl">
               <p class="text-xs text-gray-600 mb-1">Inferred from:</p>
               <div class="text-sm flex flex-wrap items-center gap-1">
-                <ng-container *ngFor="let s of l.inferenceSteps; let first = first">
-                  <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ name(s.from) }} <span class="text-xs text-gray-500">{{ s.from.dataSource }}</span></span>
-                  <span class="text-xs text-gray-500">{{ s.kind === 'identical' ? '= same IRI' : '≡ ' + (s.status || '').toLowerCase() }}</span>
-                  <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ name(s.to) }} <span class="text-xs text-gray-500">{{ s.to.dataSource }}</span></span>
+                <ng-container *ngFor="let inferenceStep of link.inferenceSteps; let first = first">
+                  <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.from) }} <span class="text-xs text-gray-500">{{ inferenceStep.from.dataSourceShortName }}</span></span>
+                  <span class="text-xs text-gray-500">{{ inferenceStep.kind === 'identical' ? '= same IRI' : '≡ ' + (inferenceStep.status || '').toLowerCase() }}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.to) }} <span class="text-xs text-gray-500">{{ inferenceStep.to.dataSourceShortName }}</span></span>
                 </ng-container>
               </div>
               <p class="text-xs text-gray-500 mt-1">To break it, undo one of these links.</p>
             </ng-container>
             <ng-template #evidenceTpl>
-              <app-matching-evidence [evidence]="l.evidence" [labelA]="pair.dataSourceA" [labelB]="pair.dataSourceB"></app-matching-evidence>
+              <app-matching-evidence [evidence]="link.evidence" [entityALabel]="sourcePair.dataSourceShortNameA" [entityBLabel]="sourcePair.dataSourceShortNameB"></app-matching-evidence>
             </ng-template>
             <div class="flex items-center gap-2 mt-2">
-              <input class="flex-1 text-sm px-2 py-1 border rounded border-gray-200" placeholder="Note" [(ngModel)]="noteDrafts[l.id]"
-                     (keydown)="$event.stopPropagation()" (keydown.enter)="saveNote(l)">
-              <button mat-stroked-button (click)="saveNote(l)" [disabled]="(noteDrafts[l.id] || '') === (l.note || '')">Save note</button>
-              <button mat-stroked-button *ngIf="l.status === 'PROPOSED'" (click)="manual(l)">None of these: link manually…</button>
+              <input class="flex-1 text-sm px-2 py-1 border rounded border-gray-200" placeholder="Note" [(ngModel)]="noteDraftsByLinkId[link.id]"
+                     (keydown)="$event.stopPropagation()" (keydown.enter)="saveLinkNote(link)">
+              <button mat-stroked-button (click)="saveLinkNote(link)" [disabled]="(noteDraftsByLinkId[link.id] || '') === (link.note || '')">Save note</button>
+              <button mat-stroked-button *ngIf="link.status === 'PROPOSED'" (click)="openManualMatchDialog(link)">None of these: link manually…</button>
             </div>
           </div>
         </div>
-        <p *ngIf="!loading && !links.length" class="p-6 text-center text-sm text-gray-500">
-          {{ tab === 'toReview' ? (pair.lastRun ? 'Nothing left to review.' : 'Run the matching to get proposals.') : 'No link.' }}
+        <p *ngIf="!isLoading && !linksOfActiveTab.length" class="p-6 text-center text-sm text-gray-500">
+          {{ activeReviewTab === 'toReview' ? (sourcePair.lastRun ? 'Nothing left to review.' : 'Run the matching to get proposals.') : 'No link.' }}
         </p>
-        <p *ngIf="total > links.length" class="p-2 text-center text-xs text-gray-500">
-          {{ links.length }} of {{ total }} shown — narrow the filters to see the others.
+        <p *ngIf="totalLinkCountOfActiveTab > linksOfActiveTab.length" class="p-2 text-center text-xs text-gray-500">
+          {{ linksOfActiveTab.length }} of {{ totalLinkCountOfActiveTab }} shown — narrow the filters to see the others.
         </p>
       </div>
 
       <!-- footer -->
       <div class="flex items-center gap-2 mt-2">
-        <button mat-stroked-button (click)="manual(null)">+ Manual link</button>
+        <button mat-stroked-button (click)="openManualMatchDialog(null)">+ Manual link</button>
         <span class="flex-1"></span>
-        <ng-container *ngIf="tab === 'toReview'">
+        <ng-container *ngIf="activeReviewTab === 'toReview'">
           <span class="text-sm text-gray-600">Accept all ≥</span>
-          <input type="number" min="50" max="100" step="1" class="w-16 px-2 py-1 border rounded text-sm border-gray-200" [(ngModel)]="bulkThreshold">
+          <input type="number" min="50" max="100" step="1" class="w-16 px-2 py-1 border rounded text-sm border-gray-200" [(ngModel)]="bulkAcceptScorePercent">
           <span class="text-sm text-gray-600">%</span>
-          <button mat-stroked-button color="primary" [disabled]="!bulkCandidates.length" (click)="acceptAllAbove()">
-            Accept {{ bulkCandidates.length }}
+          <button mat-stroked-button color="primary" [disabled]="!proposedLinksAboveBulkAcceptScore.length" (click)="acceptProposedLinksAboveBulkAcceptScore()">
+            Accept {{ proposedLinksAboveBulkAcceptScore.length }}
           </button>
         </ng-container>
       </div>
@@ -187,15 +187,15 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
   `
 })
 export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestroy {
-  @Input({ required: true }) pair!: PairOverview;
-  @Input() typeGroups: { id: string; label: string }[] = [];
-  @Input() initialTab: ReviewTab = 'toReview';
+  @Input({ required: true }) sourcePair!: SourcePairOverview;
+  @Input() typeGroupIdsAndLabels: { id: string; label: string }[] = [];
+  @Input() initialReviewTab: ReviewTab = 'toReview';
   /** A run or a link change happened: the page refreshes the overview. */
-  @Output() changed = new EventEmitter<void>();
-  @Output() tabChange = new EventEmitter<ReviewTab>();
-  @ViewChild('list') listRef!: ElementRef<HTMLElement>;
+  @Output() linksChanged = new EventEmitter<void>();
+  @Output() reviewTabChanged = new EventEmitter<ReviewTab>();
+  @ViewChild('linkList') linkListElement!: ElementRef<HTMLElement>;
 
-  readonly tabs: { id: ReviewTab; label: string }[] = [
+  readonly reviewTabs: { id: ReviewTab; label: string }[] = [
     { id: 'toReview', label: 'To review' },
     { id: 'ACCEPTED', label: 'Accepted' },
     { id: 'MANUAL', label: 'Manual' },
@@ -204,44 +204,44 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
     { id: 'all', label: 'All' }
   ];
 
-  tab: ReviewTab = 'toReview';
-  typeGroupId: string | null = null;
-  minScore = 0;
-  q = '';
-  links: MatchLink[] = [];
-  total = 0;
-  cursor = 0;
-  loading = false;
-  running = false;
-  expanded = new Set<string>();
-  noteDrafts: Record<string, string> = {};
-  bulkThreshold = 95;
-  name = nodeName;
-  readonly filter$ = new Subject<void>();
+  activeReviewTab: ReviewTab = 'toReview';
+  typeGroupIdFilter: string | null = null;
+  minimumScorePercentFilter = 0;
+  linkSearchText = '';
+  linksOfActiveTab: MatchLink[] = [];
+  totalLinkCountOfActiveTab = 0;
+  keyboardFocusedLinkIndex = 0;
+  isLoading = false;
+  isRunning = false;
+  idsOfLinksWithEvidenceShown = new Set<string>();
+  noteDraftsByLinkId: Record<string, string> = {};
+  bulkAcceptScorePercent = 95;
+  nodeName = nodeName;
+  readonly linkFilterChanged$ = new Subject<void>();
   private destroy$ = new Subject<void>();
 
-  constructor(private http: MatchingHttpService,
-              private actions: MatchingActionsService,
-              private dialog: MatDialog,
+  constructor(private matchingHttpService: MatchingHttpService,
+              private matchingActionsService: MatchingActionsService,
+              private matDialog: MatDialog,
               private snackBar: MatSnackBar,
               private entityEditorDialogService: EntityEditorDialogService) {}
 
   ngOnInit(): void {
-    this.filter$.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => this.reload());
-    this.actions.changed$.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.reload();
-      this.changed.emit();
+    this.linkFilterChanged$.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => this.reloadLinksOfActiveTab());
+    this.matchingActionsService.linksChanged$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.reloadLinksOfActiveTab();
+      this.linksChanged.emit();
     });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     // runs before ngOnInit: the first load must already use the initial tab
-    if (changes['initialTab']?.firstChange) this.tab = this.initialTab;
-    const previous = changes['pair']?.previousValue as PairOverview | undefined;
-    if (changes['pair'] && (!previous || previous.key !== this.pair.key)) {
-      this.cursor = 0;
-      this.expanded.clear();
-      this.reload();
+    if (changes['initialReviewTab']?.firstChange) this.activeReviewTab = this.initialReviewTab;
+    const previousSourcePair = changes['sourcePair']?.previousValue as SourcePairOverview | undefined;
+    if (changes['sourcePair'] && (!previousSourcePair || previousSourcePair.sourcePairKey !== this.sourcePair.sourcePairKey)) {
+      this.keyboardFocusedLinkIndex = 0;
+      this.idsOfLinksWithEvidenceShown.clear();
+      this.reloadLinksOfActiveTab();
     }
   }
 
@@ -250,131 +250,131 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
     this.destroy$.complete();
   }
 
-  get staleText(): string {
-    return this.pair.staleReasons.map(r => STALE_REASON_LABELS[r]).join('; ');
+  get staleReasonsText(): string {
+    return this.sourcePair.staleReasons.map(staleReason => STALE_REASON_LABELS[staleReason]).join('; ');
   }
 
-  get bulkCandidates(): MatchLink[] {
-    const t = this.bulkThreshold / 100;
-    return this.links.filter(l => l.status === 'PROPOSED' && !l.superseded && (l.score ?? 0) >= t);
+  get proposedLinksAboveBulkAcceptScore(): MatchLink[] {
+    const bulkAcceptScore = this.bulkAcceptScorePercent / 100;
+    return this.linksOfActiveTab.filter(link => link.status === 'PROPOSED' && !link.isSuperseded && (link.score ?? 0) >= bulkAcceptScore);
   }
 
-  tabCount(tab: ReviewTab): number | null {
-    const c = this.pair.counts;
-    switch (tab) {
-      case 'toReview': return c['toReview'] ?? 0;
+  linkCountOfReviewTab(reviewTab: ReviewTab): number | null {
+    const linkCountByStatus = this.sourcePair.linkCountByStatus;
+    switch (reviewTab) {
+      case 'toReview': return linkCountByStatus['toReview'] ?? 0;
       case 'all': return null;
-      default: return c[tab] ?? 0;
+      default: return linkCountByStatus[reviewTab] ?? 0;
     }
   }
 
-  setTab(tab: ReviewTab): void {
-    this.tab = tab;
-    this.cursor = 0;
-    this.tabChange.emit(tab);
-    this.reload();
+  showReviewTab(reviewTab: ReviewTab): void {
+    this.activeReviewTab = reviewTab;
+    this.keyboardFocusedLinkIndex = 0;
+    this.reviewTabChanged.emit(reviewTab);
+    this.reloadLinksOfActiveTab();
   }
 
-  reload(): void {
-    if (!this.pair) return;
-    const statuses: MatchStatus[] = this.tab === 'toReview' ? ['PROPOSED']
-      : this.tab === 'all' ? [] : [this.tab];
-    this.loading = true;
-    this.http.links({
-      dataSourceA: this.pair.dataSourceA,
-      dataSourceB: this.pair.dataSourceB,
+  reloadLinksOfActiveTab(): void {
+    if (!this.sourcePair) return;
+    const statuses: MatchStatus[] = this.activeReviewTab === 'toReview' ? ['PROPOSED']
+      : this.activeReviewTab === 'all' ? [] : [this.activeReviewTab];
+    this.isLoading = true;
+    this.matchingHttpService.getLinks({
+      dataSourceShortNameA: this.sourcePair.dataSourceShortNameA,
+      dataSourceShortNameB: this.sourcePair.dataSourceShortNameB,
       status: statuses,
-      typeGroupId: this.typeGroupId,
-      minScore: this.minScore > 0 ? this.minScore / 100 : null,
-      q: this.q,
-      includeSuperseded: this.tab === 'all',
+      typeGroupId: this.typeGroupIdFilter,
+      minimumScore: this.minimumScorePercentFilter > 0 ? this.minimumScorePercentFilter / 100 : null,
+      searchText: this.linkSearchText,
+      includeSuperseded: this.activeReviewTab === 'all',
       limit: 500
     }).subscribe({
-      next: page => {
-        this.links = page.items;
-        this.total = page.total;
-        this.noteDrafts = {};
-        page.items.forEach(l => this.noteDrafts[l.id] = l.note ?? '');
-        this.cursor = Math.min(this.cursor, Math.max(0, this.links.length - 1));
-        this.loading = false;
+      next: linkPage => {
+        this.linksOfActiveTab = linkPage.links;
+        this.totalLinkCountOfActiveTab = linkPage.totalCount;
+        this.noteDraftsByLinkId = {};
+        linkPage.links.forEach(link => this.noteDraftsByLinkId[link.id] = link.note ?? '');
+        this.keyboardFocusedLinkIndex = Math.min(this.keyboardFocusedLinkIndex, Math.max(0, this.linksOfActiveTab.length - 1));
+        this.isLoading = false;
       },
       error: err => {
-        this.loading = false;
+        this.isLoading = false;
         this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 6000 });
       }
     });
   }
 
-  runPair(): void {
-    this.running = true;
-    this.http.run(this.pair.dataSourceA, this.pair.dataSourceB).subscribe({
+  runSourcePair(): void {
+    this.isRunning = true;
+    this.matchingHttpService.run(this.sourcePair.dataSourceShortNameA, this.sourcePair.dataSourceShortNameB).subscribe({
       next: ([summary]) => {
-        this.running = false;
+        this.isRunning = false;
         this.snackBar.open(`${summary.proposalCount} proposal(s), ${summary.comparedPairCount} pair(s) compared`, 'Close', { duration: 4000 });
-        this.setTab('toReview');
-        this.changed.emit();
+        this.showReviewTab('toReview');
+        this.linksChanged.emit();
       },
       error: err => {
-        this.running = false;
+        this.isRunning = false;
         this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 });
       }
     });
   }
 
-  act(link: MatchLink, action: LinkAction): void {
+  applyLinkActionIfAllowed(link: MatchLink, linkAction: LinkAction): void {
     if (link.status === 'INFERRED') return;
-    if (action === 'ACCEPT' && (link.superseded || link.status !== 'PROPOSED')) return;
-    if (action === 'UNDO' && link.status === 'PROPOSED') return;
-    this.actions.applyAction(link, action).subscribe();
+    if (linkAction === 'ACCEPT' && (link.isSuperseded || link.status !== 'PROPOSED')) return;
+    if (linkAction === 'UNDO' && link.status === 'PROPOSED') return;
+    this.matchingActionsService.applyAction(link, linkAction).subscribe();
   }
 
-  acceptAllAbove(): void {
-    this.actions.applyBulk(this.bulkCandidates.map(l => l.id), 'ACCEPT').subscribe();
+  acceptProposedLinksAboveBulkAcceptScore(): void {
+    this.matchingActionsService.applyActionToLinks(this.proposedLinksAboveBulkAcceptScore.map(link => link.id), 'ACCEPT').subscribe();
   }
 
-  removeOrphaned(): void {
-    this.actions.removeOrphaned(this.pair.key, null).subscribe();
+  removeOrphanedLinksOfSourcePair(): void {
+    this.matchingActionsService.removeOrphaned(this.sourcePair.sourcePairKey, null).subscribe();
   }
 
-  saveNote(link: MatchLink): void {
-    this.http.updateNote(link.id, this.noteDrafts[link.id] || null).subscribe({
+  saveLinkNote(link: MatchLink): void {
+    this.matchingHttpService.updateNote(link.id, this.noteDraftsByLinkId[link.id] || null).subscribe({
       next: () => {
-        link.note = this.noteDrafts[link.id] || null;
+        link.note = this.noteDraftsByLinkId[link.id] || null;
         this.snackBar.open('Note saved.', 'Close', { duration: 2000 });
       },
       error: err => this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 6000 })
     });
   }
 
-  toggle(link: MatchLink): void {
-    if (this.expanded.has(link.id)) this.expanded.delete(link.id); else this.expanded.add(link.id);
+  toggleLinkEvidence(link: MatchLink): void {
+    if (this.idsOfLinksWithEvidenceShown.has(link.id)) this.idsOfLinksWithEvidenceShown.delete(link.id); else this.idsOfLinksWithEvidenceShown.add(link.id);
   }
 
-  compare(link: MatchLink): void {
-    this.dialog.open(MatchingComparisonDialogComponent, {
+  openMatchingComparisonDialog(link: MatchLink): void {
+    this.matDialog.open(MatchingComparisonDialogComponent, {
       width: '1100px', maxWidth: '95vw', maxHeight: '90vh',
-      data: { a: link.a, b: link.b }
-    }).afterClosed().subscribe(changed => { if (changed) { this.reload(); this.changed.emit(); } });
+      data: { entityA: link.entityA, entityB: link.entityB }
+    }).afterClosed().subscribe(hasChangedLinks => { if (hasChangedLinks) { this.reloadLinksOfActiveTab(); this.linksChanged.emit(); } });
   }
 
-  manual(link: MatchLink | null): void {
-    this.dialog.open(ManualMatchDialogComponent, {
+  openManualMatchDialog(linkToPrefillFrom: MatchLink | null): void {
+    this.matDialog.open(ManualMatchDialogComponent, {
       width: '1000px', maxWidth: '95vw', maxHeight: '90vh',
       data: {
-        dataSourceA: this.pair.dataSourceA,
-        dataSourceB: this.pair.dataSourceB,
-        typeGroups: this.typeGroups,
-        prefillA: link?.a ?? null
+        dataSourceShortNameA: this.sourcePair.dataSourceShortNameA,
+        dataSourceShortNameB: this.sourcePair.dataSourceShortNameB,
+        typeGroupIdsAndLabels: this.typeGroupIdsAndLabels,
+        prefilledEntityNodeA: linkToPrefillFrom?.entityA ?? null
       }
-    }).afterClosed().subscribe(changed => { if (changed) { this.reload(); this.changed.emit(); } });
+    }).afterClosed().subscribe(hasCreatedLinks => { if (hasCreatedLinks) { this.reloadLinksOfActiveTab(); this.linksChanged.emit(); } });
   }
 
-  openEntity(iri: string): void {
-    this.entityEditorDialogService.openLoadingOntologyCatalog(iri).subscribe();
+  openEntityEditor(entityIri: string): void {
+    this.entityEditorDialogService.openLoadingOntologyCatalog(entityIri).subscribe();
   }
 
-  statusClass(status: MatchStatus): string {
-    switch (status) {
+  matchStatusBadgeClass(matchStatus: MatchStatus): string {
+    switch (matchStatus) {
       case 'ACCEPTED': case 'MANUAL': return 'bg-emerald-100 text-emerald-700';
       case 'REJECTED': return 'bg-red-100 text-red-700';
       case 'INFERRED': return 'bg-sky-100 text-sky-700';
@@ -383,27 +383,27 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   /** Keyboard review, active while the list has the focus. */
-  onKey(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const link = this.links[this.cursor];
-    switch (event.key) {
-      case 'j': case 'ArrowDown': this.move(1); break;
-      case 'k': case 'ArrowUp': this.move(-1); break;
-      case ' ': if (link) this.toggle(link); break;
-      case 'a': if (link) this.act(link, 'ACCEPT'); break;
-      case 'r': if (link) this.act(link, 'REJECT'); break;
-      case 'u': if (link) this.act(link, 'UNDO'); break;
-      case 'c': if (link) this.compare(link); break;
-      case 'm': if (link) this.manual(link); break;
+  onReviewKeyboardShortcut(keyboardEvent: KeyboardEvent): void {
+    if (keyboardEvent.ctrlKey || keyboardEvent.metaKey || keyboardEvent.altKey) return;
+    const focusedLink = this.linksOfActiveTab[this.keyboardFocusedLinkIndex];
+    switch (keyboardEvent.key) {
+      case 'j': case 'ArrowDown': this.moveKeyboardFocus(1); break;
+      case 'k': case 'ArrowUp': this.moveKeyboardFocus(-1); break;
+      case ' ': if (focusedLink) this.toggleLinkEvidence(focusedLink); break;
+      case 'a': if (focusedLink) this.applyLinkActionIfAllowed(focusedLink, 'ACCEPT'); break;
+      case 'r': if (focusedLink) this.applyLinkActionIfAllowed(focusedLink, 'REJECT'); break;
+      case 'u': if (focusedLink) this.applyLinkActionIfAllowed(focusedLink, 'UNDO'); break;
+      case 'c': if (focusedLink) this.openMatchingComparisonDialog(focusedLink); break;
+      case 'm': if (focusedLink) this.openManualMatchDialog(focusedLink); break;
       default: return;
     }
-    event.preventDefault();
+    keyboardEvent.preventDefault();
   }
 
-  private move(delta: number): void {
-    if (!this.links.length) return;
-    this.cursor = Math.max(0, Math.min(this.links.length - 1, this.cursor + delta));
-    const row = this.listRef?.nativeElement.querySelector(`[data-row="${this.cursor}"]`);
-    row?.scrollIntoView({ block: 'nearest' });
+  private moveKeyboardFocus(delta: number): void {
+    if (!this.linksOfActiveTab.length) return;
+    this.keyboardFocusedLinkIndex = Math.max(0, Math.min(this.linksOfActiveTab.length - 1, this.keyboardFocusedLinkIndex + delta));
+    const focusedRow = this.linkListElement?.nativeElement.querySelector(`[data-row="${this.keyboardFocusedLinkIndex}"]`);
+    focusedRow?.scrollIntoView({ block: 'nearest' });
   }
 }

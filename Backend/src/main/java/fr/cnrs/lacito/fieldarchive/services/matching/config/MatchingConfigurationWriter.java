@@ -30,9 +30,9 @@ public final class MatchingConfigurationWriter {
     /** A copy of {@code dto} whose IRIs are CURIEs where a declared prefix applies. */
     public static MatchingConfigurationDto compacted(MatchingConfigurationDto dto) {
         MatchingConfigurationDto copy = MatchingConfigurationLoader.copy(dto);
-        for (TypeGroupDto g : copy.equivalentGroups) {
+        for (TypeGroupDto g : copy.typeGroups) {
             g.equivalentTypes = compactAll(g.equivalentTypes, copy.prefixes);
-            for (MatchingConceptDto c : g.properties.values()) {
+            for (MatchingConceptDto c : g.concepts.values()) {
                 if (c != null) c.predicates = compactAll(c.predicates, copy.prefixes);
             }
         }

@@ -5,95 +5,52 @@
       "description": "An RDF vocabulary for describing the basic structure and content of concept schemes such as thesauri, classification schemes, subject heading lists, taxonomies, 'folksonomies', other types of controlled vocabulary, and also concept schemes embedded in glossaries and terminologies.",
       "url": "https://www.w3.org/2004/02/skos/",
       "file": "ontologies/skos.rdf",
-      "mainTypes": {
-        "name": "Main Types",
-        "value": [
-        ]
-      },
-      "mainTerminologies": {
-        "name": "Main Terminologies",
-        "value": [
-        ]
-      },
-      "mainProperties": {
-      }
+      "mainTypes": [],
+      "mainTerminologies": [],
+      "mainProperties": {}
     },
     "https://w3id.org/pnv#": {
       "name": "pnv",
       "description": "The Person Name Vocabulary (PNV) is an rdf vocabulary and data model for persons&apos; names. It is applicable to many datasets in which persons are described, as it accommodates different levels of data granularity.",
       "url": "https://www.lodewijkpetram.nl/vocab/pnv/doc/",
       "file": "ontologies/pnv.owl",
-      "mainTypes": {
-        "name": "Main Types",
-        "value": [
-        ]
-      },
-      "mainTerminologies": {
-        "name": "Main Terminologies",
-        "value": [
-        ]
-      },
-      "mainProperties": {
-      }
+      "mainTypes": [],
+      "mainTerminologies": [],
+      "mainProperties": {}
     },
     "http://purl.org/vocab/bio/0.1/": {
       "name": "bio",
       "description": "BIO: A vocabulary for biographical information",
       "url": "https://vocab.org/bio/",
       "file": "ontologies/bio.rdf",
-      "mainTypes": {
-        "name": "Main Types",
-        "value": [
-        ]
-      },
-      "mainTerminologies": {
-        "name": "Main Terminologies",
-        "value": [
-        ]
-      },
-      "mainProperties": {
-
-      }
+      "mainTypes": [],
+      "mainTerminologies": [],
+      "mainProperties": {}
     },
     "http://purl.org/ontology/bibo/": {
       "name": "bibo",
       "desc": "Bibliographic Ontology (BIBO) in RDF",
       "url": "https://www.dublincore.org/specifications/bibo/bibo/",
       "file": "ontologies/bibo.rdf",
-      "mainTypes": {
-        "name": "Main Types",
-        "value": [
-        ]
-      },
-      "mainTerminologies": {
-        "name": "Main Terminologies",
-        "value": [
-        ]
-      },
-      "mainProperties": {
-      }
+      "mainTypes": [],
+      "mainTerminologies": [],
+      "mainProperties": {}
     },
     "http://id.loc.gov/ontologies/bibframe/": {
       "name": "bibframe",
       "url": "https://id.loc.gov/ontologies/bibframe.html",
       "description": "The Bibframe vocabulary consists of RDF classes and properties used for the description of items cataloged principally by libraries, but may also be used to describe items cataloged by museums and archives.",
       "file": "ontologies/bibframe.rdf",
-      "mainTypes": {
-        "name": "Main Types",
-        "value": [
-          "http://id.loc.gov/ontologies/bibframe/Book",
-          "http://id.loc.gov/ontologies/bibframe/Article",
-          "http://id.loc.gov/ontologies/bibframe/Title",
-          "http://id.loc.gov/ontologies/bibframe/Person",
-          "http://id.loc.gov/ontologies/bibframe/Manuscript"
-        ]
-      },
-      "mainTerminologies": {
-        "name": "Main Terminologies",
-        "value": [
-          "http://id.loc.gov/ontologies/bibframe/FileType"
-        ]
-      },
+      "mainTypes": [
+        "http://id.loc.gov/ontologies/bibframe/Book",
+        "http://id.loc.gov/ontologies/bibframe/Article",
+        "http://id.loc.gov/ontologies/bibframe/Title",
+        "http://id.loc.gov/ontologies/bibframe/Person",
+        "http://id.loc.gov/ontologies/bibframe/Manuscript"
+      ],
+      "mainTerminologies": [
+        "http://id.loc.gov/ontologies/bibframe/FileType"
+      ],
       "mainProperties": {
         "Title": [
           "http://id.loc.gov/ontologies/bibframe/title"
@@ -101,31 +58,25 @@
       }
     },
     "https://www.ica.org/standards/RiC/ontology": {
-      "name" : "rico",
+      "name": "rico",
       "file": "ontologies/rico.rdf",
-      "mainTypes" : {
-        "name": "Main Types",
-        "value": [
-          "https://www.ica.org/standards/RiC/ontology#Activity",
-          "https://www.ica.org/standards/RiC/ontology#Person",
-          "https://www.ica.org/standards/RiC/ontology#Record",
-          "https://www.ica.org/standards/RiC/ontology#Instantiation",
-          "https://www.ica.org/standards/RiC/ontology#Place"
-        ]
-      },
-      "mainTerminologies" : {
-        "name": "Main Terminologies",
-        "value": [
-          "https://www.ica.org/standards/RiC/ontology#ActivityType",
-          "https://www.ica.org/standards/RiC/ontology#RepresentationType",
-          "https://www.ica.org/standards/RiC/ontology#CarrierType",
-          "https://www.ica.org/standards/RiC/ontology#DocumentaryFormType",
-          "https://www.ica.org/standards/RiC/ontology#ContentType",
-          "https://www.ica.org/standards/RiC/ontology#Language",
-          "https://www.ica.org/standards/RiC/ontology#PlaceType",
-          "https://www.ica.org/standards/RiC/ontology#RoleType"
-        ]
-      },
+      "mainTypes": [
+        "https://www.ica.org/standards/RiC/ontology#Activity",
+        "https://www.ica.org/standards/RiC/ontology#Person",
+        "https://www.ica.org/standards/RiC/ontology#Record",
+        "https://www.ica.org/standards/RiC/ontology#Instantiation",
+        "https://www.ica.org/standards/RiC/ontology#Place"
+      ],
+      "mainTerminologies": [
+        "https://www.ica.org/standards/RiC/ontology#ActivityType",
+        "https://www.ica.org/standards/RiC/ontology#RepresentationType",
+        "https://www.ica.org/standards/RiC/ontology#CarrierType",
+        "https://www.ica.org/standards/RiC/ontology#DocumentaryFormType",
+        "https://www.ica.org/standards/RiC/ontology#ContentType",
+        "https://www.ica.org/standards/RiC/ontology#Language",
+        "https://www.ica.org/standards/RiC/ontology#PlaceType",
+        "https://www.ica.org/standards/RiC/ontology#RoleType"
+      ],
       "mainProperties": {
         "Activity": [
           "https://www.ica.org/standards/RiC/ontology#hasOrHadParticipant",
@@ -145,7 +96,7 @@
           "https://www.ica.org/standards/RiC/ontology#isAssociatedWithDate"
         ]
       },
-      "removeProperty": [
+      "hiddenPropertyLocalNames": [
         "isOrWasParticipantIn",
         "isCreatorOf",
         "hasSuccessor",
@@ -154,48 +105,55 @@
       "contextProperty": {
         "PerformanceRelation": {
           "displayName": "Participation (with role)",
-          "mainProperty": ["performanceWithRole"],
+          "mainProperty": [
+            "performanceWithRole"
+          ],
           "domain": "Activity",
           "range": "Agent"
         },
         "CreationRelation": {
           "displayName": "Creation (with role)",
-          "mainProperty": ["creationWithRole"],
+          "mainProperty": [
+            "creationWithRole"
+          ],
           "domain": "RecordResource",
           "range": "Agent"
         },
         "SequentialRelation": {
           "displayName": "Sequence relation",
-          "mainProperty": ["follows", "precedes"],
+          "mainProperty": [
+            "follows",
+            "precedes"
+          ],
           "domain": "Activity",
           "range": "Activity"
         },
         "TypeRelation": {
           "displayName": "Typing relation",
-          "mainProperty": ["hasType"],
+          "mainProperty": [
+            "hasType"
+          ],
           "domain": "Record",
           "range": "Type"
         },
         "ActivityDocumentationRelation": {
           "displayName": "Activity documentation",
-          "mainProperty": ["documents"],
+          "mainProperty": [
+            "documents"
+          ],
           "domain": "Record",
           "range": "Activity"
         }
       }
     },
-
     "http://xmlns.com/foaf/0.1/": {
-      "name" : "foaf",
-      "file" : "ontologies/foaf.ttl",
-      "mainTypes": {
-      "name": "Main Types",
-      "value": [
+      "name": "foaf",
+      "file": "ontologies/foaf.ttl",
+      "mainTypes": [
         "http://xmlns.com/foaf/0.1/Person",
         "http://xmlns.com/foaf/0.1/Organization",
         "http://xmlns.com/foaf/0.1/Document"
-      ]
-    },
+      ],
       "mainProperties": {
         "Person": [
           "name",
@@ -213,20 +171,24 @@
           "maker"
         ]
       },
-      "removeProperty": [
+      "hiddenPropertyLocalNames": [
         "depiction",
         "thumbnail"
       ],
       "contextProperty": {
         "MembershipRelation": {
           "displayName": "Membership",
-          "mainProperty": ["member"],
+          "mainProperty": [
+            "member"
+          ],
           "domain": "Organization",
           "range": "Person"
         },
         "SocialRelation": {
           "displayName": "Knows (with context)",
-          "mainProperty": ["knows"],
+          "mainProperty": [
+            "knows"
+          ],
           "domain": "Person",
           "range": "Person"
         }

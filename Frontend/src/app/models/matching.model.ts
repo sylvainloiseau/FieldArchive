@@ -8,7 +8,7 @@ export type LinkOrigin = 'ALGORITHM' | 'USER' | 'INFERENCE';
 export type LinkAction = 'ACCEPT' | 'REJECT' | 'UNDO';
 
 export interface EntityNode {
-  dataSource: string;
+  dataSourceShortName: string;
   iri: string;
   label?: string | null;
   types?: string[];
@@ -33,8 +33,8 @@ export interface InferenceStep {
 
 export interface MatchLink {
   id: string;
-  a: EntityNode;
-  b: EntityNode;
+  entityA: EntityNode;
+  entityB: EntityNode;
   status: MatchStatus;
   origin: LinkOrigin;
   typeGroupId: string | null;
@@ -47,24 +47,24 @@ export interface MatchLink {
   decidedAt: string | null;
   note: string | null;
   // computed when read
-  superseded: boolean;
-  orphanA: boolean;
-  orphanB: boolean;
-  typeMismatch: boolean;
-  conflict: boolean;
+  isSuperseded: boolean;
+  isOrphanA: boolean;
+  isOrphanB: boolean;
+  hasTypeMismatch: boolean;
+  isInConflict: boolean;
   inferenceSteps: InferenceStep[];
 }
 
 export interface MatchLinkPage {
-  total: number;
-  items: MatchLink[];
+  totalCount: number;
+  links: MatchLink[];
 }
 
 export interface MatchingRunSummary {
-  dataSourceA: string;
-  dataSourceB: string;
+  dataSourceShortNameA: string;
+  dataSourceShortNameB: string;
   startedAt: string;
-  durationMs: number;
+  durationInMilliseconds: number;
   algorithmVersion: number;
   configurationHash: string;
   entityCountA: number;
@@ -83,25 +83,25 @@ export interface MatchingRunSummary {
   belowThresholdCount: number;
   insufficientEvidenceCount: number;
   proposalCount: number;
-  proposalCountByGroup: Record<string, number>;
+  proposalCountByTypeGroupId: Record<string, number>;
 }
 
 export interface DataSourceSummary {
   shortName: string;
-  longName: string;
-  type: 'internal' | 'external';
+  displayName: string;
+  kind: 'internal' | 'external';
   entityCount: number;
 }
 
 export type StaleReason = 'neverRun' | 'dataChanged' | 'configurationChanged' | 'decisionsRevoked';
 
-export interface PairOverview {
-  key: string;
-  dataSourceA: string;
-  dataSourceB: string;
-  counts: Record<string, number>;
+export interface SourcePairOverview {
+  sourcePairKey: string;
+  dataSourceShortNameA: string;
+  dataSourceShortNameB: string;
+  linkCountByStatus: Record<string, number>;
   lastRun: MatchingRunSummary | null;
-  stale: boolean;
+  isStale: boolean;
   staleReasons: StaleReason[];
 }
 
@@ -114,12 +114,12 @@ export interface Conflict {
 
 export interface MatchingOverview {
   dataSources: DataSourceSummary[];
-  pairs: PairOverview[];
+  sourcePairs: SourcePairOverview[];
   conflicts: Conflict[];
   configurationOrigin: 'project' | 'default' | null;
   configurationHash: string | null;
   configurationError: string | null;
-  fileWarning: string | null;
+  matchingFileWarning: string | null;
 }
 
 export interface LinkChangeResult {
@@ -127,7 +127,7 @@ export interface LinkChangeResult {
   inferredAdded: MatchLink[];
   inferredRemoved: MatchLink[];
   warnings: string[];
-  applied: boolean;
+  wasApplied: boolean;
 }
 
 export interface PropertyValues {
@@ -142,16 +142,16 @@ export interface EntitySide {
 }
 
 export interface PairComparison {
-  a: EntitySide;
-  b: EntitySide;
+  entityA: EntitySide;
+  entityB: EntitySide;
   typeGroupId: string | null;
   typeGroupLabel: string | null;
   score: number | null;
   comparedWeight: number | null;
-  proposable: boolean;
+  isProposable: boolean;
   outcome: 'PROPOSABLE' | 'INSUFFICIENT_EVIDENCE' | 'BELOW_THRESHOLD' | 'NO_SHARED_GROUP' | null;
   evidence: ConceptEvidence[];
-  conceptPredicates: Record<string, string[][]>;
+  predicateIrisOfAAndBByConcept: Record<string, string[][]>;
   existingLink: MatchLink | null;
   blockingReasons: string[];
 }
@@ -166,7 +166,7 @@ export interface MatchCluster {
   id: string;
   nodes: EntityNode[];
   links: MatchLink[];
-  conflict: boolean;
+  hasConflict: boolean;
 }
 
 // =========================
@@ -185,13 +185,13 @@ export interface MatchingConcept {
 
 export interface TypeGroup {
   id: string;
-  groupLabel: string;
+  label: string;
   note?: string | null;
   equivalentTypes: string[];
   threshold?: number | null;
   minimumComparedWeight?: number | null;
   requiredConcepts: string[];
-  properties: Record<string, MatchingConcept>;
+  concepts: Record<string, MatchingConcept>;
 }
 
 export interface MatchingDefaults {
@@ -207,7 +207,7 @@ export interface MatchingConfiguration {
   formatVersion: number;
   prefixes: Record<string, string>;
   defaults: MatchingDefaults;
-  equivalentGroups: TypeGroup[];
+  typeGroups: TypeGroup[];
 }
 
 export interface ValidationIssue {
@@ -224,7 +224,7 @@ export interface ValidationReport {
 export interface MatchingConfigurationEnvelope {
   configuration: MatchingConfiguration;
   origin: 'project' | 'default' | 'import';
-  hash: string;
+  configurationHash: string;
   validation: ValidationReport;
 }
 
@@ -233,24 +233,24 @@ export interface TypeCandidate {
   curie: string;
   label: string | null;
   ontologyNamespace: string | null;
-  defined: boolean;
-  usage: Record<string, number>;
+  isDefined: boolean;
+  usageCountByDataSourceShortName: Record<string, number>;
 }
 
 export interface PredicateCandidate {
   iri: string;
   curie: string;
   label: string | null;
-  defined: boolean;
+  isDefined: boolean;
   kind: string;
-  usage: Record<string, number>;
+  usageCountByDataSourceShortName: Record<string, number>;
   sampleValues: string[];
   averageLength: number | null;
   suggestedComparator: ComparatorName;
 }
 
 export interface SourceCoverage {
-  dataSource: string;
+  dataSourceShortName: string;
   entityCount: number;
   concepts: Partial<Record<string, { entitiesWithValue: number; percent: number }>>;
 }
@@ -260,8 +260,8 @@ export interface GroupCoverage {
 }
 
 export interface PreviewSample {
-  a: EntityNode;
-  b: EntityNode;
+  entityA: EntityNode;
+  entityB: EntityNode;
   score: number;
   typeGroupLabel: string | null;
   status: MatchStatus | null;

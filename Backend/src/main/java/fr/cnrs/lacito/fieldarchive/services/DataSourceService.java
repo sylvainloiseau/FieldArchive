@@ -202,8 +202,8 @@ public class DataSourceService {
             conn.add(ds, pShortName(), vf.createLiteral(req.getShortName()), ctxMeta);
 
             // Nom lisible
-            if (req.getName() != null && !req.getName().isBlank()) {
-                conn.add(ds, RDFS.LABEL, vf.createLiteral(req.getName()), ctxMeta);
+            if (req.getDisplayName() != null && !req.getDisplayName().isBlank()) {
+                conn.add(ds, RDFS.LABEL, vf.createLiteral(req.getDisplayName()), ctxMeta);
             }
             // Description (optionnelle)
             if (req.getDescription() != null && !req.getDescription().isBlank()) {
@@ -302,45 +302,44 @@ public class DataSourceService {
 
     private DataSourceDto readOne(RepositoryConnection conn, IRI ds, IRI ctxMeta) {
         DataSourceDto dto = new DataSourceDto();
-        dto.id = ds.stringValue();
 
         // shortName
         dto.shortName = getLiteral(conn, ds, pShortName(), ctxMeta);
 
         // name
-        dto.longName = getLiteral(conn, ds, RDFS.LABEL, ctxMeta);
+        dto.displayName = getLiteral(conn, ds, RDFS.LABEL, ctxMeta);
 
         // description
         dto.description = getLiteral(conn, ds, DCTERMS.DESCRIPTION, ctxMeta);
 
         // editable
         String editable = getLiteral(conn, ds, pEditable(), ctxMeta);
-        dto.editable = editable != null && Boolean.parseBoolean(editable);
+        dto.isEditable = editable != null && Boolean.parseBoolean(editable);
 
         // type (internal / external)
-        dto.type = getLiteral(conn, ds, pSourceType(), ctxMeta);
+        dto.kind = getLiteral(conn, ds, pSourceType(), ctxMeta);
 
         // createdAt
         dto.createdAt = getLiteral(conn, ds, DCTERMS.CREATED, ctxMeta);
 
         // lastSync
-        dto.lastSync = getLiteral(conn, ds, pLastSync(), ctxMeta);
+        dto.lastSyncedAt = getLiteral(conn, ds, pLastSync(), ctxMeta);
 
         // graph IRI
         dto.graphIri = getIri(conn, ds, pGraph(), ctxMeta);
         dto.tripleCount = dto.graphIri != null ? conn.size(vf.createIRI(dto.graphIri)) : 0;
 
         // external-only (null for internal, c’est NORMAL)
-        dto.sourceTool = getLiteral(conn, ds, pSourceTool(), ctxMeta);
+        dto.storedImporterValue = getLiteral(conn, ds, pSourceTool(), ctxMeta);
         dto.sourceLocation = getLiteral(conn, ds, pSourceLocation(), ctxMeta);
 
-        if ("external".equals(dto.type)) {
-            Resolution importer = importers.resolve(dto.sourceTool);
-            dto.importer = importer.id();
+        if ("external".equals(dto.kind)) {
+            Resolution importer = importers.resolve(dto.storedImporterValue);
+            dto.importerId = importer.id();
             dto.importerStatus = importer.status().name();
             dto.importerOptions = readOptions(conn, ds, ctxMeta);
             dto.importBaseIri = getLiteral(conn, ds, pImportBaseIri(), ctxMeta);
-            dto.importBaseIriDefault = defaultBaseIri(dto.shortName);
+            dto.defaultImportBaseIri = defaultBaseIri(dto.shortName);
             dto.lastImport = readJson(getLiteral(conn, ds, pLastImport(), ctxMeta), LastImportDto.class);
         }
         return dto;
@@ -364,10 +363,10 @@ public class DataSourceService {
             conn.begin();
 
             // longName -> RDFS.LABEL
-            if (req.getLongName() != null) {
+            if (req.getDisplayName() != null) {
                 conn.remove(ds, RDFS.LABEL, null, ctxMeta);
-                if (!req.getLongName().isBlank()) {
-                    conn.add(ds, RDFS.LABEL, vf.createLiteral(req.getLongName()), ctxMeta);
+                if (!req.getDisplayName().isBlank()) {
+                    conn.add(ds, RDFS.LABEL, vf.createLiteral(req.getDisplayName()), ctxMeta);
                 }
             }
 
@@ -388,12 +387,12 @@ public class DataSourceService {
             }
 
             // How the source is imported
-            if (req.getImporter() != null) {
-                String id = requestedImporterId(req.getImporter(), getLiteral(conn, ds, pSourceTool(), ctxMeta));
+            if (req.getImporterId() != null) {
+                String id = requestedImporterId(req.getImporterId(), getLiteral(conn, ds, pSourceTool(), ctxMeta));
                 replaceLiteral(conn, ds, pSourceTool(), id, ctxMeta);
             }
             if (req.getImporterOptions() != null) {
-                String id = req.getImporter() != null ? req.getImporter() : getLiteral(conn, ds, pSourceTool(), ctxMeta);
+                String id = req.getImporterId() != null ? req.getImporterId() : getLiteral(conn, ds, pSourceTool(), ctxMeta);
                 writeOptions(conn, ds, cleanOptions(req.getImporterOptions(), importers.resolve(id).importer()), ctxMeta);
             }
             if (req.getImportBaseIri() != null) {
@@ -466,7 +465,7 @@ public class DataSourceService {
      *
      * @return the import result, or null when there was nothing to import yet
      */
-    public ImportResult createExternalDataSource(CreateExternalDataSourceRequest req, MultipartFile file) {
+    public ImportResultDto createExternalDataSource(CreateExternalDataSourceRequest req, MultipartFile file) {
 
         requireProjectOpen();
         validateShortName(req.getShortName());
@@ -474,7 +473,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(req.getShortName());
         IRI ctxGraph = graphCtx(req.getShortName());
-        Resolution importer = importers.resolve(requestedImporterId(req.getImporter(), null));
+        Resolution importer = importers.resolve(requestedImporterId(req.getImporterId(), null));
         String sourceLocation = normalizeFileLocation(req.getSourceLocation());
 
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
@@ -488,8 +487,8 @@ public class DataSourceService {
             conn.add(ds, RDF.TYPE, typeExternalDataSource(), ctxMeta);
             conn.add(ds, pShortName(), vf.createLiteral(req.getShortName()), ctxMeta);
 
-            if (req.getName() != null && !req.getName().isBlank()) {
-                conn.add(ds, RDFS.LABEL, vf.createLiteral(req.getName()), ctxMeta);
+            if (req.getDisplayName() != null && !req.getDisplayName().isBlank()) {
+                conn.add(ds, RDFS.LABEL, vf.createLiteral(req.getDisplayName()), ctxMeta);
             }
             if (req.getDescription() != null && !req.getDescription().isBlank()) {
                 conn.add(ds, DCTERMS.DESCRIPTION, vf.createLiteral(req.getDescription()), ctxMeta);
@@ -564,7 +563,7 @@ public class DataSourceService {
     }
 
     /** Replaces the content of an external source's graph (re-import); see {@link #importIntoSource}. */
-    public ImportResult synchronizeExternalDataSource(String shortName, ImportRequest request) {
+    public ImportResultDto synchronizeExternalDataSource(String shortName, ImportRequest request) {
         return importIntoSource(shortName, request);
     }
 
@@ -575,7 +574,7 @@ public class DataSourceService {
      * its options and base IRI and {@code app:lastImport} are recorded. Any failure rolls
      * everything back: the source keeps its previous content.
      */
-    public ImportResult importIntoSource(String shortName, ImportRequest req) {
+    public ImportResultDto importIntoSource(String shortName, ImportRequest req) {
         requireProjectOpen();
         validateShortName(shortName);
 
@@ -637,7 +636,7 @@ public class DataSourceService {
                 if (baseIri == null) baseIri = defaultBaseIri(shortName);
                 settings = new ImportSettings(baseIri, options);
             } else {
-                String prefix = projectService.readCurrentProject().prefix;
+                String prefix = projectService.readCurrentProject().iriPrefix;
                 settings = new ImportSettings(prefix == null ? "" : prefix, Map.of());
             }
 
@@ -657,7 +656,7 @@ public class DataSourceService {
         }
     }
 
-    private ImportResult runImport(RepositoryConnection conn, IRI ds, IRI ctxGraph, IRI ctxMeta, Importer importer,
+    private ImportResultDto runImport(RepositoryConnection conn, IRI ds, IRI ctxGraph, IRI ctxMeta, Importer importer,
                                    boolean plugin, ImportInput input, ImportSettings settings, String newLocation) {
         conn.begin();
         try {
@@ -680,19 +679,20 @@ public class DataSourceService {
                 replaceLiteral(conn, ds, pImportBaseIri(), settings.baseIri(), ctxMeta);
             }
             LastImportDto last = new LastImportDto();
-            last.importer = importer.id();
+            last.importerId = importer.id();
             last.importerVersion = importer.version();
-            last.statements = sink.count();
-            last.date = now;
-            last.input = input.label();
+            last.statementCount = sink.count();
+            last.importedAt = now;
+            last.inputPathOrFileName = input.label();
             last.warnings = warnings;
             replaceLiteral(conn, ds, pLastImport(), toJson(last), ctxMeta);
 
             conn.commit();
             publishDataChanged();
 
-            ImportResult result = ImportResult.success(getLiteral(conn, ds, pShortName(), ctxMeta), sink.count());
-            result.importer = importer.id();
+            ImportResultDto result = ImportResultDto.success(sink.count());
+            result.dataSourceShortName = getLiteral(conn, ds, pShortName(), ctxMeta);
+            result.importerId = importer.id();
             result.warnings = warnings;
             return result;
         } catch (RuntimeException | LinkageError e) {
@@ -764,7 +764,7 @@ public class DataSourceService {
 
     /** The base IRI proposed for a plugin: {@code <project prefix>/source/<shortName>}. */
     String defaultBaseIri(String shortName) {
-        String prefix = projectService.readCurrentProject().prefix;
+        String prefix = projectService.readCurrentProject().iriPrefix;
         String p = prefix == null ? "" : prefix.trim();
         while (p.endsWith("/") || p.endsWith("#")) p = p.substring(0, p.length() - 1);
         if (p.isEmpty()) {

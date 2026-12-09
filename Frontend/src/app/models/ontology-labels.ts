@@ -1,6 +1,7 @@
+/** Namespace → short label, edited in the ontology labels dialog (frontend-only state). */
 export type OntologyLabels = Record<string, string>;
 
-export let ONTOLOGY_LABELS: OntologyLabels = {
+export let DEFAULT_ONTOLOGY_LABELS: OntologyLabels = {
   "https://www.ica.org/standards/RiC/ontology#": "rico",
   "http://uspn.fr/app#": "Application",
   "http://www.w3.org/2002/07/owl#": "OWL",
@@ -9,7 +10,3 @@ export let ONTOLOGY_LABELS: OntologyLabels = {
   "https://schema.org/": "schema",
   "http://purl.org/dc/elements/1.1/" : "dc"
 };
-
-export function getOntologyList(): { name: string; iri: string }[] {
-  return Object.entries(ONTOLOGY_LABELS).map(([iri, name]) => ({ name, iri }));
-}

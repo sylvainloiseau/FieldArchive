@@ -3,24 +3,23 @@ package fr.cnrs.lacito.fieldarchive.dtos;
 import java.util.List;
 import java.util.Map;
 
+/** What the parsing of one ontology file gives: its types, its properties and its class hierarchy. */
 public class OntologySchemaDto {
-    private final List<OntologyClassDto> types;
-    private final List<OntologyPropertyDto> properties;
-    private Map<String, List<String>> hierarchy; // classUri -> [superclassUri, ...]
+    private final List<OntologyTypeDto> types;
+    /** One per (property, domain) pair. */
+    private final List<OntologyPropertyDto> propertyDefinitions;
+    /** Class IRI → its direct named superclasses. */
+    private final Map<String, List<String>> superclassIrisByClassIri;
 
-
-    public OntologySchemaDto(List<OntologyClassDto> types,
-                             List<OntologyPropertyDto> properties,
-                             Map<String, List<String>> hierarchy) {
+    public OntologySchemaDto(List<OntologyTypeDto> types,
+                             List<OntologyPropertyDto> propertyDefinitions,
+                             Map<String, List<String>> superclassIrisByClassIri) {
         this.types = types;
-        this.properties = properties;
-        this.hierarchy = hierarchy;
-
+        this.propertyDefinitions = propertyDefinitions;
+        this.superclassIrisByClassIri = superclassIrisByClassIri;
     }
 
-    public List<OntologyClassDto> getTypes() { return types; }
-    public List<OntologyPropertyDto> getProperties() { return properties; }
-    public Map<String, List<String>> getHierarchy() {
-        return hierarchy;
-    }
+    public List<OntologyTypeDto> getTypes() { return types; }
+    public List<OntologyPropertyDto> getPropertyDefinitions() { return propertyDefinitions; }
+    public Map<String, List<String>> getSuperclassIrisByClassIri() { return superclassIrisByClassIri; }
 }

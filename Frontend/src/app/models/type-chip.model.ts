@@ -1,6 +1,6 @@
 /**
  * One type of an entity, shown as a chip: in the header of the entity editor
- * (EntityEditorDialogComponent) and in the type selector dialog (CreateEntityComponent),
+ * (EntityEditorDialogComponent) and in the type selector dialog (TypeSelectorDialogComponent),
  * which receives the editor's chips and gives them back, edited.
  */
 export interface TypeChip {
@@ -12,8 +12,8 @@ export interface TypeChip {
   label: string;
   iri: string;
   /** "internal" | "external": only the internal chips are saved as the entity's types. */
-  source: string;
-  datasourceShortName: string;
+  dataSourceKind: string;
+  dataSourceShortName: string;
   /** The namespace of the ontology catalog entry the type belongs to, or null (see ontologyNamespaceOfType). */
   ontologyNamespace: string | null;
 }

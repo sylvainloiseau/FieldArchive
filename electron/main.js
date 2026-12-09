@@ -226,7 +226,7 @@ app.whenReady().then(async () => {
     await startBackend();
 
     console.log('[Electron] Attente du démarrage du backend...');
-    await waitForBackend('http://localhost:8080/api/datasources');
+    await waitForBackend('http://localhost:8080/data-sources');
 
     createWindow();
 

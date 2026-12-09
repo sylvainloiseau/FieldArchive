@@ -5,32 +5,33 @@ package fr.cnrs.lacito.fieldarchive.dtos;
 import java.util.Map;
 
 public class DataSourceDto {
-    public String id;
     public String shortName;
-    public String longName;
+    public String displayName;
     public String description;
 
-    public String type;          // internal | external
-    public boolean editable;
+    /** "internal" | "external" */
+    public String kind;
+    public boolean isEditable;
 
     public String graphIri;      // urn:datasource:xxx
-    public String sourceTool;    // Tropy, Lameta, Gramps
+    /** The importer value stored for the source (app:sourceTool), which importerId resolves. */
+    public String storedImporterValue;
     public String sourceLocation;// URL / path
 
     public String createdAt;
-    public String lastSync;
+    public String lastSyncedAt;
     /** Number of triples in the source's named graph. */
     public long tripleCount;
 
     // External sources: how they are imported (services/importer/)
     /** Importer id (a plugin name or "rdf-file"), or the stored value when no plugin has it. */
-    public String importer;
+    public String importerId;
     /** RDF_FILE, PLUGIN or MISSING (no plugin for the stored value). */
     public String importerStatus;
     public Map<String, String> importerOptions;
     /** Prefix of the IRIs minted by a plugin; null until set or first imported. */
     public String importBaseIri;
     /** The base IRI proposed when none is set: {@code <project prefix>/source/<shortName>}. */
-    public String importBaseIriDefault;
+    public String defaultImportBaseIri;
     public LastImportDto lastImport;
 }

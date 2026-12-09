@@ -13,24 +13,27 @@ public final class ImporterDtos {
     }
 
     /**
-     * @param inputKind {@code FILE}, {@code DIRECTORY} or {@code FILE_OR_DIRECTORY}
-     * @param origin    {@code BUILT_IN}, {@code BUNDLED} or {@code USER}
-     * @param location  the plugin's jar or directory; null for the built-in importer
+     * @param inputKind      {@code FILE}, {@code DIRECTORY} or {@code FILE_OR_DIRECTORY}
+     * @param origin         {@code BUILT_IN}, {@code BUNDLED} or {@code USER}
+     * @param pluginLocation the plugin's jar or directory; null for the built-in importer
      */
-    public record ImporterDto(String id, String label, String description, List<ImporterOptionDto> options,
-                              String inputKind, String origin, String version, String location) {
+    public record ImporterDto(String id, String label, String description, List<ImporterOptionDto> optionDefinitions,
+                              String inputKind, String origin, String version, String pluginLocation) {
     }
 
-    /** @param error false for a note (a bundled plugin replaced by the user's one) */
-    public record PluginProblemDto(String location, String message, boolean error) {
+    /** @param isError false for a note (a bundled plugin replaced by the user's one) */
+    public record PluginProblemDto(String pluginLocation, String message, boolean isError) {
     }
 
-    /** @param bundled null when no bundled directory was found; user null without FIELD_ARCHIVE_DATA */
-    public record PluginDirectoriesDto(String bundled, String user) {
+    /**
+     * @param bundledPluginDirectory null when no bundled directory was found
+     * @param userPluginDirectory    null without FIELD_ARCHIVE_DATA
+     */
+    public record PluginDirectoriesDto(String bundledPluginDirectory, String userPluginDirectory) {
     }
 
     /** The plugins by label, then "Sync with an RDF file" last. */
-    public record ImportersDto(List<ImporterDto> importers, List<PluginProblemDto> problems,
-                               PluginDirectoriesDto directories) {
+    public record ImporterCatalogDto(List<ImporterDto> importers, List<PluginProblemDto> pluginProblems,
+                                     PluginDirectoriesDto pluginDirectories) {
     }
 }

@@ -9,7 +9,7 @@ public class ValidationReportDto {
     public List<Issue> warnings = new ArrayList<>();
 
     public static class Issue {
-        /** Location in the configuration, e.g. {@code equivalentGroups[2].properties.name.weight}. */
+        /** Location in the configuration, e.g. {@code typeGroups[2].concepts.name.weight}. */
         public String path;
         public String code;
         public String message;

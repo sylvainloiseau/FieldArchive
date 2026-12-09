@@ -4,11 +4,11 @@ import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceDto;
-import fr.cnrs.lacito.fieldarchive.dtos.NlClarification;
-import fr.cnrs.lacito.fieldarchive.dtos.NlHistoryEntry;
-import fr.cnrs.lacito.fieldarchive.dtos.RdfEntityDto;
-import fr.cnrs.lacito.fieldarchive.dtos.RdfPropertyDto;
-import fr.cnrs.lacito.fieldarchive.dtos.RdfValueDto;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionClarificationDto;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionHistoryEntryDto;
+import fr.cnrs.lacito.fieldarchive.dtos.EntityDto;
+import fr.cnrs.lacito.fieldarchive.dtos.EntityPropertyDto;
+import fr.cnrs.lacito.fieldarchive.dtos.EntityPropertyValueDto;
 import fr.cnrs.lacito.fieldarchive.services.DataSourceService;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
 import fr.cnrs.lacito.fieldarchive.services.ProjectService;
@@ -59,12 +59,12 @@ public class NlPromptBuilder {
     }
 
     public record Prompt(String staticSystem, String projectSystem, String userMessage,
-                         Map<String, String> prefixes, List<NlHistoryEntry> examples) {}
+                         Map<String, String> prefixes, List<QuestionHistoryEntryDto> examples) {}
 
-    public Prompt build(String question, List<NlClarification> clarifications, ContextBudget budget) {
+    public Prompt build(String question, List<QuestionClarificationDto> clarifications, ContextBudget budget) {
         UsageProfileService.Profile profile = usageProfile.profile();
         boolean full = budget == ContextBudget.FULL;
-        List<NlHistoryEntry> examples = history.selectExamples(question, full ? 8 : 3);
+        List<QuestionHistoryEntryDto> examples = history.selectExamples(question, full ? 8 : 3);
         return new Prompt(staticPart(full), projectPart(profile, full), userPart(question, clarifications, examples),
                 profile.prefixes, examples);
     }
@@ -214,8 +214,7 @@ public class NlPromptBuilder {
 
     /** Values of a configuration list, expanded with the ontology's namespace; RiC-O entries that don't exist are left out. */
     private List<String> configuredList(Object section, String namespace, boolean rico, Map<String, String> prefixes) {
-        List<?> raw = section instanceof List<?> l ? l
-                : section instanceof Map<?, ?> m && m.get("value") instanceof List<?> l2 ? l2 : List.of();
+        List<String> raw = OntologyService.configuredValues(section);
         List<String> out = new ArrayList<>();
         for (Object o : raw) {
             String s = String.valueOf(o);
@@ -234,8 +233,8 @@ public class NlPromptBuilder {
         Set<String> mainTypes = new LinkedHashSet<>();
         ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
             String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            if (data.get("mainTypes") instanceof Map<?, ?> m && m.get("value") instanceof List<?> l) {
-                for (Object o : l) mainTypes.add(String.valueOf(o).contains("://") ? String.valueOf(o) : namespace + o);
+            for (String o : OntologyService.configuredValues(data.get("mainTypes"))) {
+                mainTypes.add(o.contains("://") ? o : namespace + o);
             }
         });
         StringBuilder sb = new StringBuilder();
@@ -255,15 +254,15 @@ public class NlPromptBuilder {
                     }
                 }
                 if (fullest == null) continue;
-                RdfEntityDto e = rdfEntityService.getByIri(SimpleValueFactory.getInstance().createIRI(fullest));
+                EntityDto e = rdfEntityService.getByIri(SimpleValueFactory.getInstance().createIRI(fullest));
                 sb.append(Prefixes.curie(t.type, profile.prefixes)).append(" example <").append(e.iri).append(">:\n");
                 int lines = 0;
-                for (RdfPropertyDto p : e.properties) {
-                    for (RdfValueDto v : p.values) {
+                for (EntityPropertyDto p : e.properties) {
+                    for (EntityPropertyValueDto v : p.values) {
                         if (lines++ >= 25) break;
-                        String value = "iri".equals(v.kind) ? "<" + v.value + ">" + (v.name != null && !v.name.isBlank() ? " (\"" + v.name + "\")" : "")
+                        String value = "iri".equals(v.valueKind) ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
                                 : "\"" + (v.value.length() > 120 ? v.value.substring(0, 120) + "…" : v.value) + "\"";
-                        sb.append("  ").append(Prefixes.curie(p.predicate, profile.prefixes)).append(' ').append(value).append('\n');
+                        sb.append("  ").append(Prefixes.curie(p.predicateIri, profile.prefixes)).append(' ').append(value).append('\n');
                     }
                 }
                 shown++;
@@ -278,14 +277,14 @@ public class NlPromptBuilder {
     //  User message
     // =========================
 
-    private String userPart(String question, List<NlClarification> clarifications, List<NlHistoryEntry> examples) {
+    private String userPart(String question, List<QuestionClarificationDto> clarifications, List<QuestionHistoryEntryDto> examples) {
         StringBuilder sb = new StringBuilder();
         if (!examples.isEmpty()) {
             sb.append("# Examples from this project's history\n").append(history.render(examples));
         }
         if (clarifications != null && !clarifications.isEmpty()) {
             sb.append("# Decided by the user\n");
-            for (NlClarification c : clarifications) {
+            for (QuestionClarificationDto c : clarifications) {
                 sb.append("- ").append(c.statement != null && !c.statement.isBlank() ? c.statement
                         : "the entity meant is <" + c.entityIri + ">").append('\n');
             }

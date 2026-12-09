@@ -62,19 +62,19 @@ public class NlQueryService {
     //  Status and keys
     // =========================
 
-    public NlQueryStatusDto status() {
-        NlQueryStatusDto out = new NlQueryStatusDto();
-        for (Agent a : agents.values()) out.providers.add(a.status());
-        return out;
+    public List<AgentStatusDto> getAgentStatuses() {
+        List<AgentStatusDto> agentStatuses = new ArrayList<>();
+        for (Agent a : agents.values()) agentStatuses.add(a.status());
+        return agentStatuses;
     }
 
     public void saveKey(SaveApiKeyRequest req) {
         if (req == null || req.apiKey == null || req.apiKey.isBlank()) throw new BadRequestException("The API key is empty.");
-        if (!(agents.get(req.provider) instanceof LlmProvider p) || !List.of("claude", "openai").contains(req.provider)) {
-            throw new BadRequestException("No API key is used by agent: " + req.provider);
+        if (!(agents.get(req.agentId) instanceof LlmProvider p) || !List.of("claude", "openai").contains(req.agentId)) {
+            throw new BadRequestException("No API key is used by agent: " + req.agentId);
         }
         p.validateKey(req.apiKey.trim());   // throws a readable error when refused; nothing is written then
-        keys.save(req.provider, req.apiKey.trim());
+        keys.save(req.agentId, req.apiKey.trim());
     }
 
     public void deleteKey(String provider) {
@@ -113,26 +113,26 @@ public class NlQueryService {
         }
     }
 
-    public NlQueryDto translate(NlQueryRequest req) {
+    public QuestionProposalDto translate(QuestionTranslationRequest req) {
         if (!ProjectContext.isOpen()) throw new BadRequestException("Aucun projet ouvert.");
         if (req == null || req.question == null || req.question.isBlank()) throw new BadRequestException("The question is empty.");
-        Agent agent = agents.get(req.provider);
-        if (agent == null) throw new BadRequestException("Unknown agent: " + req.provider);
-        ProviderStatusDto st = agent.status();
-        if (!st.available) throw new BadRequestException(agent.label() + " is not available: " + st.reason);
-        List<NlClarification> clarifications = req.clarifications != null ? req.clarifications : List.of();
+        Agent agent = agents.get(req.agentId);
+        if (agent == null) throw new BadRequestException("Unknown agent: " + req.agentId);
+        AgentStatusDto st = agent.status();
+        if (!st.isAvailable) throw new BadRequestException(agent.label() + " is not available: " + st.unavailabilityReason);
+        List<QuestionClarificationDto> clarifications = req.clarifications != null ? req.clarifications : List.of();
 
         try {
             IRI internalGraph = dsService.getGraphIri(ProjectContext.getProjectName() + "_internal");
             if (agent instanceof DirectAgent direct) {
-                Guard guard = new Guard(req.requestId, 60, agent.label());
+                Guard guard = new Guard(req.translationRequestId, 60, agent.label());
                 DirectAgent.DirectAnswer answer = direct.translate(req.question, clarifications);
                 guard.check();
-                NlQueryDto dto = new NlQueryDto();
+                QuestionProposalDto dto = new QuestionProposalDto();
                 dto.lookups.addAll(answer.lookups());
-                dto.examples.addAll(answer.examples());
+                dto.exampleQuestions.addAll(answer.examples());
                 if ("UNSUPPORTED".equals(answer.output().queryType)) {
-                    dto.queryType = "UNSUPPORTED";
+                    dto.proposalKind = "UNSUPPORTED";
                     dto.explanation = answer.output().explanation;
                     return withAgent(dto, agent);
                 }
@@ -142,18 +142,18 @@ public class NlQueryService {
             LlmProvider provider = (LlmProvider) agent;
             return withAgent(runLoop(provider, req, clarifications, internalGraph), agent);
         } finally {
-            if (req.requestId != null) cancelled.remove(req.requestId);
+            if (req.translationRequestId != null) cancelled.remove(req.translationRequestId);
         }
     }
 
-    private static NlQueryDto withAgent(NlQueryDto dto, Agent agent) {
-        dto.provider = agent.id();
+    private static QuestionProposalDto withAgent(QuestionProposalDto dto, Agent agent) {
+        dto.agentId = agent.id();
         dto.model = agent.model();
         return dto;
     }
 
-    private NlQueryDto runLoop(LlmProvider provider, NlQueryRequest req, List<NlClarification> clarifications, IRI internalGraph) {
-        Guard guard = new Guard(req.requestId, provider.totalTimeoutSeconds(), provider.label());
+    private QuestionProposalDto runLoop(LlmProvider provider, QuestionTranslationRequest req, List<QuestionClarificationDto> clarifications, IRI internalGraph) {
+        Guard guard = new Guard(req.translationRequestId, provider.totalTimeoutSeconds(), provider.label());
         boolean compact = provider.contextBudget() == ContextBudget.COMPACT;
         int toolChars = compact ? 1000 : 4000;
 
@@ -166,7 +166,7 @@ public class NlQueryService {
         AgentSession session = provider.start(new AgentRequest(prompt.staticSystem(), prompt.projectSystem(), prompt.userMessage(),
                 tools.specs(), tools.outputSchema(), ProjectContext.getProjectName()));
 
-        NlQueryDto dto = new NlQueryDto();
+        QuestionProposalDto dto = new QuestionProposalDto();
         int validationFailures = 0;
         String lastSparql = null;
         for (int turn = 0; turn < maxTurns; turn++) {
@@ -265,15 +265,15 @@ public class NlQueryService {
     }
 
     /** Mints the IRIs of new entities and builds the answer. */
-    private NlQueryDto finish(ModelOutput o, SparqlGuard.Result checked, NlQueryDto dto) {
-        dto.queryType = o.queryType;
+    private QuestionProposalDto finish(ModelOutput o, SparqlGuard.Result checked, QuestionProposalDto dto) {
+        dto.proposalKind = o.queryType;
         dto.explanation = o.explanation;
 
         if ("CLARIFY".equals(o.queryType)) {
-            dto.clarifyKind = o.clarifyKind;
+            dto.clarificationKind = o.clarifyKind;
             for (String iri : o.candidateIris) {
-                EntityMatchDto m = rdfEntityService.matchOf(SimpleValueFactory.getInstance().createIRI(iri));
-                if (m != null) dto.candidates.add(m);
+                CandidateEntityDto m = rdfEntityService.matchOf(SimpleValueFactory.getInstance().createIRI(iri));
+                if (m != null) dto.candidateEntities.add(m);
             }
             for (ModelOutput.EncodingOption opt : o.encodingOptions) {
                 EncodingOptionDto e = new EncodingOptionDto();

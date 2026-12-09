@@ -13,8 +13,8 @@ import { ConceptEvidence } from '../../../models/matching.model';
       <thead>
         <tr class="text-gray-500 text-left">
           <th class="py-1 pr-2 font-medium">Concept</th>
-          <th class="py-1 pr-2 font-medium">{{ labelA }}</th>
-          <th class="py-1 pr-2 font-medium">{{ labelB }}</th>
+          <th class="py-1 pr-2 font-medium">{{ entityALabel }}</th>
+          <th class="py-1 pr-2 font-medium">{{ entityBLabel }}</th>
           <th class="py-1 pr-2 font-medium w-28">Score</th>
           <th class="py-1 font-medium text-right" matTooltip="Weight of the concept in the mean">Weight</th>
         </tr>
@@ -27,9 +27,9 @@ import { ConceptEvidence } from '../../../models/matching.model';
           <td class="py-1 pr-2">
             <div class="flex items-center gap-1">
               <div class="h-1.5 w-14 bg-gray-200 rounded">
-                <div class="h-1.5 rounded" [ngClass]="barClass(e.score)" [style.width.%]="e.score * 100"></div>
+                <div class="h-1.5 rounded" [ngClass]="scoreBarClass(e.score)" [style.width.%]="e.score * 100"></div>
               </div>
-              <span [ngClass]="textClass(e.score)">{{ e.score * 100 | number:'1.0-0' }} %</span>
+              <span [ngClass]="scoreTextClass(e.score)">{{ e.score * 100 | number:'1.0-0' }} %</span>
             </div>
           </td>
           <td class="py-1 text-right text-gray-500">×{{ e.weight }}</td>
@@ -41,14 +41,14 @@ import { ConceptEvidence } from '../../../models/matching.model';
 })
 export class MatchingEvidenceComponent {
   @Input() evidence: ConceptEvidence[] | null = [];
-  @Input() labelA = 'A';
-  @Input() labelB = 'B';
+  @Input() entityALabel = 'A';
+  @Input() entityBLabel = 'B';
 
-  barClass(score: number): string {
+  scoreBarClass(score: number): string {
     return score >= 0.9 ? 'bg-emerald-500' : score >= 0.6 ? 'bg-amber-400' : 'bg-red-400';
   }
 
-  textClass(score: number): string {
+  scoreTextClass(score: number): string {
     return score >= 0.9 ? 'text-emerald-700' : score >= 0.6 ? 'text-amber-700' : 'text-red-600';
   }
 }

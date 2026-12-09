@@ -1,0 +1,668 @@
+<!-- src/app/components/projects-page/projects-page.component.html -->
+
+<div class="flex flex-col h-full bg-gray-50">
+
+  <!-- ══════════════════════════════════════════════════════════
+       MAIN CONTENT
+  ══════════════════════════════════════════════════════════ -->
+  <main class="flex-1 overflow-y-auto bg-gray-50 p-6">
+
+    <!-- Stats Bar -->
+    <div class="mb-4 flex items-center gap-4 flex-wrap">
+      <div class="flex items-center gap-2 text-sm text-gray-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+        </svg>
+        <span><strong>{{ allProjects.length }}</strong> project(s)</span>
+      </div>
+      @if (activeProject) {
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-green-100 text-green-700 rounded-full text-sm font-medium">
+          <span class="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+          <span>Projet actif : <strong>{{ activeProject.name }}</strong></span>
+        </div>
+      }
+    </div>
+
+    <!-- Actions Bar -->
+    <div class="flex items-center gap-3 mb-6 flex-wrap">
+
+      <button
+        (click)="openNewProjectModal()"
+        class="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all text-sm font-medium shadow-sm hover:shadow-md transform hover:scale-105 duration-200">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        <span>New Project</span>
+      </button>
+      <input
+        #backupZipFileInput
+        type="file"
+        accept=".zip"
+        class="hidden"
+        (change)="onBackupZipChosen($event)"
+      />
+      <button
+        (click)="chooseBackupZipToImport($event)"
+        class="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all text-sm font-medium shadow-sm hover:shadow-md transform hover:scale-105 duration-200">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-4 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+        </svg>
+        <span>New Project from backup</span>
+      </button>
+
+      <div class="flex-1"></div>
+
+      <!-- Recherche -->
+      <div class="relative">
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0"/>
+        </svg>
+        <input
+          type="text"
+          [(ngModel)]="projectSearchText"
+          (input)="onProjectSearchTextChanged()"
+          placeholder="Search for a project..."
+          class="pl-9 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64">
+      </div>
+
+      <!-- Tri -->
+      <select
+        [(ngModel)]="projectSortField"
+        (change)="onProjectSortFieldChanged()"
+        class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <option value="name">Sort by name</option>
+        <option value="created">Sort by creation</option>
+        <option value="modified">Sort by modification</option>
+      </select>
+
+      <!-- Ordre tri -->
+      <button
+        (click)="toggleProjectSortOrder()"
+        class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        [title]="isProjectSortAscending ? 'Ordre croissant' : 'Ordre décroissant'">
+        <svg class="w-5 h-5 text-gray-600 transition-transform duration-200"
+          [class.rotate-180]="!isProjectSortAscending"
+          fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"/>
+        </svg>
+      </button>
+
+      <!-- Rafraîchir -->
+      <button
+        (click)="reloadProjectsAndActiveProject()"
+        class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        title="Rafraîchir la liste">
+        <svg class="w-5 h-5 text-gray-600" [class.animate-spin]="isProjectRequestRunning"
+          fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- ══ Table ══════════════════════════════════════════════ -->
+    @if (allProjects.length > 0) {
+      <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+          <h2 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
+            <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+            </svg>
+            Projects RDF
+          </h2>
+          <span class="text-sm text-gray-500">{{ projectsMatchingSearchSorted.length }} results(s)</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full">
+            <thead class="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Name</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Description</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Created on</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Last Modified on</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                <th class="px-6 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+              @for (project of projectsOnCurrentPage; track project.name) {
+                <tr
+                  (click)="toggleProjectDetailPanel(project)"
+                  [class.bg-blue-50]="projectEditedInDetailPanel?.name === project.name"
+                  [class.border-l-4]="activeProject?.name === project.name"
+                  [class.border-l-green-500]="activeProject?.name === project.name"
+                  class="hover:bg-gray-50 cursor-pointer transition-colors group">
+
+                  <!-- Nom -->
+                  <td class="px-6 py-4">
+                    <div class="flex items-center gap-2">
+                      <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-100 flex-shrink-0">
+                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                        </svg>
+                      </div>
+                      <span class="text-sm font-medium text-gray-900">{{ project.name }}</span>
+                    </div>
+                  </td>
+
+                  <!-- Description -->
+                  <td class="px-6 py-4 text-sm text-gray-600 max-w-xs">
+                    @if (project.description) {
+                      <span class="truncate block" [title]="project.description">{{ project.description }}</span>
+                    } @else {
+                      <span class="text-gray-400 italic text-xs">No description</span>
+                    }
+                  </td>
+
+                  <!-- Created On -->
+                  <td class="px-6 py-4 text-sm text-gray-600">
+                    @if (project.createdAt) {
+                      {{ project.createdAt | date:'dd/MM/yyyy' }}
+                    } @else {
+                      <span class="text-gray-400">-</span>
+                    }
+                  </td>
+
+                  <!-- Modified On -->
+                  <td class="px-6 py-4 text-sm text-gray-600">
+                    @if (project.modifiedAt) {
+                      {{ project.modifiedAt | date:'dd/MM/yyyy HH:mm' }}
+                    } @else {
+                      <span class="text-gray-400">-</span>
+                    }
+                  </td>
+
+                  <!-- Status -->
+                  <td class="px-6 py-4">
+                    @if (project.isOpen) {
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                        <span class="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
+                        Active
+                      </span>
+                    } @else {
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
+                        Closed
+                      </span>
+                    }
+                  </td>
+
+                  <!-- Actions -->
+                  <td class="px-2 py-4 text-right">
+
+                    <div class="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        (click)="openProjectAndGoToEntitiesPage(project); $event.stopPropagation()"
+                        [disabled]="activeProject?.name === project.name || isProjectRequestRunning"
+                        class="cursor-pointer flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        [title]="activeProject?.name === project.name ? 'Project already open' : 'Open Project'">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3l14 9-14 9V3z"/>
+                        </svg>
+                        Open
+                      </button>
+
+                      <button
+                        (click)="confirmAndDeleteProject(project.name); $event.stopPropagation()"
+                        [disabled]="isProjectRequestRunning"
+                        class="cursor-pointer flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M6 7h12M9 7V4h6v3m-7 4v6m4-6v6m5-10l-1 12H7L6 7h12z"/>
+                        </svg>
+                        Delete
+                      </button>
+
+                      <button
+                        (click)="chooseRdfFileToImportIntoInternalSource(project); $event.stopPropagation()"
+                        [disabled]="isProjectRequestRunning"
+                        class="cursor-pointer flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 12v-8m0 0l-3 3m3-3l3 3"/>
+                        </svg>
+                        Import
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+          <div class="text-sm text-gray-600">
+            Affichage <strong>{{ firstProjectIndexOfPage + 1 }}</strong> – <strong>{{ endProjectIndexOfPage }}</strong>
+            sur <strong>{{ projectsMatchingSearchSorted.length }}</strong>
+          </div>
+          <div class="flex items-center gap-2">
+            <button (click)="showPreviousProjectPage()" [disabled]="currentProjectPageIndex === 0"
+              class="p-2 border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+              <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+              </svg>
+            </button>
+
+            <div class="flex gap-1">
+              @for (page of projectPageIndexes; track page) {
+                <button
+                  (click)="showProjectPage(page)"
+                  [class.bg-blue-600]="currentProjectPageIndex === page"
+                  [class.text-white]="currentProjectPageIndex === page"
+                  [class.border-blue-600]="currentProjectPageIndex === page"
+                  class="w-8 h-8 text-sm border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors">
+                  {{ page + 1 }}
+                </button>
+              }
+            </div>
+
+            <button (click)="showNextProjectPage()" [disabled]="currentProjectPageIndex >= projectPageCount - 1"
+              class="p-2 border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+              <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+              </svg>
+            </button>
+
+            <select [(ngModel)]="projectsPerPage" (change)="onProjectsPerPageChanged()"
+              class="ml-3 px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option [value]="5">5 / page</option>
+              <option [value]="10">10 / page</option>
+              <option [value]="20">20 / page</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- ══ Empty State ══════════════════════════════════════════ -->
+    @if (allProjects.length === 0 && !isProjectRequestRunning) {
+      <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+        <svg class="mx-auto h-16 w-16 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+        </svg>
+        <h3 class="mt-4 text-lg font-medium text-gray-900">Aucun projet</h3>
+        <p class="mt-2 text-sm text-gray-500">Créez votre premier projet RDF pour commencer</p>
+        <button (click)="openNewProjectModal()"
+          class="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          Nouveau Projet
+        </button>
+      </div>
+    }
+
+    <!-- ══ Loading State ════════════════════════════════════════ -->
+    @if (isProjectRequestRunning && allProjects.length === 0) {
+      <div class="flex items-center justify-center py-16">
+        <svg class="w-8 h-8 text-blue-600 animate-spin" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+        </svg>
+        <span class="ml-3 text-gray-500 text-sm">Chargement des projets...</span>
+      </div>
+    }
+
+  </main>
+  <input
+  #internalSourceRdfFileInput
+  type="file"
+  accept=".ttl,.turtle"
+  class="hidden"
+  (change)="onInternalSourceRdfFileChosen($event)"
+/>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     MODAL : Créer un projet
+══════════════════════════════════════════════════════════════════════════ -->
+@if (isNewProjectModalShown) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
+    (click)="closeNewProjectModal()">
+
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 animate-slide-up"
+      (click)="$event.stopPropagation()">
+
+      <!-- Modal Header -->
+      <div class="px-6 py-5 bg-gradient-to-r from-blue-900 to-blue-600 rounded-t-2xl flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+          </svg>
+          <h2 class="text-lg font-semibold text-white">New Project RDF</h2>
+        </div>
+        <button (click)="closeNewProjectModal()" class="p-1.5 hover:bg-white/20 rounded-lg transition-colors">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6">
+        <form [formGroup]="newProjectForm" (ngSubmit)="createProjectFromForm()">
+          <div class="space-y-5">
+
+            <!-- Nom -->
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">
+                Project's Name <span class="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                formControlName="projectName"
+                placeholder="ex: archive_2025"
+                class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all"
+                [class.border-red-300]="newProjectForm.get('projectName')?.invalid && newProjectForm.get('projectName')?.touched">
+              <p class="mt-1 text-xs text-gray-400">Must contain only letters, numbers, dashes, and underscores.</p>
+              @if (newProjectForm.get('projectName')?.invalid && newProjectForm.get('projectName')?.touched) {
+                <div class="mt-1 text-xs text-red-600">
+                  Name is required and must contain only letters, numbers, dashes, and underscores.
+                </div>
+              }
+            </div>
+
+            <!-- Prefix -->
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">
+                Prefix for future entity’s IRI generation <span class="text-red-500">*</span>
+                <div>
+                  <span class="text-xs text-gray-500">
+                    If your project has a stable URL in a Language Archive, you can enter it here. Otherwise, you can leave the default IRI generation scheme.
+                  </span>
+                </div>
+              </label>
+
+              <input
+                type="text"
+                formControlName="iriPrefix"
+                class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all"
+                [class.border-red-300]="newProjectForm.get('iriPrefix')?.invalid && newProjectForm.get('iriPrefix')?.touched">
+              @if (newProjectForm.get('iriPrefix')?.invalid && newProjectForm.get('iriPrefix')?.touched) {
+                <div class="mt-1 text-xs text-red-600">
+                  A URL is required for the project prefix.
+                </div>
+              }
+            </div>
+
+            <!-- Description -->
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">Description</label>
+              <textarea
+                formControlName="description"
+                rows="3"
+                placeholder="Describe the content of this RDF project..."
+                class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all resize-none">
+              </textarea>
+            </div>
+
+
+          </div>
+
+          <!-- Footer -->
+          <div class="flex justify-end gap-3 mt-6 pt-5 border-t border-gray-200">
+            <button type="button" (click)="closeNewProjectModal()"
+              class="px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium">
+              Cancel
+            </button>
+            <button type="submit" [disabled]="!newProjectForm.valid || isProjectRequestRunning"
+              class="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
+              @if (isProjectRequestRunning) {
+                <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                </svg>
+              } @else {
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3l14 9-14 9V3z"/>
+                </svg>
+              }
+              Create & Open
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANNEAU DÉTAIL (latéral)
+══════════════════════════════════════════════════════════════════════════ -->
+@if (projectEditedInDetailPanel) {
+  <aside class="fixed right-0 top-0 h-full w-96 bg-white border-l border-gray-200 shadow-2xl z-40 overflow-y-auto animate-slide-in">
+
+    <div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
+      <div class="flex items-center gap-3">
+        <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+        </svg>
+        <h2 class="text-lg font-semibold text-gray-900 truncate">{{ projectEditedInDetailPanel.name }}</h2>
+      </div>
+      <button (click)="closeProjectDetailPanel()" class="cursor-pointer p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="p-6 space-y-6">
+
+      <!-- Selected Project Status -->
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Status</label>
+        @if (activeProject?.name === projectEditedInDetailPanel.name) {
+          <span class="inline-flex items-center gap-2 px-3 py-1.5 bg-green-100 text-green-700 rounded-full text-sm font-medium">
+            <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+            Active Project
+          </span>
+        } @else {
+          <span class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 text-gray-600 rounded-full text-sm font-medium">
+            <span class="w-2 h-2 bg-gray-400 rounded-full"></span>
+            Closed
+          </span>
+        }
+      </div>
+
+      <!-- Nom -->
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-2">Project name</label>
+        <div class="relative w-full">
+          @if (projectEditedInDetailPanel.name === activeProject?.name) {
+          <input
+            class="w-full p-3 pr-10 bg-gray-50 border border-gray-200 rounded-lg
+                  focus:outline-none focus:ring-0 focus:border-gray-200"
+            type="text"
+            (ngModelChange)="publishEditedProjectAsActiveProject(projectEditedInDetailPanel)"
+            [(ngModel)]="projectEditedInDetailPanel.name"
+          />
+          }
+          @else {
+            <input
+              class="w-full p-3 pr-10 bg-gray-50 border border-gray-200 rounded-lg
+                    focus:outline-none focus:ring-0 focus:border-gray-200"
+              type="text"
+              [(ngModel)]="projectEditedInDetailPanel.name"
+            />
+          }
+
+          <button
+            (click)="copyToClipboard(projectEditedInDetailPanel.name ?? '')"
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div *ngIf="projectEditedInDetailPanel">
+        <label class="block text-sm font-medium text-gray-700 mb-2">Description</label>
+        <textarea [(ngModel)]="projectEditedInDetailPanel.description" class="flex w-full text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3" type="text">
+
+        </textarea>
+      </div>
+
+      <div *ngIf="projectEditedInDetailPanel">
+        <label class="block text-sm font-medium text-gray-700 mb-2">Prefix</label>
+        <div class="relative w-full">
+          <input disabled [(ngModel)]="projectEditedInDetailPanel.iriPrefix" class="flex w-full text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3" type="text"/>
+          <button
+            (click)="copyToClipboard(projectEditedInDetailPanel.iriPrefix)"
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dates -->
+      <div class="grid grid-cols-2 gap-4">
+
+        <div class="grid gap-2">
+          <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Created on</label>
+          <p class="text-sm text-gray-700">
+            @if (projectEditedInDetailPanel.createdAt) {
+              {{ projectEditedInDetailPanel.createdAt | date:'dd/MM/yyyy' }}
+            } @else {
+              <span class="text-gray-400">-</span>
+            }
+          </p>
+        </div>
+
+        <div class="grid gap-2">
+          <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Updated on </label>
+          <p class="text-sm text-gray-700">
+            @if (projectEditedInDetailPanel.modifiedAt) {
+              {{ projectEditedInDetailPanel.modifiedAt | date:'dd/MM/yyyy HH:mm' }}
+            } @else {
+              <span class="text-gray-400">-</span>
+            }
+          </p>
+        </div>
+
+      </div>
+
+      <!-- Chemin disque -->
+      <!-- <div>
+        <label class="block text-sm font-medium text-gray-700 mb-2">Chemin de stockage</label>
+        <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <span class="text-xs text-blue-700 font-mono">projects/{{ projectEditedInDetailPanel.name }}/store/</span>
+        </div>
+      </div> -->
+
+
+      <!-- Actions rapides -->
+
+      <div class="pt-4 border-t border-gray-200 space-y-2">
+        <button
+          (click)="updateProject()"
+          [disabled]="isProjectRequestRunning  || !hasUnsavedProjectDetailEdits()"
+          class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5
+                M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+          </svg>
+          Update Project
+        </button>
+
+        @if (projectEditedInDetailPanel.name === projectAsLoadedInDetailPanel!.name) {
+        <button
+          (click)="openProjectAndGoToEntitiesPage(projectEditedInDetailPanel)"
+          [disabled]="activeProject?.name === projectEditedInDetailPanel.name || isProjectRequestRunning"
+          class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3l14 9-14 9V3z"/>
+          </svg>
+          {{ activeProject?.name === projectEditedInDetailPanel.name ? 'Project Already Active' : 'Open project' }}
+        </button>
+      }
+
+      @if (activeProject?.name === projectAsLoadedInDetailPanel!.name ) {
+
+          <button
+            (click)="navigateToDataSourcesPage()"
+            class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+            </svg>
+            Manage Data Sources
+          </button>
+
+          <button
+            (click)="exportInternalDataSourceAsTurtle(); $event.stopPropagation()"
+            [disabled]="isProjectRequestRunning"
+            class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="1.5"
+              stroke="currentColor"
+              class="w-4 h-4">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M19.5 14.25v4.125c0 .621-.504 1.125-1.125 1.125H5.625A1.125 1.125 0 014.5 18.375V5.625C4.5 5.004 5.004 4.5 5.625 4.5h5.379a1.125 1.125 0 01.795.33l6.371 6.371a1.125 1.125 0 01.33.795v2.254M12 18V9m0 0l-3 3m3-3l3 3"/>
+            </svg>
+            Export Internal DataSource
+          </button>
+
+          <button
+            (click)="exportProjectBackupZip(); $event.stopPropagation()"
+            [disabled]="isProjectRequestRunning"
+            class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm9 2v8m0-8l-3 3m3-3l3 3"/>
+            </svg>
+            Export Backup Project
+          </button>
+
+          <button
+            (click)="closeActiveProject()"
+            class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition-colors text-sm font-medium"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            Close Project
+          </button>
+          }
+          <button
+            (click)="confirmAndDeleteProject(projectEditedInDetailPanel!.name)"
+            [disabled]="isProjectRequestRunning"
+            class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M6 7h12M9 7V4h6v3m-7 4v6m4-6v6m5-10l-1 12H7L6 7h12z"/>
+            </svg>
+            Delete Project
+          </button>
+      </div>
+    </div>
+  </aside>
+}

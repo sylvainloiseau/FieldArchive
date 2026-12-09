@@ -2,6 +2,7 @@ package fr.cnrs.lacito.fieldarchive.services.matching.config;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -25,12 +26,15 @@ import java.util.*;
  *
  * <p>Accepted on read, so that the notebook's {@code ENTITY_EQUIVALENCES} loads unchanged:
  * a concept written as a bare array of predicates (shorthand for comparator {@code auto},
- * weight 1), a group without {@code id} (derived from {@code groupLabel}), and CURIEs
- * expanded with {@code prefixes} (plus a few well-known prefixes). Unknown fields are ignored.</p>
+ * weight 1), a group without {@code id} (derived from {@code label}), and CURIEs
+ * expanded with {@code prefixes} (plus a few well-known prefixes). Unknown fields are ignored.
+ * The keys of format version 1 ({@code equivalentGroups}, {@code groupLabel}, {@code properties})
+ * are read as well as those of version 2 ({@code typeGroups}, {@code label}, {@code concepts}).</p>
  */
 public final class MatchingConfigurationLoader {
 
-    public static final int SUPPORTED_FORMAT_VERSION = 1;
+    /** Version 2 renamed equivalentGroups → typeGroups, groupLabel → label, properties → concepts; version 1 is still read. */
+    public static final int SUPPORTED_FORMAT_VERSION = 2;
 
     /** Prefixes usable in CURIEs even when the file does not declare them. */
     public static final Map<String, String> IMPLICIT_PREFIXES;
@@ -73,6 +77,8 @@ public final class MatchingConfigurationLoader {
         }
         MatchingConfigurationDto dto = new MatchingConfigurationDto();
         dto.formatVersion = root.path("formatVersion").asInt(SUPPORTED_FORMAT_VERSION);
+        // A version-1 file is read with its own key names and then held in the current form.
+        if (dto.formatVersion == 1) dto.formatVersion = SUPPORTED_FORMAT_VERSION;
 
         JsonNode prefixes = root.path("prefixes");
         if (prefixes.isObject()) {
@@ -92,10 +98,10 @@ public final class MatchingConfigurationLoader {
             if (defaults.hasNonNull("blockingMinimumPairs")) d.blockingMinimumPairs = defaults.get("blockingMinimumPairs").asLong();
         }
 
-        JsonNode groups = root.path("equivalentGroups");
+        JsonNode groups = root.has("typeGroups") ? root.path("typeGroups") : root.path("equivalentGroups");
         if (groups.isArray()) {
             for (JsonNode g : groups) {
-                if (g.isObject()) dto.equivalentGroups.add(parseGroup(g));
+                if (g.isObject()) dto.typeGroups.add(parseGroup(g));
             }
         }
         return normalize(dto);
@@ -104,16 +110,16 @@ public final class MatchingConfigurationLoader {
     private static TypeGroupDto parseGroup(JsonNode g) {
         TypeGroupDto group = new TypeGroupDto();
         group.id = textOrNull(g, "id");
-        group.groupLabel = textOrNull(g, "groupLabel");
+        group.label = g.has("label") ? textOrNull(g, "label") : textOrNull(g, "groupLabel");
         group.note = textOrNull(g, "note");
         group.equivalentTypes = textList(g.path("equivalentTypes"));
         group.threshold = g.hasNonNull("threshold") ? g.get("threshold").asDouble() : null;
         group.minimumComparedWeight = g.hasNonNull("minimumComparedWeight") ? g.get("minimumComparedWeight").asDouble() : null;
         group.requiredConcepts = textList(g.path("requiredConcepts"));
-        JsonNode properties = g.path("properties");
-        if (properties.isObject()) {
-            for (Map.Entry<String, JsonNode> e : properties.properties()) {
-                group.properties.put(e.getKey(), parseConcept(e.getValue()));
+        JsonNode concepts = g.has("concepts") ? g.path("concepts") : g.path("properties");
+        if (concepts.isObject()) {
+            for (Map.Entry<String, JsonNode> e : concepts.properties()) {
+                group.concepts.put(e.getKey(), parseConcept(e.getValue()));
             }
         }
         return group;
@@ -153,14 +159,14 @@ public final class MatchingConfigurationLoader {
     public static MatchingConfigurationDto normalize(MatchingConfigurationDto dto) {
         if (dto.prefixes == null) dto.prefixes = new LinkedHashMap<>();
         if (dto.defaults == null) dto.defaults = new MatchingDefaultsDto();
-        if (dto.equivalentGroups == null) dto.equivalentGroups = new ArrayList<>();
+        if (dto.typeGroups == null) dto.typeGroups = new ArrayList<>();
         Set<String> usedIds = new HashSet<>();
-        for (TypeGroupDto g : dto.equivalentGroups) {
+        for (TypeGroupDto g : dto.typeGroups) {
             if (g.id != null && !g.id.isBlank()) usedIds.add(g.id);
         }
-        for (TypeGroupDto g : dto.equivalentGroups) {
+        for (TypeGroupDto g : dto.typeGroups) {
             if (g.id == null || g.id.isBlank()) {
-                String base = slug(g.groupLabel);
+                String base = slug(g.label);
                 String id = base;
                 for (int i = 2; usedIds.contains(id); i++) id = base + "-" + i;
                 g.id = id;
@@ -168,8 +174,8 @@ public final class MatchingConfigurationLoader {
             }
             g.equivalentTypes = expandAll(g.equivalentTypes, dto.prefixes);
             if (g.requiredConcepts == null) g.requiredConcepts = new ArrayList<>();
-            if (g.properties == null) g.properties = new LinkedHashMap<>();
-            for (MatchingConceptDto c : g.properties.values()) {
+            if (g.concepts == null) g.concepts = new LinkedHashMap<>();
+            for (MatchingConceptDto c : g.concepts.values()) {
                 if (c == null) continue;
                 c.predicates = expandAll(c.predicates, dto.prefixes);
                 if (c.comparator == null || c.comparator.isBlank()) c.comparator = ComparatorKind.AUTO.jsonName();
@@ -222,10 +228,26 @@ public final class MatchingConfigurationLoader {
     //  Compilation and hash
     // =========================
 
-    /** SHA-256 of the canonical serialisation (sorted keys, full IRIs). */
+    /**
+     * SHA-256 of the canonical serialisation (sorted keys, full IRIs), computed with the key names
+     * of format version 1, so that the renaming of version 2 does not change the hash of an
+     * unchanged configuration (a changed hash marks every source pair as to be run again).
+     */
     public static String hash(MatchingConfigurationDto dto) {
         try {
-            byte[] bytes = CANONICAL.writeValueAsString(dto).getBytes(StandardCharsets.UTF_8);
+            ObjectNode canonicalTree = CANONICAL.valueToTree(dto);
+            canonicalTree.put("formatVersion", 1);
+            JsonNode typeGroups = canonicalTree.remove("typeGroups");
+            if (typeGroups != null) {
+                for (JsonNode typeGroup : typeGroups) {
+                    if (!(typeGroup instanceof ObjectNode typeGroupObject)) continue;
+                    typeGroupObject.set("groupLabel", typeGroupObject.remove("label"));
+                    typeGroupObject.set("properties", typeGroupObject.remove("concepts"));
+                }
+                canonicalTree.set("equivalentGroups", typeGroups);
+            }
+            Object canonicalMaps = CANONICAL.convertValue(canonicalTree, Object.class);
+            byte[] bytes = CANONICAL.writeValueAsString(canonicalMaps).getBytes(StandardCharsets.UTF_8);
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
             return "sha256:" + HexFormat.of().formatHex(digest);
         } catch (JsonProcessingException | NoSuchAlgorithmException e) {
@@ -245,9 +267,9 @@ public final class MatchingConfigurationLoader {
                 d.blockingMinimumPairs != null ? d.blockingMinimumPairs : 250_000L);
         List<TypeGroup> groups = new ArrayList<>();
         int order = 0;
-        for (TypeGroupDto g : dto.equivalentGroups) {
+        for (TypeGroupDto g : dto.typeGroups) {
             List<MatchingConcept> concepts = new ArrayList<>();
-            g.properties.forEach((key, c) -> concepts.add(new MatchingConcept(
+            g.concepts.forEach((key, c) -> concepts.add(new MatchingConcept(
                     key,
                     List.copyOf(c.predicates),
                     ComparatorKind.fromJson(c.comparator).orElse(ComparatorKind.AUTO),
@@ -256,7 +278,7 @@ public final class MatchingConfigurationLoader {
                     Map.copyOf(c.options))));
             groups.add(new TypeGroup(
                     g.id,
-                    g.groupLabel,
+                    g.label,
                     order++,
                     List.copyOf(g.equivalentTypes),
                     g.threshold != null ? g.threshold : defaults.threshold(),

@@ -1,0 +1,118 @@
+<h2 mat-dialog-title>{{ typeSelectorDialogData?.typeChipsToEdit ? 'Edit the types' : 'New entity' }}</h2>
+
+<mat-dialog-content class="text-sm">
+  <form [formGroup]="typeAndNameForm" class="space-y-4">
+
+    <!-- Types already chosen (editor: all the entity's types) -->
+    <div *ngIf="!typeSelectorDialogData?.preselectedTypeIriOfNewEntity && !typeSelectorDialogData?.fixedTypeIriOfNewEntity">
+      <div class="section-label mb-1">
+        Types <span class="normal-case tracking-normal">(at most one per ontology)</span>
+      </div>
+      <mat-chip-set>
+        <mat-chip
+          *ngFor="let typeChip of chosenTypeChips"
+          [matTooltip]="typeChip.iri"
+          [ngClass]="typeChip.dataSourceKind === 'external' ? 'opacity-70' : ''"
+        >
+          {{ typeChip.label }}
+          <app-source-badge *ngIf="typeChip.dataSourceKind === 'external'" class="ml-1" source="external" [name]="typeChip.dataSourceShortName"></app-source-badge>
+          <button
+            *ngIf="typeChip.dataSourceKind !== 'external'"
+            matChipRemove [attr.aria-label]="'remove ' + typeChip.label"
+            (click)="removeTypeChipByLabel(typeChip.label)">×</button>
+        </mat-chip>
+      </mat-chip-set>
+      <p *ngIf="!chosenTypeChips.length" class="text-xs text-gray-500 italic">No type yet.</p>
+    </div>
+
+    <!-- Choice of an ontology, then of a type -->
+    @if(injectedDialogData?.ontologyCatalog && !injectedDialogData?.preselectedTypeIriOfNewEntity && !injectedDialogData?.fixedTypeIriOfNewEntity){
+      <div>
+        <div class="section-label mb-1">Ontology</div>
+        <div class="flex flex-wrap gap-1">
+          <button
+            *ngFor="let ontologyCatalogKeyValue of injectedDialogData?.ontologyCatalog | keyvalue:ricoFirstThenByNameComparator"
+            type="button"
+            (click)="chooseOntology(ontologyCatalogKeyValue.value)"
+            class="px-3 py-1 rounded-full border"
+            [ngClass]="chosenOntologyCatalogEntry === ontologyCatalogKeyValue.value ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 hover:bg-gray-50'"
+          >{{ ontologyNameOf(ontologyCatalogKeyValue) }}</button>
+          <button
+            type="button"
+            (click)="chooseOntology(null)"
+            class="px-3 py-1 rounded-full border"
+            [ngClass]="chosenOntologyNameOrCustom === 'custom' ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 hover:bg-gray-50'"
+          >Other ontologies</button>
+        </div>
+      </div>
+    }
+
+    <div *ngIf="chosenOntologyCatalogEntry">
+      <div class="section-label mb-1">Type</div>
+      <select formControlName="chosenTypeIri" class="w-full text-sm px-2 py-1.5 border rounded bg-white cursor-pointer border-gray-200">
+        <option value="" disabled>Select a type…</option>
+
+        <optgroup *ngIf="chosenOntologyCatalogEntry.mainTypeIris" label="Main Types">
+          <option *ngFor="let typeIri of chosenOntologyCatalogEntry.mainTypeIris" [value]="typeIri">
+            {{ localNameOfIri(typeIri) }}
+          </option>
+        </optgroup>
+
+        <optgroup *ngIf="chosenOntologyCatalogEntry.usedTypeIris" label="Used Types">
+          <option *ngFor="let typeIri of chosenOntologyCatalogEntry.usedTypeIris" [value]="typeIri">
+            {{ localNameOfIri(typeIri) }}
+          </option>
+        </optgroup>
+
+        <optgroup *ngIf="chosenOntologyCatalogEntry.mainTerminologyIris" label="Main Terminologies">
+          <option *ngFor="let typeIri of chosenOntologyCatalogEntry.mainTerminologyIris" [value]="typeIri">
+            {{ localNameOfIri(typeIri) }}
+          </option>
+        </optgroup>
+
+        <optgroup *ngIf="chosenOntologyCatalogEntry.otherDefinedTypes" label="Other">
+          <option *ngFor="let typeDefinition of chosenOntologyCatalogEntry.otherDefinedTypes" [value]="typeDefinition.iri">
+            {{ typeDefinition.label }}
+          </option>
+        </optgroup>
+      </select>
+      <p *ngIf="typeAndNameForm.get('chosenTypeIri')?.disabled" class="mt-1 text-xs text-gray-500">
+        This ontology already has a type; remove it to choose another one.
+      </p>
+    </div>
+
+    <!-- Custom type: not available yet -->
+    <p *ngIf="chosenOntologyNameOrCustom === 'custom'" class="text-xs text-gray-500 italic">
+      Types of other ontologies are not available yet.
+    </p>
+
+    <div *ngIf="typeAndNameForm.get('chosenTypeIri')?.invalid && typeAndNameForm.get('chosenTypeIri')?.touched"
+         class="text-xs text-red-700">✕ A type is required.</div>
+
+    <!-- The type given by the caller (entities list, or "Create" next to a property) -->
+    @if (injectedDialogData?.preselectedTypeIriOfNewEntity || injectedDialogData?.fixedTypeIriOfNewEntity) {
+      <div>
+        <div class="section-label mb-1">Type</div>
+        <div class="flex flex-wrap gap-1">
+          <span *ngFor="let givenTypeIri of givenTypeIrisOfNewEntity" class="px-2 py-0.5 rounded bg-blue-50 text-blue-700" [matTooltip]="givenTypeIri">
+            {{ localNameOfIri(givenTypeIri) }}
+          </span>
+        </div>
+      </div>
+    }
+
+    <!-- Name of the new entity -->
+    <mat-form-field *ngIf="!typeSelectorDialogData.typeChipsToEdit" appearance="outline" subscriptSizing="dynamic" class="w-full">
+      <mat-label>Name</mat-label>
+      <input matInput formControlName="newEntityName" placeholder="Enter a value">
+    </mat-form-field>
+
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancelAndClose()">Cancel</button>
+  <button *ngIf="!typeSelectorDialogData.typeChipsToEdit" mat-flat-button color="primary" type="button"
+          [disabled]="!canCreateEntity" (click)="createEntityOrResetFormAfterTypeEdit()">Create</button>
+  <button *ngIf="typeSelectorDialogData.typeChipsToEdit" mat-flat-button color="primary" type="button" (click)="closeWithEditedTypeChips()">Save</button>
+</mat-dialog-actions>

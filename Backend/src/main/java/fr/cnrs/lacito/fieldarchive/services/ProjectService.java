@@ -239,9 +239,9 @@ public class ProjectService {
 
     public String getCurrentProjectName() {
         ProjectDto dto = new ProjectDto();
-        dto.open = ProjectContext.isOpen();
+        dto.isOpen = ProjectContext.isOpen();
 
-        if (!dto.open) {
+        if (!dto.isOpen) {
             return null; // open=false et tout le reste null
         }
 
@@ -332,9 +332,9 @@ public class ProjectService {
 
     public ProjectDto readCurrentProject() {
         ProjectDto dto = new ProjectDto();
-        dto.open = ProjectContext.isOpen();
+        dto.isOpen = ProjectContext.isOpen();
 
-        if (!dto.open) {
+        if (!dto.isOpen) {
             return dto; // open=false et tout le reste null
         }
 
@@ -352,15 +352,15 @@ public class ProjectService {
             }
 
             try (var st = conn.getStatements(project, DCTERMS.CREATED, null, ctx)) {
-                dto.created = st.hasNext() ? st.next().getObject().stringValue() : null;
+                dto.createdAt = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
 
             try (var st = conn.getStatements(project, DCTERMS.MODIFIED, null, ctx)) {
-                dto.modified = st.hasNext() ? st.next().getObject().stringValue() : null;
+                dto.modifiedAt = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
 
             try (var st = conn.getStatements(project, PROP_PREFIX, null, ctx)) {
-                dto.prefix = st.hasNext() ? st.next().getObject().stringValue() : null;
+                dto.iriPrefix = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
         }
 
@@ -395,7 +395,7 @@ public class ProjectService {
     /**
      * Liste détaillée : retourne nom + date de modification + si ouvert actuellement
      */
-    public List<Map<String, Object>> listProjectsDetailed() {
+    public List<ProjectDto> listProjectsWithDetails() {
         File projectsDir = projectsDirectory.getPublicPath().toFile();
 
         if (!projectsDir.exists() || !projectsDir.isDirectory()) {
@@ -408,17 +408,17 @@ public class ProjectService {
 
         if (dirs == null) return List.of();
 
-        List<Map<String, Object>> result = new ArrayList<>();
+        List<ProjectDto> result = new ArrayList<>();
 
         for (File dir : dirs) {
             String name = dir.getName();
-            Map<String, Object> info = new HashMap<>();
-            info.put("name",     name);
-            info.put("isOpen",   name.equals(ProjectContext.getProjectName()));
+            ProjectDto info = new ProjectDto();
+            info.name = name;
+            info.isOpen = name.equals(ProjectContext.getProjectName());
 
             // ── Si c'est le projet actuellement ouvert, on lit depuis le repo actif
             if (name.equals(ProjectContext.getProjectName())) {
-                info.put("isOpen", true);
+                info.isOpen = true;
                 readMetadataFromRepo(ProjectContext.getRepository(), name, info);
             } else {
                 // ── Sinon on ouvre le NativeStore temporairement en lecture seule
@@ -430,10 +430,10 @@ public class ProjectService {
                     readMetadataFromRepo(tempRepo, name, info);
                 } catch (Exception e) {
                     // Store illisible : on met des valeurs par défaut
-                    info.put("description", null);
-                    info.put("created",     null);
-                    info.put("lastModified",    new java.util.Date(dir.lastModified()));
-                    info.put("prefix",    "NOT_FOUND");
+                    info.description = null;
+                    info.createdAt = null;
+                    info.modifiedAt = java.time.Instant.ofEpochMilli(dir.lastModified()).toString();
+                    info.iriPrefix = "NOT_FOUND";
 
                 } finally {
                     tempRepo.shutDown();
@@ -443,21 +443,21 @@ public class ProjectService {
             result.add(info);
         }
 
-        result.sort(Comparator.comparing(m -> m.get("name").toString()));
+        result.sort(Comparator.comparing(project -> project.name));
         return result;
     }
 
     // ── Lecture des métadonnées RDF dans un repo (ouvert ou temporaire) ─────────
-    private void readMetadataFromRepo(Repository repo, String projectName, Map<String, Object> info) {
+    private void readMetadataFromRepo(Repository repo, String projectName, ProjectDto info) {
         try (RepositoryConnection conn = repo.getConnection()) {
             ValueFactory vf = conn.getValueFactory();
             IRI project = projectIri(projectName,vf);   // même helper que upsertProjectMetadata
             IRI ctx     = metadataCtx(projectName,vf);               // même helper que upsertProjectMetadata
 
-            info.put("description", getStringValue(conn, project, DCTERMS.DESCRIPTION, ctx));
-            info.put("created",     getStringValue(conn, project, DCTERMS.CREATED,     ctx));
-            info.put("lastModified",    getStringValue(conn, project, DCTERMS.MODIFIED,    ctx));
-            info.put("prefix",    getStringValue(conn, project, PROP_PREFIX,    ctx));
+            info.description = getStringValue(conn, project, DCTERMS.DESCRIPTION, ctx);
+            info.createdAt = getStringValue(conn, project, DCTERMS.CREATED, ctx);
+            info.modifiedAt = getStringValue(conn, project, DCTERMS.MODIFIED, ctx);
+            info.iriPrefix = getStringValue(conn, project, PROP_PREFIX, ctx);
 
         }
     }

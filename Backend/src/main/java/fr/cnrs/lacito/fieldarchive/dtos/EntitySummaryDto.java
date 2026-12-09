@@ -1,0 +1,16 @@
+package fr.cnrs.lacito.fieldarchive.dtos;
+
+import java.util.List;
+
+/** One row of the entity list: what {@code GET /entities} answers for each entity. */
+public class EntitySummaryDto {
+    public String iri;
+    public String label;
+    /** "internal" when the entity has statements in the internal data source, else "external". */
+    public String dataSourceKind;
+    public boolean isEditable;
+    public String createdAt;
+    public String modifiedAt;
+    /** The requested types that this entity has. */
+    public List<String> matchedTypeIris;
+}

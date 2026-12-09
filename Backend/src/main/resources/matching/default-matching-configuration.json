@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "prefixes": {
     "foaf": "http://xmlns.com/foaf/0.1/",
     "rico": "https://www.ica.org/standards/RiC/ontology#",
@@ -15,10 +15,10 @@
     "includeSubclasses": true,
     "blockingMinimumPairs": 250000
   },
-  "equivalentGroups": [
+  "typeGroups": [
     {
       "id": "person",
-      "groupLabel": "Person",
+      "label": "Person",
       "equivalentTypes": [
         "foaf:Person",
         "rico:Person"
@@ -26,7 +26,7 @@
       "requiredConcepts": [
         "name"
       ],
-      "properties": {
+      "concepts": {
         "name": {
           "predicates": [
             "foaf:name",
@@ -336,7 +336,7 @@
     },
     {
       "id": "agent",
-      "groupLabel": "Agent",
+      "label": "Agent",
       "equivalentTypes": [
         "foaf:Agent",
         "rico:Agent"
@@ -344,7 +344,7 @@
       "requiredConcepts": [
         "name"
       ],
-      "properties": {
+      "concepts": {
         "name": {
           "predicates": [
             "foaf:name",
@@ -520,7 +520,7 @@
     },
     {
       "id": "organization",
-      "groupLabel": "Organization / Group / CorporateBody",
+      "label": "Organization / Group / CorporateBody",
       "equivalentTypes": [
         "foaf:Organization",
         "foaf:Group",
@@ -530,7 +530,7 @@
       "requiredConcepts": [
         "name"
       ],
-      "properties": {
+      "concepts": {
         "name": {
           "predicates": [
             "foaf:name",
@@ -633,7 +633,7 @@
     },
     {
       "id": "document",
-      "groupLabel": "Document / RecordResource",
+      "label": "Document / RecordResource",
       "equivalentTypes": [
         "foaf:Document",
         "rico:RecordResource",
@@ -644,7 +644,7 @@
       "requiredConcepts": [
         "title"
       ],
-      "properties": {
+      "concepts": {
         "title": {
           "predicates": [
             "foaf:title",
@@ -814,13 +814,13 @@
     },
     {
       "id": "image",
-      "groupLabel": "Image / Instantiation",
+      "label": "Image / Instantiation",
       "equivalentTypes": [
         "foaf:Image",
         "rico:Instantiation"
       ],
       "requiredConcepts": [],
-      "properties": {
+      "concepts": {
         "depicts": {
           "predicates": [
             "foaf:depicts"
@@ -889,7 +889,7 @@
     },
     {
       "id": "activity",
-      "groupLabel": "Project / Activity",
+      "label": "Project / Activity",
       "equivalentTypes": [
         "foaf:Project",
         "rico:Activity"
@@ -897,7 +897,7 @@
       "requiredConcepts": [
         "name"
       ],
-      "properties": {
+      "concepts": {
         "name": {
           "predicates": [
             "foaf:name",
@@ -976,7 +976,7 @@
     },
     {
       "id": "online-account",
-      "groupLabel": "Online Account",
+      "label": "Online Account",
       "equivalentTypes": [
         "foaf:OnlineAccount",
         "foaf:OnlineChatAccount",
@@ -986,7 +986,7 @@
       "requiredConcepts": [
         "accountName"
       ],
-      "properties": {
+      "concepts": {
         "accountName": {
           "predicates": [
             "foaf:accountName"
@@ -1010,7 +1010,7 @@
     },
     {
       "id": "place",
-      "groupLabel": "Place",
+      "label": "Place",
       "equivalentTypes": [
         "geo:SpatialThing",
         "rico:Place"
@@ -1018,7 +1018,7 @@
       "requiredConcepts": [
         "placeName"
       ],
-      "properties": {
+      "concepts": {
         "placeName": {
           "predicates": [
             "rico:name",

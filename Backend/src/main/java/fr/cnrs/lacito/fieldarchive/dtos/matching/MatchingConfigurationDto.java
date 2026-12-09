@@ -10,8 +10,8 @@ import java.util.Map;
  * compaction to CURIEs, what {@code matching-configuration.json} contains.
  */
 public class MatchingConfigurationDto {
-    public int formatVersion = 1;
+    public int formatVersion = 2;
     public Map<String, String> prefixes = new LinkedHashMap<>();
     public MatchingDefaultsDto defaults = new MatchingDefaultsDto();
-    public List<TypeGroupDto> equivalentGroups = new ArrayList<>();
+    public List<TypeGroupDto> typeGroups = new ArrayList<>();
 }

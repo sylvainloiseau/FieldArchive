@@ -191,35 +191,8 @@ public class OntologyService {
         }
     }
 
-    private IRI toOntologyIri(String url) {
-        if (url == null || url.isBlank()) {
-            throw new BadRequestException("L'URL de l'ontologie est obligatoire.");
-        }
 
-        try {
-            return vf.createIRI(url.trim());
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException("URL invalide : " + url);
-        }
-    }
 
-    private String cleanLabel(String label) {
-        if (label == null || label.isBlank()) {
-            throw new BadRequestException("Le label est obligatoire.");
-        }
-        return label.trim();
-    }
-
-    private String getLabel(RepositoryConnection conn, IRI ontology, IRI ctxMeta) {
-        try (RepositoryResult<Statement> stmts =
-                     conn.getStatements(ontology, RDFS.LABEL, null, false, ctxMeta)) {
-            if (stmts.hasNext()) {
-                Value v = stmts.next().getObject();
-                return v.stringValue();
-            }
-        }
-        return ontology.stringValue();
-    }
 
     // =============================
     // ALL USED TYPES GROUPED BY ONTOLOGY
@@ -231,7 +204,8 @@ public class OntologyService {
         return ns;
     }
 
-    public Map<String, Object> getAllTypes() {
+    /** The ontology catalog, keyed by namespace (as written in configuration.json). */
+    public Map<String, OntologyCatalogEntryDto> getOntologyCatalog() {
 
         String query = """
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -272,56 +246,60 @@ public class OntologyService {
 
 
         Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
-        Map<String, Object> data = new HashMap<>();
+        Map<String, OntologyCatalogEntryDto> ontologyCatalog = new HashMap<>();
 
-        ontologies.forEach((prefix, rawOntologyData) -> {
-            String normalizedPrefix = normalizeNamespace(prefix);
-            Map<String, Object> ontologyData = (Map<String, Object>) rawOntologyData;
-            Map<String, Object> merged = new HashMap<>(ontologyData);
-            merged.remove("file");
+        ontologies.forEach((namespace, rawOntologyConfiguration) -> {
+            String normalizedNamespace = normalizeNamespace(namespace);
+            Map<String, Object> ontologyConfiguration = (Map<String, Object>) rawOntologyConfiguration;
 
-            List<String> used = grouped.getOrDefault(normalizedPrefix, List.of());
+            List<String> usedTypeIrisOfOntology = grouped.getOrDefault(normalizedNamespace, List.of());
 
             // Types already offered under "Main Types" or "Main Terminologies" are not repeated under "Used Types".
-            Set<String> configuredIris = new HashSet<>(extractConfiguredIris(ontologyData, "mainTypes"));
-            configuredIris.addAll(extractConfiguredIris(ontologyData, "mainTerminologies"));
-            List<String> usedNotConfigured = used.stream()
+            Set<String> configuredIris = new HashSet<>(extractConfiguredIris(ontologyConfiguration, "mainTypes"));
+            configuredIris.addAll(extractConfiguredIris(ontologyConfiguration, "mainTerminologies"));
+            List<String> usedTypeIrisNotConfigured = usedTypeIrisOfOntology.stream()
                     .filter(t -> !configuredIris.contains(t))
                     .collect(Collectors.toList());
-            merged.put("usedTypes", Map.of("name", "Used Types", "value", usedNotConfigured));
 
-            Set<String> alreadyCovered = new HashSet<>();
-            used.forEach(u -> alreadyCovered.add(extractType(u)));
-            alreadyCovered.addAll(extractConfiguredNames(ontologyData, "mainTypes"));
-            alreadyCovered.addAll(extractConfiguredNames(ontologyData, "mainTerminologies"));
+            Set<String> alreadyCoveredLocalNames = new HashSet<>();
+            usedTypeIrisOfOntology.forEach(u -> alreadyCoveredLocalNames.add(extractType(u)));
+            alreadyCoveredLocalNames.addAll(extractConfiguredNames(ontologyConfiguration, "mainTypes"));
+            alreadyCoveredLocalNames.addAll(extractConfiguredNames(ontologyConfiguration, "mainTerminologies"));
 
+            OntologySchemaDto ontologySchemaDto = this.getOntologySchema(namespace);
 
-            OntologySchemaDto ontologySchemaDto = this.getOntologySchema(prefix);
-
-            // All Defined Types
-            List<OntologyClassDto> ontologyFilteredTypes = ontologySchemaDto.getTypes().stream()
-                    .filter(t -> !alreadyCovered.contains(t.getLocalName()))
+            List<OntologyTypeDto> otherDefinedTypes = ontologySchemaDto.getTypes().stream()
+                    .filter(t -> !alreadyCoveredLocalNames.contains(t.getLocalName()))
                     .collect(Collectors.toList());
 
-            merged.put("definedTypes", Map.of("name", "Defined Types", "value", ontologyFilteredTypes) );
+            Map<String, List<String>> superclassIrisByClassIri = ontologySchemaDto.getSuperclassIrisByClassIri();
 
-            if (!used.isEmpty() || ontologySchemaDto != null) {
-                data.put(prefix, merged);
-            }
-
-            // All Defined Properties
-            List<OntologyPropertyDto> ontologyProperties = ontologySchemaDto.getProperties();
-            merged.put("properties", Map.of("name", "properties", "value", ontologyProperties) );
-            if (ontologyProperties != null) {
-                data.put(prefix, merged);
-            }
-
-            Map<String, List<String>> hierarchy = ontologySchemaDto.getHierarchy();
-            merged.put("hierarchy", Map.of("name", "Class Hierarchy", "value", hierarchy != null ? hierarchy : Map.of()));
-
+            ontologyCatalog.put(namespace, new OntologyCatalogEntryDto(
+                    (String) ontologyConfiguration.get("name"),
+                    (String) ontologyConfiguration.get("url"),
+                    (String) ontologyConfiguration.get("description"),
+                    configuredValuesOrNullWhenAbsent(ontologyConfiguration, "mainTypes"),
+                    configuredValuesOrNullWhenAbsent(ontologyConfiguration, "mainTerminologies"),
+                    (Map<String, List<String>>) ontologyConfiguration.get("mainProperties"),
+                    usedTypeIrisNotConfigured,
+                    otherDefinedTypes,
+                    ontologySchemaDto.getPropertyDefinitions(),
+                    superclassIrisByClassIri != null ? superclassIrisByClassIri : Map.of(),
+                    configuredValuesOrNullWhenAbsent(ontologyConfiguration, "hiddenPropertyLocalNames")));
         });
 
-        return data;
+        return ontologyCatalog;
+    }
+
+    /** The values of a configuration list; null when the ontology's configuration has no such section. */
+    private static List<String> configuredValuesOrNullWhenAbsent(Map<String, Object> ontologyConfiguration, String sectionKey) {
+        return ontologyConfiguration.get(sectionKey) == null ? null : configuredValues(ontologyConfiguration.get(sectionKey));
+    }
+
+    /** The values of a configuration list (a JSON array of IRIs or local names); empty when absent. */
+    public static List<String> configuredValues(Object configurationSection) {
+        if (!(configurationSection instanceof List<?> rawValues)) return List.of();
+        return rawValues.stream().map(String::valueOf).collect(Collectors.toList());
     }
 
     private Set<String> extractConfiguredNames(Map<String, Object> ontologyData, String sectionKey) {
@@ -330,185 +308,16 @@ public class OntologyService {
                 .collect(Collectors.toSet());
     }
 
-    /** The IRIs listed in a configuration section (a bare list, or a {name, value} block). */
+    /** The IRIs listed in a configuration section. */
     private Set<String> extractConfiguredIris(Map<String, Object> ontologyData, String sectionKey) {
-        Object section = ontologyData.get(sectionKey);
-        List<?> rawValues;
-        if (section instanceof List<?> list) {
-            rawValues = list;
-        } else if (section instanceof Map<?, ?> map && map.get("value") instanceof List<?> list) {
-            rawValues = list;
-        } else {
-            return Set.of();
-        }
-
-        return rawValues.stream()
-                .map(String::valueOf)
-                .collect(Collectors.toSet());
+        return new HashSet<>(configuredValues(ontologyData.get(sectionKey)));
     }
 
-    // =============================
-    // PROPRIETES D'UN TYPE
-    // =============================
-    public List<String> getPropertiesOfType(String type) {
 
-        String query =
-                "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> " +
-                        "SELECT DISTINCT ?p WHERE { " +
-                        " ?s rdf:type <" + type + "> . " +
-                        " ?s ?p ?o . " +
-                        "}";
 
-        List<String> properties = new ArrayList<>();
 
-        try (RepositoryConnection conn =
-                     ProjectContext.getRepository().getConnection()) {
 
-            TupleQuery tupleQuery = conn.prepareTupleQuery(query);
 
-            try (TupleQueryResult result = tupleQuery.evaluate()) {
-
-                while (result.hasNext()) {
-                    BindingSet binding = result.next();
-                    properties.add(binding.getValue("p").stringValue());
-                }
-            }
-        }
-
-        return properties;
-    }
-
-    // =============================
-    // RESSOURCES D'UN TYPE
-    // =============================
-    public List<String> getResourcesOfType(String type) {
-
-        String query =
-                "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> " +
-                        "SELECT DISTINCT ?s WHERE { " +
-                        " ?s rdf:type <" + type + "> . " +
-                        "}";
-
-        List<String> resources = new ArrayList<>();
-
-        try (RepositoryConnection conn =
-                     ProjectContext.getRepository().getConnection()) {
-
-            TupleQuery tupleQuery = conn.prepareTupleQuery(query);
-
-            try (TupleQueryResult result = tupleQuery.evaluate()) {
-
-                while (result.hasNext()) {
-                    BindingSet binding = result.next();
-                    resources.add(binding.getValue("s").stringValue());
-                }
-            }
-        }
-
-        return resources;
-    }
-
-    // =========================================================
-    // NOUVEAU : LISTER LES ONTOLOGIES STOCKEES EN METADONNEES
-    // =========================================================
-    public List<OntologyLabelDto> getOntologyLabels() {
-        requireProjectOpen();
-
-        List<OntologyLabelDto> out = new ArrayList<>();
-        IRI ctxMeta = metaCtx();
-        IRI type = ontologyType();
-
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            try (RepositoryResult<Statement> stmts =
-                         conn.getStatements(null, RDF.TYPE, type, false, ctxMeta)) {
-
-                while (stmts.hasNext()) {
-                    Statement st = stmts.next();
-
-                    if (st.getSubject() instanceof IRI ontology) {
-                        out.add(new OntologyLabelDto(
-                                ontology.stringValue(),
-                                getLabel(conn, ontology, ctxMeta)
-                        ));
-                    }
-                }
-            }
-        }
-
-        return out;
-    }
-
-    // =========================================================
-    // NOUVEAU : AJOUTER UNE ONTOLOGIE DANS CTX_META
-    // =========================================================
-    public void addOntologyLabel(SaveOntologyLabelRequest request) {
-        requireProjectOpen();
-
-        if (request == null) {
-            throw new BadRequestException("Requête invalide.");
-        }
-
-        IRI ontology = toOntologyIri(request.getUrl());
-        String label = cleanLabel(request.getLabel());
-        IRI ctxMeta = metaCtx();
-
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            if (conn.hasStatement(ontology, RDF.TYPE, ontologyType(), false, ctxMeta)) {
-                throw new BadRequestException("Cette ontologie existe déjà : " + ontology.stringValue());
-            }
-
-            conn.begin();
-            conn.add(ontology, RDF.TYPE, ontologyType(), ctxMeta);
-            conn.add(ontology, RDFS.LABEL, vf.createLiteral(label), ctxMeta);
-            conn.commit();
-        }
-    }
-
-    // =========================================================
-    // NOUVEAU : MODIFIER LE LABEL D'UNE ONTOLOGIE
-    // =========================================================
-    public void updateOntologyLabel(SaveOntologyLabelRequest request) {
-        requireProjectOpen();
-
-        if (request == null) {
-            throw new BadRequestException("Requête invalide.");
-        }
-
-        IRI ontology = toOntologyIri(request.getUrl());
-        String label = cleanLabel(request.getLabel());
-        IRI ctxMeta = metaCtx();
-
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            if (!conn.hasStatement(ontology, RDF.TYPE, ontologyType(), false, ctxMeta)) {
-                throw new NotFoundException("Ontologie introuvable : " + ontology.stringValue());
-            }
-
-            conn.begin();
-            conn.remove(ontology, RDFS.LABEL, null, ctxMeta);
-            conn.add(ontology, RDFS.LABEL, vf.createLiteral(label), ctxMeta);
-            conn.commit();
-        }
-    }
-
-    // =========================================================
-    // NOUVEAU : SUPPRIMER UNE ONTOLOGIE
-    // =========================================================
-    public void deleteOntologyLabel(String url) {
-        requireProjectOpen();
-
-        IRI ontology = toOntologyIri(url);
-        IRI ctxMeta = metaCtx();
-
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            if (!conn.hasStatement(ontology, RDF.TYPE, ontologyType(), false, ctxMeta)) {
-                throw new NotFoundException("Ontologie introuvable : " + ontology.stringValue());
-            }
-
-            conn.begin();
-            conn.remove(ontology, null, null, ctxMeta);
-            conn.commit();
-        }
-    }
 
     /**
      * The entries of {@code configuration.json}, keyed by namespace as written in the file
@@ -524,16 +333,16 @@ public class OntologyService {
         return Collections.unmodifiableMap(out);
     }
 
-    public OntologyPropertyDto getPropertyByUri(String propertyUri) {
+    public OntologyPropertyDto getPropertyDefinitionByIri(String propertyUri) {
         if (propertyUri == null || propertyUri.isBlank()) return null;
 
         String namespace = normalizeNamespace(extractPrefix(propertyUri));
 
         OntologySchemaDto schema = getOntologySchema(namespace);
-        if (schema == null || schema.getProperties() == null) return null;
+        if (schema == null || schema.getPropertyDefinitions() == null) return null;
 
-        return schema.getProperties().stream()
-                .filter(p -> propertyUri.equals(p.getUri()))
+        return schema.getPropertyDefinitions().stream()
+                .filter(p -> propertyUri.equals(p.getIri()))
                 .findFirst()
                 .orElse(null);
     }
@@ -574,7 +383,7 @@ public class OntologyService {
         Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
         if (ontologies == null) return;
         for (String prefix : ontologies.keySet()) {
-            Map<String, List<String>> hierarchy = getOntologySchema(prefix).getHierarchy();
+            Map<String, List<String>> hierarchy = getOntologySchema(prefix).getSuperclassIrisByClassIri();
             if (hierarchy == null) continue;
             hierarchy.forEach((child, supers) -> supers.forEach(sup ->
                     descendantsIndex.computeIfAbsent(sup, k -> new LinkedHashSet<>()).add(child)));

@@ -39,8 +39,8 @@ public final class MatchingExclusions {
         for (MatchLink l : links) {
             if (l.status != MatchStatus.REJECTED) continue;
             e.rejectedLinks.add(l);
-            if (pair.first().equals(l.a.dataSource) && pair.second().equals(l.b.dataSource)) {
-                e.rejectedPairs.add(l.a.iri + "\u0000" + l.b.iri);
+            if (pair.first().equals(l.entityA.dataSourceShortName) && pair.second().equals(l.entityB.dataSourceShortName)) {
+                e.rejectedPairs.add(l.entityA.iri + "\u0000" + l.entityB.iri);
             }
         }
         return e;

@@ -1,0 +1,28 @@
+package fr.cnrs.lacito.fieldarchive.dtos;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+/** What one import answers: the number of statements imported and the importer's warnings. */
+public class ImportResultDto {
+    public boolean isSuccess;
+    /** The data source imported into, for the import of an external data source; else null. */
+    public String dataSourceShortName;
+    /** The named graph imported into, for an RDF file imported into the internal data source; else null. */
+    public String targetGraphIri;
+    public long importedTripleCount;
+    public OffsetDateTime importedAt;
+    public String message;
+    /** The importer used (a plugin name or "rdf-file"). */
+    public String importerId;
+    /** Warnings logged by the importer during the import. */
+    public List<String> warnings = List.of();
+
+    public static ImportResultDto success(long importedTripleCount) {
+        ImportResultDto result = new ImportResultDto();
+        result.isSuccess = true;
+        result.importedTripleCount = importedTripleCount;
+        result.importedAt = OffsetDateTime.now();
+        return result;
+    }
+}

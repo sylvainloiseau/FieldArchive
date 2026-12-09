@@ -3,7 +3,7 @@ import { CommonModule, KeyValue } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {MatTabsModule} from '@angular/material/tabs';
 
-import {GestionRessourcesService} from '../../services/gestion-ressources.service';
+import { EntityHttpService } from '../../services/entity-http.service';
 import { MatDialogModule, MatDialogRef, MatDialog, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import { Stack } from '../../shared/utils/stack';
@@ -12,9 +12,9 @@ import { SourceBadgeComponent } from '../../shared/ui/source-badge.component';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
 import { FileViewerComponent } from '../file-viewer/file-viewer.component';
-import { CreateEntityComponent } from '../create-entity/create-entity.component';
-import {RicoPropertiesComponent} from '../rico-properties/rico-properties.component';
-import { RangeSelectionDialogComponent } from '../range-selection-dialog/range-selection-dialog.component';
+import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../type-selector-dialog/type-selector-dialog.component';
+import { PropertySelectorDialogComponent, PropertySelectorDialogData } from '../property-selector-dialog/property-selector-dialog.component';
+import { RangeTypeChoiceDialogComponent, RangeTypeChoiceDialogData } from '../range-type-choice-dialog/range-type-choice-dialog.component';
 
 import {MatChipsModule} from '@angular/material/chips';
 import {MatButtonModule} from '@angular/material/button';
@@ -94,7 +94,7 @@ export class EntityEditorDialogComponent implements OnInit {
 
   typeChips : TypeChip[] = [];
 
-  private gestionRessourcesService = inject(GestionRessourcesService);
+  private entityHttpService = inject(EntityHttpService);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private matDialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
@@ -151,7 +151,7 @@ export class EntityEditorDialogComponent implements OnInit {
       'http://xmlns.com/foaf/0.1/name'
     ];
     for (const labelPredicateIri of FALLBACK_LABEL_PREDICATE_IRIS) {
-      const labelProperty = (this.displayedEntity?.properties ?? []).find((entityProperty: any) => entityProperty?.predicate === labelPredicateIri);
+      const labelProperty = (this.displayedEntity?.properties ?? []).find((entityProperty: any) => entityProperty?.predicateIri === labelPredicateIri);
       const labelValue = (labelProperty?.values ?? []).find((value: any) => !this.isBlankValue(value?.value));
       if (labelValue) return labelValue.value;
     }
@@ -194,13 +194,13 @@ export class EntityEditorDialogComponent implements OnInit {
 
     const currentTypeChips = this.typeChips;
 
-    const typeSelectorDialogRef = this.matDialog.open(CreateEntityComponent, {
+    const typeSelectorDialogRef = this.matDialog.open(TypeSelectorDialogComponent, {
       width: '600px',
       data: {
-        types: currentTypeChips,
-        ontologiesData: this.ontologyCatalog,
-        update : true
-      }
+        typeChipsToEdit: currentTypeChips,
+        ontologyCatalog: this.ontologyCatalog,
+        isEditingTypesOfExistingEntity: true
+      } as TypeSelectorDialogData
     });
     typeSelectorDialogRef.afterClosed().subscribe((editedTypeChips: TypeChip[] | undefined) => {
       if (editedTypeChips) {
@@ -222,7 +222,7 @@ export class EntityEditorDialogComponent implements OnInit {
   }
 
   addEmptyLiteralValue(literalProperty: any) {
-    literalProperty.values.push({kind : 'literal', lang : null, value : '', source : 'internal', isBeingEdited: true, datatype : "http://www.w3.org/2001/XMLSchema#string"});
+    literalProperty.values.push({valueKind : 'literal', languageTag : null, value : '', dataSourceKind : 'internal', isBeingEdited: true, datatype : "http://www.w3.org/2001/XMLSchema#string"});
     // An empty main property row is a placeholder built by buildMainPropertyRowsOfDisplayedEntity(), absent
     // from displayedEntity.properties: adopt it, otherwise saveDisplayedEntityToInternalSource() (which
     // serializes displayedEntity.properties) never saves the value typed in it. Same as addLinkedEntityValue().
@@ -247,18 +247,18 @@ export class EntityEditorDialogComponent implements OnInit {
   /** Adds a link to an entity as a new internal value of an object property. */
   private addLinkedEntityValue(objectProperty: any, linkedEntityIri: string, linkedEntityName: string): void {
     const newLinkedEntityValue = {
-      kind: 'iri',
+      valueKind: 'iri',
       value: linkedEntityIri,
-      name: linkedEntityName,
+      linkedEntityName: linkedEntityName,
       datatype: null,
-      lang: null,
-      source: 'internal',
-      datasourceShortName: 'internal'
+      languageTag: null,
+      dataSourceKind: 'internal',
+      dataSourceShortName: 'internal'
     };
 
     // The predicate may already be in the entity (then it is the object on screen)
     const existingPropertyOfEntity = this.displayedEntity.properties.find(
-      (entityProperty: any) => entityProperty.predicate === objectProperty.predicate
+      (entityProperty: any) => entityProperty.predicateIri === objectProperty.predicateIri
     );
 
     if (existingPropertyOfEntity) {
@@ -284,12 +284,12 @@ export class EntityEditorDialogComponent implements OnInit {
     const valueText: string = valueToDelete?.value ?? '';
 
     // a value that was never saved (empty, or being typed) is just dropped
-    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && propertyOfValue.kind === 'literal')) {
+    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && propertyOfValue.valueKind === 'literal')) {
       propertyOfValue.values = propertyOfValue.values.filter((value: any) => value !== valueToDelete);
       return
     }
 
-    const propertyLabelForConfirmation = propertyOfValue.predicateLocalName ?? propertyOfValue.schema?.label ?? this.localNameOfIri(propertyOfValue.predicate);
+    const propertyLabelForConfirmation = propertyOfValue.predicateLocalName ?? propertyOfValue.propertyDefinition?.label ?? this.localNameOfIri(propertyOfValue.predicateIri);
     const confirmDialogRef = this.matDialog.open(ConfirmDialogComponent, {
       width: '460px',
       data: {
@@ -298,7 +298,7 @@ export class EntityEditorDialogComponent implements OnInit {
         details: [
           { label: 'Entity', value: this.displayedEntityName },
           { label: 'Property', value: propertyLabelForConfirmation },
-          { label: 'Value', value: valueToDelete?.name || valueText }
+          { label: 'Value', value: valueToDelete?.linkedEntityName || valueText }
         ],
         confirmLabel: 'Delete',
         warn: true
@@ -323,7 +323,7 @@ export class EntityEditorDialogComponent implements OnInit {
   /** "Create" next to an object property's drop-down: creates an entity of its range and links it. */
   createEntityOfRangeAndLinkIt(objectProperty: any): void {
   const rangeTypeIris: string[] = this.rangeTypeIrisOf(objectProperty);
-  const rangeLocalNameOrNames = objectProperty.schema?.rangeLocalNameOrNames ?? objectProperty.rangeLocalNameOrNames;
+  const rangeLocalNameOrNames = objectProperty.propertyDefinition?.rangeLocalNameOrNames ?? objectProperty.rangeLocalNameOrNames;
   const rangeTypeLocalNames: string[] = Array.isArray(rangeLocalNameOrNames) ? rangeLocalNameOrNames : [rangeLocalNameOrNames];
 
   if (!rangeTypeIris.length || !rangeTypeIris[0]) return;
@@ -331,18 +331,18 @@ export class EntityEditorDialogComponent implements OnInit {
   // Multiple possible types -> let the user pick one first
   if (rangeTypeIris.length > 1) {
     const rangeTypeChoices = rangeTypeIris.map((rangeTypeIri, index) => ({
-      uri: rangeTypeIri,
+      iri: rangeTypeIri,
       localName: rangeTypeLocalNames[index] || this.localNameOfIri(rangeTypeIri)
     }));
 
-    const rangeTypeChoiceDialogRef = this.matDialog.open(RangeSelectionDialogComponent, {
+    const rangeTypeChoiceDialogRef = this.matDialog.open(RangeTypeChoiceDialogComponent, {
       width: '450px',
-      data: { ranges: rangeTypeChoices }
+      data: { rangeTypeChoices: rangeTypeChoices } as RangeTypeChoiceDialogData
     });
 
     rangeTypeChoiceDialogRef.afterClosed().subscribe((chosenRangeType: any) => {
-      if (chosenRangeType?.uri) {
-        this.openTypeSelectorDialogToCreateLinkedEntity(chosenRangeType.uri, objectProperty);
+      if (chosenRangeType?.iri) {
+        this.openTypeSelectorDialogToCreateLinkedEntity(chosenRangeType.iri, objectProperty);
       }
     });
     return;
@@ -353,16 +353,16 @@ export class EntityEditorDialogComponent implements OnInit {
 }
 
 private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectProperty: any): void {
-  this.matDialog.open(CreateEntityComponent, {
+  this.matDialog.open(TypeSelectorDialogComponent, {
     width: '600px',
     data: {
-      fullType: rangeTypeIri,
-      ontologiesData: this.ontologyCatalog
-    }
+      fixedTypeIriOfNewEntity: rangeTypeIri,
+      ontologyCatalog: this.ontologyCatalog
+    } as TypeSelectorDialogData
   }).afterClosed().subscribe((createdEntity: any) => {
     // the dialog closes with the created entity (RdfEntityDto) on success
     if (!createdEntity?.iri) return;
-    const createdEntityNameProperty = (createdEntity.properties ?? []).find((entityProperty: any) => entityProperty.predicate === this.RICO_NAME_PROPERTY_IRI);
+    const createdEntityNameProperty = (createdEntity.properties ?? []).find((entityProperty: any) => entityProperty.predicateIri === this.RICO_NAME_PROPERTY_IRI);
     const createdEntityName = createdEntityNameProperty?.values?.[0]?.value ?? createdEntity.iri;
     this.rangeCandidatesByCacheKey.clear();
     this.addLinkedEntityValue(objectProperty, createdEntity.iri, createdEntityName);
@@ -376,7 +376,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   navigateToEntity(entityIri : string) {
     if (entityIri) {
       this.entityNavigationHistory.push(this.displayedEntity);
-      this.gestionRessourcesService.getEntityDetails(entityIri).subscribe({
+      this.entityHttpService.getEntity(entityIri).subscribe({
         next: (loadedEntity) => {
           console.log("DATA:", loadedEntity);
           this.displayedEntity = loadedEntity;
@@ -416,8 +416,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           ? ontologyCatalog[ontologyNamespace].name + ":" + this.localNameOfIri(typeIri)
           : this.localNameOfIri(typeIri),
         "iri": typeIri,
-        "source": entityType.source,
-        "datasourceShortName": entityType.datasourceShortName,
+        "dataSourceKind": entityType.dataSourceKind,
+        "dataSourceShortName": entityType.dataSourceShortName,
         "ontologyNamespace": ontologyNamespace
       };
       this.typeChips.push(typeChip);
@@ -463,8 +463,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
     for (const [ontologyNamespace, ontologyCatalogEntry] of Object.entries<any>(ontologyCatalog)) {
 
-      const configuredMainPropertiesByType = ontologyCatalogEntry?.mainProperties;
-      const propertyDefinitionsOfOntology: any[] = ontologyCatalogEntry?.properties?.value || [];
+      const configuredMainPropertiesByType = ontologyCatalogEntry?.mainPropertiesByTypeLocalName;
+      const propertyDefinitionsOfOntology: any[] = ontologyCatalogEntry?.propertyDefinitions || [];
       const ontologyTabContent = this.ontologyTabContentOf(ontologyNamespace);
       const otherPropertiesOfDisplayedEntity: any[] = ontologyTabContent.otherPropertiesOfDisplayedEntity;
 
@@ -502,11 +502,11 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           }
 
           const propertyDefinition = propertyDefinitionsOfOntology.find((definition: any) =>
-            definition.uri === configuredPredicateIriOrLocalName ||
-            this.localNameOfIri(definition.uri) === configuredPredicateIriOrLocalName
+            definition.iri === configuredPredicateIriOrLocalName ||
+            this.localNameOfIri(definition.iri) === configuredPredicateIriOrLocalName
           ) || {};
 
-          const predicateIri = propertyDefinition.uri || configuredPredicateIriOrLocalName;
+          const predicateIri = propertyDefinition.iri || configuredPredicateIriOrLocalName;
           if (predicateIrisAlreadyPlaced.has(predicateIri)) {
             continue;
           }
@@ -517,8 +517,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
           for (let index = 0; index < otherPropertiesOfDisplayedEntity.length; index++) {
             const candidateProperty = otherPropertiesOfDisplayedEntity[index];
-            const candidatePredicateLocalName = this.localNameOfIri(candidateProperty.predicate);
-            if (candidateProperty.predicate === configuredPredicateIriOrLocalName || candidatePredicateLocalName === configuredPredicateIriOrLocalName) {
+            const candidatePredicateLocalName = this.localNameOfIri(candidateProperty.predicateIri);
+            if (candidateProperty.predicateIri === configuredPredicateIriOrLocalName || candidatePredicateLocalName === configuredPredicateIriOrLocalName) {
               existingPropertyOfEntity = candidateProperty;
               existingPropertyIndex = index;
               break;
@@ -529,40 +529,40 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
             otherPropertiesOfDisplayedEntity.splice(existingPropertyIndex, 1);
           }
 
-          // Derive rangeIriOrIris / rangeLocalNameOrNames from propertyDefinition.ranges — same
+          // Derive rangeIriOrIris / rangeLocalNameOrNames from propertyDefinition.rangeTypes — same
           // logic attachOntologyDefinitionsAndBuildMainPropertyRows() already uses for "other properties".
           let rangeIriOrIris: any = null;
           let rangeLocalNameOrNames: any = null;
-          if (propertyDefinition.ranges?.length === 1) {
-            rangeIriOrIris = propertyDefinition.ranges[0].uri;
-            rangeLocalNameOrNames = propertyDefinition.ranges[0].localName;
-          } else if (propertyDefinition.ranges?.length > 1) {
-            rangeIriOrIris = propertyDefinition.ranges.map((range: any) => range.uri);
-            rangeLocalNameOrNames = propertyDefinition.ranges.map((range: any) => range.localName);
+          if (propertyDefinition.rangeTypes?.length === 1) {
+            rangeIriOrIris = propertyDefinition.rangeTypes[0].iri;
+            rangeLocalNameOrNames = propertyDefinition.rangeTypes[0].localName;
+          } else if (propertyDefinition.rangeTypes?.length > 1) {
+            rangeIriOrIris = propertyDefinition.rangeTypes.map((range: any) => range.iri);
+            rangeLocalNameOrNames = propertyDefinition.rangeTypes.map((range: any) => range.localName);
           }
 
           const mainPropertyRowSchema = {
-            uri: predicateIri,
+            iri: predicateIri,
             label: propertyDefinition.label,
             cardinality: propertyDefinition.cardinality,
             rangeLocalNameOrNames,
             rangeIriOrIris,
-            domainUri: propertyDefinition.domainUri,
+            domainIri: propertyDefinition.domainIri,
             domainLocalName: propertyDefinition.domainLocalName,
             datatypeCategory: propertyDefinition.datatypeCategory,
-            datatypeUri: propertyDefinition.datatypeUri,
+            datatypeIri: propertyDefinition.datatypeIri,
           };
 
           if (existingPropertyOfEntity) {
-            existingPropertyOfEntity.schema = mainPropertyRowSchema;
+            existingPropertyOfEntity.propertyDefinition = mainPropertyRowSchema;
             mainPropertyRowsOfThisType.push(existingPropertyOfEntity);
           } else {
             // No existing value yet — a placeholder with a real predicate, so it's tracked from the start.
             mainPropertyRowsOfThisType.push({
-              predicate: predicateIri,
-              kind: propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal',
+              predicateIri: predicateIri,
+              valueKind: propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal',
               values: [],
-              schema: mainPropertyRowSchema,
+              propertyDefinition: mainPropertyRowSchema,
             });
           }
         }
@@ -580,28 +580,28 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   attachOntologyDefinitionsAndBuildMainPropertyRows(ontologyCatalog: any, displayedEntity: any) {
       for (const entityProperty of displayedEntity.properties) {
           for (const ontologyCatalogEntry of Object.values(ontologyCatalog) as any[]) {
-              for (const propertyDefinition of ontologyCatalogEntry.properties.value) {
+              for (const propertyDefinition of ontologyCatalogEntry.propertyDefinitions) {
 
-                  if (entityProperty.predicate === propertyDefinition.uri) {
+                  if (entityProperty.predicateIri === propertyDefinition.iri) {
 
                       entityProperty.predicateLabel = propertyDefinition.label;
                       entityProperty.cardinality = propertyDefinition.cardinality;
 
-                    if (propertyDefinition.ranges?.length === 1) {
-                        entityProperty.rangeIriOrIris = [propertyDefinition.ranges[0].uri];
-                        entityProperty.rangeLocalNameOrNames = [propertyDefinition.ranges[0].localName];
-                    } else if (propertyDefinition.ranges?.length > 1) {
-                        entityProperty.rangeIriOrIris = propertyDefinition.ranges.map((range: any) => range.uri);
-                        entityProperty.rangeLocalNameOrNames = propertyDefinition.ranges.map((range: any) => range.localName);
+                    if (propertyDefinition.rangeTypes?.length === 1) {
+                        entityProperty.rangeIriOrIris = [propertyDefinition.rangeTypes[0].iri];
+                        entityProperty.rangeLocalNameOrNames = [propertyDefinition.rangeTypes[0].localName];
+                    } else if (propertyDefinition.rangeTypes?.length > 1) {
+                        entityProperty.rangeIriOrIris = propertyDefinition.rangeTypes.map((range: any) => range.iri);
+                        entityProperty.rangeLocalNameOrNames = propertyDefinition.rangeTypes.map((range: any) => range.localName);
                     } else {
                         entityProperty.rangeIriOrIris = null;
                         entityProperty.rangeLocalNameOrNames = null;
                     }
 
-                      entityProperty.domainUri = propertyDefinition.domainUri;
+                      entityProperty.domainIri = propertyDefinition.domainIri;
                       entityProperty.domainLocalName = propertyDefinition.domainLocalName;
                       entityProperty.datatypeCategory = propertyDefinition.datatypeCategory;
-                      entityProperty.datatypeUri = propertyDefinition.datatypeUri;
+                      entityProperty.datatypeIri = propertyDefinition.datatypeIri;
                   }
               }
           }
@@ -624,8 +624,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     for (const entityProperty of entityProperties) {
 
       for(const ontologyNamespace of Object.keys(ontologyCatalog)){
-        if (entityProperty.predicate.startsWith(ontologyNamespace)){
-          entityProperty.predicateLocalName = this.localNameOfIri(entityProperty.predicate);
+        if (entityProperty.predicateIri.startsWith(ontologyNamespace)){
+          entityProperty.predicateLocalName = this.localNameOfIri(entityProperty.predicateIri);
           this.ontologyTabContentByNamespace[ontologyNamespace].otherPropertiesOfDisplayedEntity.push(entityProperty);
         }
 
@@ -647,13 +647,13 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
       const ontologyTabContent = this.ontologyTabContentOf(ontologyNamespace);
       const otherPropertiesOfDisplayedEntity: any[] = ontologyTabContent.otherPropertiesOfDisplayedEntity;
-      const propertyDefinitionsOfOntology: any[] = ontologyCatalogEntry?.properties?.value || [];
+      const propertyDefinitionsOfOntology: any[] = ontologyCatalogEntry?.propertyDefinitions || [];
 
       let ricoNameProperty: any = null;
 
       // "Other properties" backing array
       const ricoNameIndexInOtherProperties = otherPropertiesOfDisplayedEntity.findIndex(
-        (otherProperty: any) => otherProperty?.predicate === this.RICO_NAME_PROPERTY_IRI
+        (otherProperty: any) => otherProperty?.predicateIri === this.RICO_NAME_PROPERTY_IRI
       );
       if (ricoNameIndexInOtherProperties !== -1) {
         ricoNameProperty = otherPropertiesOfDisplayedEntity.splice(ricoNameIndexInOtherProperties, 1)[0];
@@ -668,7 +668,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
             continue;
           }
           for (let index = mainPropertyRowsOfOneType.length - 1; index >= 0; index--) {
-            if (mainPropertyRowsOfOneType[index]?.predicate === this.RICO_NAME_PROPERTY_IRI) {
+            if (mainPropertyRowsOfOneType[index]?.predicateIri === this.RICO_NAME_PROPERTY_IRI) {
               const [ricoNameRemovedFromMainPropertyRows] = mainPropertyRowsOfOneType.splice(index, 1);
               ricoNameProperty = ricoNameProperty || ricoNameRemovedFromMainPropertyRows;
             }
@@ -681,7 +681,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       // empty one would overwrite the real name).
       if (!ricoNameProperty && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace)) {
         ricoNameProperty = (this.displayedEntity?.properties || []).find(
-          (entityProperty: any) => entityProperty?.predicate === this.RICO_NAME_PROPERTY_IRI
+          (entityProperty: any) => entityProperty?.predicateIri === this.RICO_NAME_PROPERTY_IRI
         ) || null;
       }
 
@@ -689,32 +689,32 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       // imported entities may lack it) — render an empty, editable field.
       if (!ricoNameProperty && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace)) {
         const ricoNamePropertyDefinition = propertyDefinitionsOfOntology.find(
-          (definition: any) => definition.uri === this.RICO_NAME_PROPERTY_IRI
+          (definition: any) => definition.iri === this.RICO_NAME_PROPERTY_IRI
         ) || {};
 
         ricoNameProperty = {
-          predicate: this.RICO_NAME_PROPERTY_IRI,
-          kind: 'literal',
+          predicateIri: this.RICO_NAME_PROPERTY_IRI,
+          valueKind: 'literal',
           predicateLocalName: this.localNameOfIri(this.RICO_NAME_PROPERTY_IRI),
           values: [{
             value: null, // not saved until the user types a name (saveDisplayedEntityToInternalSource drops null values)
-            datatype: ricoNamePropertyDefinition.datatypeUri ?? 'http://www.w3.org/2001/XMLSchema#string',
-            lang: null,
-            name: '',
-            source: 'internal',
+            datatype: ricoNamePropertyDefinition.datatypeIri ?? 'http://www.w3.org/2001/XMLSchema#string',
+            languageTag: null,
+            linkedEntityName: '',
+            dataSourceKind: 'internal',
             isBeingEdited: true,
-            datasourceShortName: 'internal'
+            dataSourceShortName: 'internal'
           }],
-          schema: {
-            uri: this.RICO_NAME_PROPERTY_IRI,
+          propertyDefinition: {
+            iri: this.RICO_NAME_PROPERTY_IRI,
             label: ricoNamePropertyDefinition.label,
             cardinality: ricoNamePropertyDefinition.cardinality,
-            rangeLocalNameOrNames: ricoNamePropertyDefinition.ranges?.length === 1 ? ricoNamePropertyDefinition.ranges[0].localName : null,
-            rangeIriOrIris: ricoNamePropertyDefinition.ranges?.length === 1 ? ricoNamePropertyDefinition.ranges[0].uri : null,
-            domainUri: ricoNamePropertyDefinition.domainUri,
+            rangeLocalNameOrNames: ricoNamePropertyDefinition.rangeTypes?.length === 1 ? ricoNamePropertyDefinition.rangeTypes[0].localName : null,
+            rangeIriOrIris: ricoNamePropertyDefinition.rangeTypes?.length === 1 ? ricoNamePropertyDefinition.rangeTypes[0].iri : null,
+            domainIri: ricoNamePropertyDefinition.domainIri,
             domainLocalName: ricoNamePropertyDefinition.domainLocalName,
             datatypeCategory: ricoNamePropertyDefinition.datatypeCategory,
-            datatypeUri: ricoNamePropertyDefinition.datatypeUri,
+            datatypeIri: ricoNamePropertyDefinition.datatypeIri,
           },
         };
 
@@ -745,7 +745,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   private typeIrisWithAllSuperclasses(typeIris: Iterable<string>, ontologyCatalog: any): Set<string> {
     const directSuperclassesByTypeIri: Record<string, string[]> = {};
     for (const ontologyCatalogEntry of Object.values<any>(ontologyCatalog)) {
-      const ontologyHierarchy = ontologyCatalogEntry?.hierarchy?.value;
+      const ontologyHierarchy = ontologyCatalogEntry?.superclassIrisByClassIri;
       if (ontologyHierarchy && typeof ontologyHierarchy === 'object') {
         Object.assign(directSuperclassesByTypeIri, ontologyHierarchy);
       }
@@ -784,8 +784,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   ngOnInit(): void {
     console.log("Dialog data:", this.dialogData);
     if (this.initialEntityIri) {
-      this.gestionRessourcesService
-        .getEntityDetails(this.initialEntityIri)
+      this.entityHttpService
+        .getEntity(this.initialEntityIri)
         .subscribe({
           next: (loadedEntity) => {
             this.displayedEntity = loadedEntity;
@@ -858,7 +858,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     confirmDialogRef.afterClosed().subscribe((confirmed: boolean) => {
       if (confirmed) {
 
-        this.gestionRessourcesService.deleteEntity(this.displayedEntity.iri).subscribe({
+        this.entityHttpService.deleteEntityFromInternalSource(this.displayedEntity.iri).subscribe({
           next: () => {
             this.showSnackbarMessage(`${deletedEntityName} deleted.`);
             this.closeEntityEditor();
@@ -875,40 +875,40 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   saveDisplayedEntityToInternalSource(): void {
     // One entry per predicate: the backend replaces a predicate's values entry by entry,
     // so two entries for the same predicate would let the last one erase the first.
-    const internalValuesByPredicateIri = new Map<string, { predicate: string; kind: string; values: any[] }>();
+    const internalValuesByPredicateIri = new Map<string, { predicateIri: string; valueKind: string; values: any[] }>();
     for (const entityProperty of (this.displayedEntity.properties || [])) {
-      if (!entityProperty || !entityProperty.predicate || !entityProperty.kind) continue; // drop anything malformed/corrupted
+      if (!entityProperty || !entityProperty.predicateIri || !entityProperty.valueKind) continue; // drop anything malformed/corrupted
       const internalValuesToSave = (entityProperty.values || [])
-        .filter((value: any) => value && value.value != null && value.source != 'external')
-        .filter((value: any) => entityProperty.kind !== 'literal' || String(value.value).trim() !== '') // no empty literals
+        .filter((value: any) => value && value.value != null && value.dataSourceKind != 'external')
+        .filter((value: any) => entityProperty.valueKind !== 'literal' || String(value.value).trim() !== '') // no empty literals
         .map((value: any) => ({
           value: value.value,
           datatype: value.datatype ?? null,
-          lang: value.lang ?? null
+          languageTag: value.languageTag ?? null
         }));
-      const alreadyCollectedProperty = internalValuesByPredicateIri.get(entityProperty.predicate);
+      const alreadyCollectedProperty = internalValuesByPredicateIri.get(entityProperty.predicateIri);
       if (alreadyCollectedProperty) {
         for (const valueToSave of internalValuesToSave) {
-          if (!alreadyCollectedProperty.values.some(collectedValue => collectedValue.value === valueToSave.value && collectedValue.lang === valueToSave.lang && collectedValue.datatype === valueToSave.datatype)) {
+          if (!alreadyCollectedProperty.values.some(collectedValue => collectedValue.value === valueToSave.value && collectedValue.languageTag === valueToSave.languageTag && collectedValue.datatype === valueToSave.datatype)) {
             alreadyCollectedProperty.values.push(valueToSave);
           }
         }
       } else {
-        internalValuesByPredicateIri.set(entityProperty.predicate, { predicate: entityProperty.predicate, kind: entityProperty.kind, values: internalValuesToSave });
+        internalValuesByPredicateIri.set(entityProperty.predicateIri, { predicateIri: entityProperty.predicateIri, valueKind: entityProperty.valueKind, values: internalValuesToSave });
       }
     }
     const propertiesToSave = [...internalValuesByPredicateIri.values()];
 
     const updateEntityRequest = {
-      types: this.typeChips
-        .filter(typeChip => typeChip.source === 'internal')
+      typeIris: this.typeChips
+        .filter(typeChip => typeChip.dataSourceKind === 'internal')
         .map(typeChip => typeChip.iri),
       properties: propertiesToSave
     };
 
     console.log("ENTITY TO BE UPDATED : ", updateEntityRequest);
 
-    this.gestionRessourcesService.editEntity(this.displayedEntity.iri, updateEntityRequest).subscribe({
+    this.entityHttpService.replaceInternalPartOfEntity(this.displayedEntity.iri, updateEntityRequest).subscribe({
       next: () => {
         this.showSnackbarMessage(`${this.displayedEntityName} updated.`);
       },
@@ -936,7 +936,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     const ontologyTabContent = this.ontologyTabContentByNamespace[ontologyNamespace];
 
     // 0. rico:name, shown in its own field at the top
-    if (ontologyTabContent?.namePropertyOfDisplayedEntity?.predicate) shownPredicateIris.add(ontologyTabContent.namePropertyOfDisplayedEntity.predicate);
+    if (ontologyTabContent?.namePropertyOfDisplayedEntity?.predicateIri) shownPredicateIris.add(ontologyTabContent.namePropertyOfDisplayedEntity.predicateIri);
 
     // 1. Predicates already shown in "main properties" for this entity (per type)
     const mainPropertyRowsByType = ontologyTabContent?.mainPropertyRowsOfDisplayedEntityByType;
@@ -944,7 +944,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       for (const mainPropertyRowsOfOneType of Object.values<any>(mainPropertyRowsByType)) {
         if (!Array.isArray(mainPropertyRowsOfOneType)) continue;
         for (const mainPropertyRow of mainPropertyRowsOfOneType) {
-          const predicateIri = mainPropertyRow?.predicate || mainPropertyRow?.schema?.uri;
+          const predicateIri = mainPropertyRow?.predicateIri || mainPropertyRow?.propertyDefinition?.iri;
           if (predicateIri) shownPredicateIris.add(predicateIri);
         }
       }
@@ -954,7 +954,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     const otherPropertiesOfDisplayedEntity = ontologyTabContent?.otherPropertiesOfDisplayedEntity;
     if (Array.isArray(otherPropertiesOfDisplayedEntity)) {
       for (const otherProperty of otherPropertiesOfDisplayedEntity) {
-        if (otherProperty?.predicate) shownPredicateIris.add(otherProperty.predicate);
+        if (otherProperty?.predicateIri) shownPredicateIris.add(otherProperty.predicateIri);
       }
     }
 
@@ -976,32 +976,30 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
     const predicateIrisAlreadyShown = this.predicateIrisAlreadyShownInOntologyTab(this.activeOntologyTab.key);
 
-    const addablePropertyDefinitions = this.activeOntologyTab.value.properties.value.filter(
+    const addablePropertyDefinitions = this.activeOntologyTab.value.propertyDefinitions.filter(
       (propertyDefinition: any) =>
-        propertyDefinition.domainUri !== null &&
-        typeIrisWithSuperclasses.has(propertyDefinition.domainUri) &&
-        !predicateIrisAlreadyShown.has(propertyDefinition.uri)
+        propertyDefinition.domainIri !== null &&
+        typeIrisWithSuperclasses.has(propertyDefinition.domainIri) &&
+        !predicateIrisAlreadyShown.has(propertyDefinition.iri)
     );
 
 
-    const propertySelectorDialogRef = this.matDialog.open(RicoPropertiesComponent, {
+    const propertySelectorDialogRef = this.matDialog.open(PropertySelectorDialogComponent, {
       width: '600px',
       maxHeight: '85vh',
       data: {
-        predicates: addablePropertyDefinitions,
-        predefinedRanges: this.activeOntologyTab.value.mainTypes?.value ?? [],
-        removeProperty : this.activeOntologyTab.value.removeProperty,
-        hierarchy: this.activeOntologyTab.value.hierarchy
-
-      }
+        addablePropertyDefinitions: addablePropertyDefinitions,
+        mainTypeIrisOfOntology: this.activeOntologyTab.value.mainTypeIris ?? [],
+        hiddenPropertyLocalNames: this.activeOntologyTab.value.hiddenPropertyLocalNames
+      } as PropertySelectorDialogData
     });
 
     propertySelectorDialogRef.afterClosed().subscribe((chosenPropertyDefinition: any) => {
-      if (chosenPropertyDefinition && chosenPropertyDefinition.uri) {
+      if (chosenPropertyDefinition && chosenPropertyDefinition.iri) {
         this.addEmptyValueForChosenProperty({
           ...chosenPropertyDefinition,
-          source: 'internal',
-          datasourceShortName: 'internal'
+          dataSourceKind: 'internal',
+          dataSourceShortName: 'internal'
         });
       }
     });
@@ -1012,11 +1010,11 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       this.displayedEntity.properties = [];
     }
 
-    const predicateIri = chosenPropertyDefinition.uri;
+    const predicateIri = chosenPropertyDefinition.iri;
 
     // Don't duplicate the property if it's already on the entity
     let existingPropertyOfEntity = this.displayedEntity.properties.find(
-      (entityProperty: any) => entityProperty.predicate === predicateIri
+      (entityProperty: any) => entityProperty.predicateIri === predicateIri
     );
 
     const propertyKind = chosenPropertyDefinition.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal';
@@ -1025,44 +1023,44 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       if (!existingPropertyOfEntity.values || existingPropertyOfEntity.values.length === 0) {
         existingPropertyOfEntity.values = [{
           value: null,
-          datatype: chosenPropertyDefinition.datatypeUri ?? null,
-          lang: null,
-          name: '',
-          source: 'internal',
-          datasourceShortName: 'internal'
+          datatype: chosenPropertyDefinition.datatypeIri ?? null,
+          languageTag: null,
+          linkedEntityName: '',
+          dataSourceKind: 'internal',
+          dataSourceShortName: 'internal'
         }];
       } else {
         existingPropertyOfEntity.values.push({
           value: null,
-          datatype: chosenPropertyDefinition.datatypeUri ?? null,
-          lang: null,
-          name: '',
-          source: 'internal',
-          datasourceShortName: 'internal'
+          datatype: chosenPropertyDefinition.datatypeIri ?? null,
+          languageTag: null,
+          linkedEntityName: '',
+          dataSourceKind: 'internal',
+          dataSourceShortName: 'internal'
         });
       }
     } else {
       let singleRangeIri = '';
       let singleRangeLocalName = '';
-      if(chosenPropertyDefinition.ranges && chosenPropertyDefinition.ranges.length === 1){
-        singleRangeIri = chosenPropertyDefinition.ranges[0].uri;
-        singleRangeLocalName = chosenPropertyDefinition.ranges[0].localName;
+      if(chosenPropertyDefinition.rangeTypes && chosenPropertyDefinition.rangeTypes.length === 1){
+        singleRangeIri = chosenPropertyDefinition.rangeTypes[0].iri;
+        singleRangeLocalName = chosenPropertyDefinition.rangeTypes[0].localName;
       }
       console.log("RANGE IRI : ", singleRangeIri);
 
       this.displayedEntity.properties.push({
-        predicate: predicateIri,
-        kind: propertyKind,
+        predicateIri: predicateIri,
+        valueKind: propertyKind,
         rangeIriOrIris : singleRangeIri,
         rangeLocalNameOrNames : singleRangeLocalName,
         values: [{
           value: null,
-          datatype: chosenPropertyDefinition.datatypeUri ?? null,
-          lang: null,
-          name: '',
-          source: 'internal',
+          datatype: chosenPropertyDefinition.datatypeIri ?? null,
+          languageTag: null,
+          linkedEntityName: '',
+          dataSourceKind: 'internal',
           isBeingEdited : true,
-          datasourceShortName: 'internal'
+          dataSourceShortName: 'internal'
         }]
       });
     }
@@ -1078,7 +1076,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   /** The range type IRIs of an object property (main property rows keep them in `schema`). */
   rangeTypeIrisOf(objectProperty: any): string[] {
-    const rangeIriOrIris = objectProperty?.schema?.rangeIriOrIris ?? objectProperty?.rangeIriOrIris;
+    const rangeIriOrIris = objectProperty?.propertyDefinition?.rangeIriOrIris ?? objectProperty?.rangeIriOrIris;
     return (Array.isArray(rangeIriOrIris) ? rangeIriOrIris : [rangeIriOrIris]).filter((rangeTypeIri: any) => !!rangeTypeIri);
   }
 
@@ -1097,7 +1095,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     if (!cacheKey || this.rangeCandidatesByCacheKey.has(cacheKey)) return;
     const rangeCandidates: RangeCandidates = { isLoading: true, candidateGroupsByType: [], allCandidateEntities: [] };
     this.rangeCandidatesByCacheKey.set(cacheKey, rangeCandidates);
-    this.gestionRessourcesService.getAllEntitiesByType(cacheKey.split(' '), true).subscribe({
+    this.entityHttpService.getEntitySummariesOfTypes(cacheKey.split(' '), true).subscribe({
       next: (candidateEntities) => {
         rangeCandidates.allCandidateEntities = candidateEntities;
         rangeCandidates.candidateGroupsByType = this.groupRangeCandidatesByMatchedType(candidateEntities);
@@ -1121,21 +1119,21 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       if (Array.isArray(mainPropertyRowsOfOneType)) propertiesShownInActiveTab.push(...mainPropertyRowsOfOneType);
     }
     for (const shownProperty of propertiesShownInActiveTab) {
-      if (shownProperty?.kind === 'iri') this.loadRangeCandidatesOnce(shownProperty);
+      if (shownProperty?.valueKind === 'iri') this.loadRangeCandidatesOnce(shownProperty);
     }
   }
 
   /**
    * Groups range candidates by their own asserted type(s) among those matched by the query
-   * (`matchedTypes`, set by the backend), sorted alphabetically by type label. An entity
+   * (`matchedTypeIris`, set by the backend), sorted alphabetically by type label. An entity
    * asserted with several matching types appears once per matching group.
    */
   private groupRangeCandidatesByMatchedType(candidateEntities: any[]): RangeCandidateGroup[] {
     const candidateGroupsByTypeIri = new Map<string, RangeCandidateGroup>();
 
     for (const candidateEntity of candidateEntities) {
-      const matchedTypeIris: string[] = candidateEntity.matchedTypes && candidateEntity.matchedTypes.length
-        ? candidateEntity.matchedTypes
+      const matchedTypeIris: string[] = candidateEntity.matchedTypeIris && candidateEntity.matchedTypeIris.length
+        ? candidateEntity.matchedTypeIris
         : [''];
 
       for (const typeIri of matchedTypeIris) {
@@ -1173,7 +1171,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   /** Previews the file a file link points to; for an internal value, the chosen file replaces it. */
   openFileViewerForFileLink(fileLinkValue: any, filePath: string) {
     if (!filePath ) return ;
-    const isInternalValue = fileLinkValue.source === 'internal';
+    const isInternalValue = fileLinkValue.dataSourceKind === 'internal';
 
     const fileViewerDialogRef = this.matDialog.open(FileViewerComponent, {
       width: '1000px',

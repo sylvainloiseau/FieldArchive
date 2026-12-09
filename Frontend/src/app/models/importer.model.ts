@@ -16,25 +16,26 @@ export interface Importer {
   id: string;
   label: string;
   description: string;
-  options: ImporterOption[];
+  optionDefinitions: ImporterOption[];
   inputKind: InputKind;
   origin: 'BUILT_IN' | 'BUNDLED' | 'USER';
   version: string | null;
-  location: string | null;
+  pluginLocation: string | null;
 }
 
 export interface PluginProblem {
-  location: string;
+  pluginLocation: string;
   message: string;
   /** false for a note (a bundled plugin replaced by the user's one) */
-  error: boolean;
+  isError: boolean;
 }
 
-export interface Importers {
+/** The answer of GET /importers: the importers, the plugin problems and the plugin directories. */
+export interface ImporterCatalog {
   /** The plugins by label, then "Sync with an RDF file" last. */
   importers: Importer[];
-  problems: PluginProblem[];
-  directories: { bundled: string | null; user: string | null };
+  pluginProblems: PluginProblem[];
+  pluginDirectories: { bundledPluginDirectory: string | null; userPluginDirectory: string | null };
 }
 
 /** How the stored importer of an external source resolves. */
@@ -42,18 +43,18 @@ export type ImporterStatus = 'RDF_FILE' | 'PLUGIN' | 'MISSING';
 
 /** The last successful import of an external source. */
 export interface LastImport {
-  importer: string;
+  importerId: string;
   importerVersion: string | null;
-  statements: number;
-  date: string;
-  input: string;
+  statementCount: number;
+  importedAt: string;
+  inputPathOrFileName: string;
   warnings: string[];
 }
 
 /** Answer of an import (sync, or creation of an external source). */
 export interface ImportResult {
-  sourceName: string;
-  tripleCount: number;
-  importer: string;
+  dataSourceShortName: string | null;
+  importedTripleCount: number;
+  importerId: string;
   warnings: string[];
 }

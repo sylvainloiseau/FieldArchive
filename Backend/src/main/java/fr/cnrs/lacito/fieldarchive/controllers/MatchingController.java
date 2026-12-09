@@ -30,17 +30,17 @@ public class MatchingController {
     }
 
     @GetMapping("/links")
-    public MatchLinkPageDto links(@RequestParam(required = false) String dataSourceA,
-                                  @RequestParam(required = false) String dataSourceB,
-                                  @RequestParam(required = false) List<MatchStatus> status,
-                                  @RequestParam(required = false) String typeGroupId,
-                                  @RequestParam(required = false) Double minScore,
-                                  @RequestParam(required = false) String q,
+    public MatchLinkPageDto getLinks(@RequestParam(required = false) String dataSourceShortNameA,
+                                     @RequestParam(required = false) String dataSourceShortNameB,
+                                     @RequestParam(required = false) List<MatchStatus> status,
+                                     @RequestParam(required = false) String typeGroupId,
+                                     @RequestParam(required = false) Double minimumScore,
+                                     @RequestParam(required = false) String searchText,
                                   @RequestParam(defaultValue = "false") boolean includeSuperseded,
                                   @RequestParam(defaultValue = "true") boolean includeOrphaned,
                                   @RequestParam(defaultValue = "0") int offset,
                                   @RequestParam(defaultValue = "200") int limit) {
-        return service.listLinks(dataSourceA, dataSourceB, status, typeGroupId, minScore, q,
+        return service.listLinks(dataSourceShortNameA, dataSourceShortNameB, status, typeGroupId, minimumScore, searchText,
                 includeSuperseded, includeOrphaned, offset, limit);
     }
 
@@ -53,7 +53,7 @@ public class MatchingController {
     @PostMapping("/links/actions")
     public LinkChangeResultDto bulkAction(@RequestBody BulkLinkActionRequest request,
                                           @RequestParam(defaultValue = "false") boolean dryRun) {
-        return service.changeLinkStatusBulk(request.ids, request.action, dryRun);
+        return service.changeLinkStatusBulk(request.linkIds, request.action, dryRun);
     }
 
     @PutMapping("/links/{id}/note")
@@ -68,29 +68,29 @@ public class MatchingController {
     }
 
     @DeleteMapping("/links/orphaned")
-    public LinkChangeResultDto removeOrphaned(@RequestParam(required = false) String pair,
-                                              @RequestParam(required = false) String dataSource,
-                                              @RequestParam(defaultValue = "false") boolean dryRun) {
-        return service.removeOrphanedLinks(pair, dataSource, dryRun);
+    public LinkChangeResultDto removeOrphanedLinks(@RequestParam(required = false) String sourcePairKey,
+                                                   @RequestParam(required = false) String dataSourceShortName,
+                                                   @RequestParam(defaultValue = "false") boolean dryRun) {
+        return service.removeOrphanedLinks(sourcePairKey, dataSourceShortName, dryRun);
     }
 
     @GetMapping("/compare")
-    public PairComparisonDto compare(@RequestParam String dataSourceA, @RequestParam String iriA,
-                                     @RequestParam String dataSourceB, @RequestParam String iriB) {
-        return service.comparePair(dataSourceA, iriA, dataSourceB, iriB);
+    public PairComparisonDto comparePair(@RequestParam String dataSourceShortNameA, @RequestParam String iriA,
+                                         @RequestParam String dataSourceShortNameB, @RequestParam String iriB) {
+        return service.comparePair(dataSourceShortNameA, iriA, dataSourceShortNameB, iriB);
     }
 
-    @GetMapping("/entities")
-    public List<MatchableEntityDto> entities(@RequestParam String dataSource,
-                                             @RequestParam(required = false) String q,
-                                             @RequestParam(required = false) String typeGroupId,
-                                             @RequestParam(required = false) String unmatchedWith,
-                                             @RequestParam(defaultValue = "50") int limit) {
-        return service.searchEntities(dataSource, q, typeGroupId, unmatchedWith, limit);
+    @GetMapping("/matchable-entities")
+    public List<MatchableEntityDto> searchMatchableEntities(@RequestParam String dataSourceShortName,
+                                                            @RequestParam(required = false) String searchText,
+                                                            @RequestParam(required = false) String typeGroupId,
+                                                            @RequestParam(required = false) String unmatchedWithDataSourceShortName,
+                                                            @RequestParam(defaultValue = "50") int limit) {
+        return service.searchEntities(dataSourceShortName, searchText, typeGroupId, unmatchedWithDataSourceShortName, limit);
     }
 
     @GetMapping("/clusters")
-    public List<MatchClusterDto> clusters(@RequestParam(defaultValue = "3") int minSize) {
-        return service.getClusters(minSize);
+    public List<MatchClusterDto> getClusters(@RequestParam(defaultValue = "3") int minimumClusterSize) {
+        return service.getClusters(minimumClusterSize);
     }
 }

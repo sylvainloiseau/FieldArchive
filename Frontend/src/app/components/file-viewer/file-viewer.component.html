@@ -1,14 +1,14 @@
 <!-- As a dialog (from the entity editor) -->
-<ng-container *ngIf="isDialogRoot; else page">
+<ng-container *ngIf="isOpenedAsDialog; else page">
   <h2 mat-dialog-title>File</h2>
   <mat-dialog-content class="text-sm">
     <ng-container *ngTemplateOutlet="body"></ng-container>
   </mat-dialog-content>
   <mat-dialog-actions align="end">
-    <button *ngIf="canSelectFile && !readOnly" mat-stroked-button type="button" (click)="openFile('')">Select file…</button>
+    <button *ngIf="canChooseFileWithElectron && !isReadOnlyFileLink" mat-stroked-button type="button" (click)="showFileOrChooseOne('')">Select file…</button>
     <span class="flex-1"></span>
     <button mat-button mat-dialog-close>Cancel</button>
-    <button *ngIf="!readOnly" mat-flat-button color="primary" type="button" [disabled]="!filePath" (click)="closeAndReturn()">Use this file</button>
+    <button *ngIf="!isReadOnlyFileLink" mat-flat-button color="primary" type="button" [disabled]="!shownFilePath" (click)="closeWithShownFilePath()">Use this file</button>
   </mat-dialog-actions>
 </ng-container>
 
@@ -18,7 +18,7 @@
     <div class="bg-white rounded-xl border p-4 space-y-3 text-sm border-gray-200">
       <div class="flex items-center gap-3">
         <h1 class="text-xl font-semibold flex-1">File</h1>
-        <button *ngIf="canSelectFile" mat-stroked-button type="button" (click)="openFile('')">Select file…</button>
+        <button *ngIf="canChooseFileWithElectron" mat-stroked-button type="button" (click)="showFileOrChooseOne('')">Select file…</button>
       </div>
       <ng-container *ngTemplateOutlet="body"></ng-container>
     </div>
@@ -26,21 +26,21 @@
 </ng-template>
 
 <ng-template #body>
-  <p *ngIf="!canSelectFile" class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs mb-2">
+  <p *ngIf="!canChooseFileWithElectron" class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs mb-2">
     ⚠ Selecting a file needs the desktop application.
   </p>
 
-  <div *ngIf="filePath !== ''" class="mb-2">
+  <div *ngIf="shownFilePath !== ''" class="mb-2">
     <div class="section-label">Path</div>
-    <div class="text-xs text-gray-500 break-all">{{ filePath }}</div>
+    <div class="text-xs text-gray-500 break-all">{{ shownFilePath }}</div>
   </div>
 
   <div class="rounded-xl border p-4 flex justify-center items-center min-h-[200px] bg-gray-50 border-gray-200">
-    <img *ngIf="fileType === 'image'" [src]="fileUrl" class="max-h-[400px]" />
-    <video *ngIf="fileType === 'video'" [src]="safeUrl" controls class="max-h-[400px]"></video>
-    <audio *ngIf="fileType === 'audio'" [src]="safeUrl" controls></audio>
-    <iframe *ngIf="fileType === 'pdf'" [src]="safeUrl" class="w-full h-[500px]"></iframe>
-    <p *ngIf="fileType === 'unknown' && fileUrl !== ''" class="text-xs text-gray-500 italic">This type of file cannot be previewed.</p>
-    <p *ngIf="fileUrl === ''" class="text-xs text-gray-500 italic">No file selected.</p>
+    <img *ngIf="shownFileKind === 'image'" [src]="shownFileUrl" class="max-h-[400px]" />
+    <video *ngIf="shownFileKind === 'video'" [src]="trustedShownFileUrl" controls class="max-h-[400px]"></video>
+    <audio *ngIf="shownFileKind === 'audio'" [src]="trustedShownFileUrl" controls></audio>
+    <iframe *ngIf="shownFileKind === 'pdf'" [src]="trustedShownFileUrl" class="w-full h-[500px]"></iframe>
+    <p *ngIf="shownFileKind === 'unknown' && shownFileUrl !== ''" class="text-xs text-gray-500 italic">This type of file cannot be previewed.</p>
+    <p *ngIf="shownFileUrl === ''" class="text-xs text-gray-500 italic">No file selected.</p>
   </div>
 </ng-template>

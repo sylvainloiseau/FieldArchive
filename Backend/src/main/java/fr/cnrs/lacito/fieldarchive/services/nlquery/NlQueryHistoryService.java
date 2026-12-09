@@ -1,10 +1,12 @@
 package fr.cnrs.lacito.fieldarchive.services.nlquery;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
-import fr.cnrs.lacito.fieldarchive.dtos.NlClarification;
-import fr.cnrs.lacito.fieldarchive.dtos.NlHistoryContext;
-import fr.cnrs.lacito.fieldarchive.dtos.NlHistoryEntry;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionClarificationDto;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionContextDto;
+import fr.cnrs.lacito.fieldarchive.dtos.MentionedEntityDto;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionHistoryEntryDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
@@ -47,8 +49,9 @@ public class NlQueryHistoryService {
 
     /** The on-disk shape of the file. */
     public static class HistoryFile {
-        public int version = 1;
-        public List<NlHistoryEntry> entries = new ArrayList<>();
+        @JsonAlias("version")
+        public int formatVersion = 1;
+        public List<QuestionHistoryEntryDto> entries = new ArrayList<>();
     }
 
     // =========================
@@ -88,9 +91,9 @@ public class NlQueryHistoryService {
     //  Entries
     // =========================
 
-    public List<NlHistoryEntry> list() {
-        List<NlHistoryEntry> entries = new ArrayList<>(read(currentProject()).entries);
-        entries.sort(Comparator.comparing((NlHistoryEntry e) -> e.timestamp == null ? "" : e.timestamp).reversed());
+    public List<QuestionHistoryEntryDto> list() {
+        List<QuestionHistoryEntryDto> entries = new ArrayList<>(read(currentProject()).entries);
+        entries.sort(Comparator.comparing((QuestionHistoryEntryDto e) -> e.lastUsedAt == null ? "" : e.lastUsedAt).reversed());
         return entries;
     }
 
@@ -103,7 +106,7 @@ public class NlQueryHistoryService {
         write(f, h);
     }
 
-    public void record(NlHistoryContext nl, String queryRun, String queryType, Integer resultCount) {
+    public void record(QuestionContextDto nl, String queryRun, String queryType, Integer resultCount) {
         record(nl, queryRun, queryType, resultCount, null);
     }
 
@@ -112,8 +115,8 @@ public class NlQueryHistoryService {
      *
      * @param entitiesBefore entity labels read before an update ran (null: read them now)
      */
-    public synchronized void record(NlHistoryContext nl, String queryRun, String queryType, Integer resultCount,
-                                    List<NlHistoryEntry.EntityRef> entitiesBefore) {
+    public synchronized void record(QuestionContextDto nl, String queryRun, String queryType, Integer resultCount,
+                                    List<MentionedEntityDto> entitiesBefore) {
         try {
             if (nl == null || nl.question == null || nl.question.isBlank()) return;
             String f = currentProject();
@@ -121,36 +124,36 @@ public class NlQueryHistoryService {
 
             String normalizedQuestion = String.join(" ", TextNormalizer.tokens(nl.question));
             String normalizedRun = normalizeSparql(queryRun);
-            for (NlHistoryEntry e : h.entries) {
+            for (QuestionHistoryEntryDto e : h.entries) {
                 if (normalizedQuestion.equals(String.join(" ", TextNormalizer.tokens(e.question)))
-                        && normalizedRun.equals(normalizeSparql(e.sparql))) {
+                        && normalizedRun.equals(normalizeSparql(e.executedSparql))) {
                     e.useCount++;
-                    e.timestamp = Instant.now().toString();
+                    e.lastUsedAt = Instant.now().toString();
                     e.resultCount = resultCount;
                     write(f, h);
                     return;
                 }
             }
 
-            NlHistoryEntry e = new NlHistoryEntry();
+            QuestionHistoryEntryDto e = new QuestionHistoryEntryDto();
             e.id = UUID.randomUUID().toString();
-            e.timestamp = Instant.now().toString();
+            e.lastUsedAt = Instant.now().toString();
             e.question = nl.question.trim();
             e.clarifications = nl.clarifications != null ? nl.clarifications : new ArrayList<>();
-            e.queryType = queryType;
-            e.sparql = queryRun;
+            e.sparqlOperation = queryType;
+            e.executedSparql = queryRun;
             boolean edited = nl.generatedSparql != null && !normalizeSparql(nl.generatedSparql).equals(normalizedRun);
-            e.edited = edited;
+            e.wasEditedBeforeRun = edited;
             e.generatedSparql = edited ? nl.generatedSparql : null;
             e.targetEntityIri = nl.targetEntityIri;
             e.createdEntityIris = nl.createdEntityIris != null ? nl.createdEntityIris : new ArrayList<>();
             e.resultCount = resultCount;
-            e.provider = nl.provider;
+            e.agentId = nl.agentId;
             e.model = nl.model;
-            e.entities = new ArrayList<>(entitiesBefore != null ? entitiesBefore : entitiesIn(queryRun));
+            e.entitiesMentionedInSparql = new ArrayList<>(entitiesBefore != null ? entitiesBefore : entitiesIn(queryRun));
             // entities created by this query only have a name now
-            for (NlHistoryEntry.EntityRef ref : entitiesIn(queryRun)) {
-                if (e.entities.stream().noneMatch(x -> x.iri.equals(ref.iri))) e.entities.add(ref);
+            for (MentionedEntityDto ref : entitiesIn(queryRun)) {
+                if (e.entitiesMentionedInSparql.stream().noneMatch(x -> x.iri.equals(ref.iri))) e.entitiesMentionedInSparql.add(ref);
             }
             h.entries.add(e);
             write(f, h);
@@ -160,8 +163,8 @@ public class NlQueryHistoryService {
     }
 
     /** Entity IRIs written in a query (not vocabulary terms), with their current label. */
-    public List<NlHistoryEntry.EntityRef> entitiesIn(String sparql) {
-        List<NlHistoryEntry.EntityRef> out = new ArrayList<>();
+    public List<MentionedEntityDto> entitiesIn(String sparql) {
+        List<MentionedEntityDto> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Matcher m = IRI_REF.matcher(sparql == null ? "" : sparql);
         while (m.find()) {
@@ -169,7 +172,7 @@ public class NlQueryHistoryService {
             if (!seen.add(iri) || isVocabulary(iri) || !iri.contains(":")) continue;
             try {
                 String label = rdfEntityService.bestLabel(SimpleValueFactory.getInstance().createIRI(iri));
-                if (label != null) out.add(new NlHistoryEntry.EntityRef(iri, label));
+                if (label != null) out.add(new MentionedEntityDto(iri, label));
             } catch (IllegalArgumentException ignored) {
                 // not an IRI
             }
@@ -190,20 +193,20 @@ public class NlQueryHistoryService {
     //  Examples for the agents
     // =========================
 
-    private static boolean isDecision(NlHistoryEntry e) {
+    private static boolean isDecision(QuestionHistoryEntryDto e) {
         return e.clarifications != null && e.clarifications.stream().anyMatch(c -> "ENCODING".equals(c.kind));
     }
 
     /** The {@code n} entries most relevant to a question; with fewer than 3 hits, filled up with the most recent. */
-    public List<NlHistoryEntry> selectExamples(String question, int n) {
+    public List<QuestionHistoryEntryDto> selectExamples(String question, int n) {
         if (n <= 0 || !ProjectContext.isOpen()) return List.of();
-        List<NlHistoryEntry> all = read(currentProject()).entries;
-        List<NlHistoryEntry> ranked = rank(question, all);
-        List<NlHistoryEntry> out = new ArrayList<>(ranked.subList(0, Math.min(n, ranked.size())));
+        List<QuestionHistoryEntryDto> all = read(currentProject()).entries;
+        List<QuestionHistoryEntryDto> ranked = rank(question, all);
+        List<QuestionHistoryEntryDto> out = new ArrayList<>(ranked.subList(0, Math.min(n, ranked.size())));
         if (out.size() < 3) {
-            List<NlHistoryEntry> recent = new ArrayList<>(all);
-            recent.sort(Comparator.comparing((NlHistoryEntry e) -> e.timestamp == null ? "" : e.timestamp).reversed());
-            for (NlHistoryEntry e : recent) {
+            List<QuestionHistoryEntryDto> recent = new ArrayList<>(all);
+            recent.sort(Comparator.comparing((QuestionHistoryEntryDto e) -> e.lastUsedAt == null ? "" : e.lastUsedAt).reversed());
+            for (QuestionHistoryEntryDto e : recent) {
                 if (out.size() >= Math.min(n, 3)) break;
                 if (!out.contains(e)) out.add(e);
             }
@@ -211,25 +214,25 @@ public class NlQueryHistoryService {
         return out;
     }
 
-    public List<NlHistoryEntry> search(String text, int n) {
+    public List<QuestionHistoryEntryDto> search(String text, int n) {
         if (!ProjectContext.isOpen()) return List.of();
-        List<NlHistoryEntry> ranked = rank(text, read(currentProject()).entries);
+        List<QuestionHistoryEntryDto> ranked = rank(text, read(currentProject()).entries);
         return ranked.subList(0, Math.min(n, ranked.size()));
     }
 
-    private List<NlHistoryEntry> rank(String text, List<NlHistoryEntry> entries) {
+    private List<QuestionHistoryEntryDto> rank(String text, List<QuestionHistoryEntryDto> entries) {
         Set<String> q = TextNormalizer.contentWords(text);
-        Map<NlHistoryEntry, Double> score = new HashMap<>();
-        String newest = entries.stream().map(e -> e.timestamp == null ? "" : e.timestamp).max(String::compareTo).orElse("");
-        for (NlHistoryEntry e : entries) {
+        Map<QuestionHistoryEntryDto, Double> score = new HashMap<>();
+        String newest = entries.stream().map(e -> e.lastUsedAt == null ? "" : e.lastUsedAt).max(String::compareTo).orElse("");
+        for (QuestionHistoryEntryDto e : entries) {
             double s = TextNormalizer.jaccard(q, TextNormalizer.contentWords(e.question));
             if (s <= 0) continue;
-            if (e.edited || isDecision(e)) s += 0.15;
+            if (e.wasEditedBeforeRun || isDecision(e)) s += 0.15;
             s += Math.min(0.05, 0.01 * e.useCount);
-            if (newest.equals(e.timestamp)) s += 0.01;
+            if (newest.equals(e.lastUsedAt)) s += 0.01;
             score.put(e, s);
         }
-        List<NlHistoryEntry> ranked = new ArrayList<>(score.keySet());
+        List<QuestionHistoryEntryDto> ranked = new ArrayList<>(score.keySet());
         ranked.sort((a, b) -> Double.compare(score.get(b), score.get(a)));
         return ranked;
     }
@@ -238,23 +241,23 @@ public class NlQueryHistoryService {
      * Renders entries for the prompt. Entity labels are re-read now, so the model sees current
      * names; IRIs minted by a past "create" become placeholders, so they are never re-inserted.
      */
-    public String render(List<NlHistoryEntry> entries) {
+    public String render(List<QuestionHistoryEntryDto> entries) {
         StringBuilder sb = new StringBuilder();
-        for (NlHistoryEntry e : entries) {
+        for (QuestionHistoryEntryDto e : entries) {
             sb.append("Q: ").append(e.question);
-            if (e.edited) sb.append("   [corrected by the user]");
+            if (e.wasEditedBeforeRun) sb.append("   [corrected by the user]");
             if (e.clarifications != null) {
-                for (NlClarification c : e.clarifications) {
+                for (QuestionClarificationDto c : e.clarifications) {
                     if ("ENCODING".equals(c.kind)) sb.append("   [decided by the user: ").append(c.statement).append(']');
                 }
             }
-            sb.append("   [").append(e.queryType);
+            sb.append("   [").append(e.sparqlOperation);
             if (e.resultCount != null) sb.append(", ").append(e.resultCount).append(" results");
             sb.append("]\n");
 
-            String sparql = withPlaceholders(e.sparql, e.createdEntityIris);
+            String sparql = withPlaceholders(e.executedSparql, e.createdEntityIris);
             List<String> ents = new ArrayList<>();
-            for (NlHistoryEntry.EntityRef ref : e.entities) {
+            for (MentionedEntityDto ref : e.entitiesMentionedInSparql) {
                 if (e.createdEntityIris != null && e.createdEntityIris.contains(ref.iri)) continue;
                 String label = null;
                 try {
@@ -266,7 +269,7 @@ public class NlQueryHistoryService {
             }
             if (!ents.isEmpty()) sb.append("Entities: ").append(String.join("; ", ents)).append('\n');
             sb.append("SPARQL run: ").append(normalizeSparql(sparql)).append('\n');
-            if (e.edited && e.generatedSparql != null) {
+            if (e.wasEditedBeforeRun && e.generatedSparql != null) {
                 sb.append("(Generated before correction: ")
                         .append(normalizeSparql(withPlaceholders(e.generatedSparql, e.createdEntityIris))).append(")\n");
             }

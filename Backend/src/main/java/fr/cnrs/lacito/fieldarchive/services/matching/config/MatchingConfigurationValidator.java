@@ -44,9 +44,9 @@ public final class MatchingConfigurationValidator {
 
         Set<String> ids = new HashSet<>();
         Map<String, String> typeToGroup = new HashMap<>();
-        for (int i = 0; i < dto.equivalentGroups.size(); i++) {
-            TypeGroupDto g = dto.equivalentGroups.get(i);
-            String path = "equivalentGroups[" + i + "]";
+        for (int i = 0; i < dto.typeGroups.size(); i++) {
+            TypeGroupDto g = dto.typeGroups.get(i);
+            String path = "typeGroups[" + i + "]";
             if (g == null) {
                 r.error(path, "NULL_GROUP", "Empty group.");
                 continue;
@@ -66,7 +66,7 @@ public final class MatchingConfigurationValidator {
         if (data != null && data.referencedGroupIds() != null) {
             for (String referenced : data.referencedGroupIds()) {
                 if (referenced != null && !ids.contains(referenced)) {
-                    r.warning("equivalentGroups", "REFERENCED_GROUP_REMOVED",
+                    r.warning("typeGroups", "REFERENCED_GROUP_REMOVED",
                             "Stored links refer to the group id \"" + referenced + "\", which no longer exists.");
                 }
             }
@@ -93,8 +93,8 @@ public final class MatchingConfigurationValidator {
         if (g.id == null || !GROUP_ID.matcher(g.id).matches()) {
             r.error(path + ".id", "INVALID_ID", "The id must be lowercase letters, digits and dashes.");
         }
-        if (g.groupLabel == null || g.groupLabel.isBlank()) {
-            r.error(path + ".groupLabel", "REQUIRED", "The group needs a label.");
+        if (g.label == null || g.label.isBlank()) {
+            r.error(path + ".label", "REQUIRED", "The group needs a label.");
         }
         if (g.equivalentTypes.isEmpty()) {
             r.error(path + ".equivalentTypes", "REQUIRED", "The group needs at least one type.");
@@ -113,18 +113,18 @@ public final class MatchingConfigurationValidator {
         if (g.minimumComparedWeight != null && g.minimumComparedWeight < 0) {
             r.error(path + ".minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
         }
-        if (g.properties.isEmpty()) {
+        if (g.concepts.isEmpty()) {
             r.error(path + ".properties", "REQUIRED", "The group needs at least one compared concept.");
         }
         for (String required : g.requiredConcepts) {
-            if (!g.properties.containsKey(required)) {
+            if (!g.concepts.containsKey(required)) {
                 r.error(path + ".requiredConcepts", "UNKNOWN_CONCEPT", "No concept named \"" + required + "\".");
             }
         }
 
         double weightSum = 0;
-        for (Map.Entry<String, MatchingConceptDto> e : g.properties.entrySet()) {
-            String cpath = path + ".properties." + e.getKey();
+        for (Map.Entry<String, MatchingConceptDto> e : g.concepts.entrySet()) {
+            String cpath = path + ".concepts." + e.getKey();
             MatchingConceptDto c = e.getValue();
             if (!CONCEPT_KEY.matcher(e.getKey()).matches()) {
                 r.error(cpath, "INVALID_KEY", "A concept name starts with a letter and contains only letters, digits and _.");
@@ -164,7 +164,7 @@ public final class MatchingConfigurationValidator {
         }
         double minWeight = g.minimumComparedWeight != null ? g.minimumComparedWeight
                 : dto.defaults.minimumComparedWeight != null ? dto.defaults.minimumComparedWeight : 0;
-        if (!g.properties.isEmpty() && minWeight > weightSum) {
+        if (!g.concepts.isEmpty() && minWeight > weightSum) {
             r.warning(path + ".minimumComparedWeight", "UNREACHABLE_EVIDENCE",
                     "The minimum evidence (" + minWeight + ") exceeds the sum of the weights (" + weightSum
                             + "): this group can never propose a match.");
@@ -201,6 +201,6 @@ public final class MatchingConfigurationValidator {
     }
 
     private static String label(TypeGroupDto g) {
-        return g.groupLabel != null ? g.groupLabel : String.valueOf(g.id);
+        return g.label != null ? g.label : String.valueOf(g.id);
     }
 }

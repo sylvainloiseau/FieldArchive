@@ -37,15 +37,15 @@ public final class MatchReconciler {
         Map<EntityNode, EntityNodeDto> snapshots = new HashMap<>();
         for (MatchLink l : file.links) {
             byNodes.put(MatchStore.nodePairKey(l), l);
-            snapshots.put(EntityNode.of(l.a), l.a);
-            snapshots.put(EntityNode.of(l.b), l.b);
+            snapshots.put(EntityNode.of(l.entityA), l.entityA);
+            snapshots.put(EntityNode.of(l.entityB), l.entityB);
         }
 
         // 1) INFERRED links that are no longer supported
         Iterator<MatchLink> it = file.links.iterator();
         while (it.hasNext()) {
             MatchLink l = it.next();
-            if (l.status == MatchStatus.INFERRED && !clusters.sameCluster(EntityNode.of(l.a), EntityNode.of(l.b))) {
+            if (l.status == MatchStatus.INFERRED && !clusters.sameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
                 it.remove();
                 byNodes.remove(MatchStore.nodePairKey(l));
                 removed.add(l);
@@ -69,8 +69,8 @@ public final class MatchReconciler {
                     if (existing == null) {
                         MatchLink l = new MatchLink();
                         l.id = UUID.randomUUID().toString();
-                        l.a = copy(snapshots.getOrDefault(x, x.toDto()));
-                        l.b = copy(snapshots.getOrDefault(y, y.toDto()));
+                        l.entityA = copy(snapshots.getOrDefault(x, x.toDto()));
+                        l.entityB = copy(snapshots.getOrDefault(y, y.toDto()));
                         MatchStore.canonicalize(l);
                         l.status = MatchStatus.INFERRED;
                         l.origin = LinkOrigin.INFERENCE;
@@ -98,7 +98,7 @@ public final class MatchReconciler {
     }
 
     private static EntityNodeDto copy(EntityNodeDto n) {
-        EntityNodeDto c = new EntityNodeDto(n.dataSource, n.iri);
+        EntityNodeDto c = new EntityNodeDto(n.dataSourceShortName, n.iri);
         c.label = n.label;
         c.types = new ArrayList<>(n.types != null ? n.types : List.of());
         return c;

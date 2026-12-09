@@ -28,7 +28,7 @@ public class MatchStore {
         MatchingFile f = file.read(projectName);
         if (f.links == null) f.links = new ArrayList<>();
         if (f.runs == null) f.runs = new java.util.LinkedHashMap<>();
-        f.links.removeIf(l -> l == null || l.a == null || l.b == null || l.status == null);
+        f.links.removeIf(l -> l == null || l.entityA == null || l.entityB == null || l.status == null);
         return f;
     }
 
@@ -61,19 +61,19 @@ public class MatchStore {
     }
 
     public static String nodePairKey(MatchLink l) {
-        return nodePairKey(EntityNode.of(l.a), EntityNode.of(l.b));
+        return nodePairKey(EntityNode.of(l.entityA), EntityNode.of(l.entityB));
     }
 
     public static DataSourcePair pairOf(MatchLink l) {
-        return DataSourcePair.of(l.a.dataSource, l.b.dataSource);
+        return DataSourcePair.of(l.entityA.dataSourceShortName, l.entityB.dataSourceShortName);
     }
 
     /** Puts {@code a} and {@code b} in the canonical order of their pair. */
     public static void canonicalize(MatchLink l) {
-        if (l.a.dataSource.compareTo(l.b.dataSource) > 0) {
-            EntityNodeDto swap = l.a;
-            l.a = l.b;
-            l.b = swap;
+        if (l.entityA.dataSourceShortName.compareTo(l.entityB.dataSourceShortName) > 0) {
+            EntityNodeDto swap = l.entityA;
+            l.entityA = l.entityB;
+            l.entityB = swap;
         }
     }
 

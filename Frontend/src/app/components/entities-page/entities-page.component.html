@@ -1,0 +1,84 @@
+<div class="flex flex-col h-full bg-gray-50">
+  <!-- Main Content Area -->
+  <div class="flex flex-1 overflow-hidden">
+    <!-- Type navigator -->
+    <aside class="w-64 shrink-0 bg-white border-r border-gray-200 overflow-y-auto">
+      <div class="p-3">
+        <h2 class="text-xs uppercase tracking-wide text-gray-500 mb-2">RDF dictionaries</h2>
+
+        <div *ngFor="let ontologyCatalogKeyValue of ontologyCatalog | keyvalue:ricoFirstThenByNameComparator" class="mb-1">
+          <!-- Ontology -->
+          <button type="button"
+                  class="w-full flex items-center gap-1.5 px-2 py-1 rounded text-sm font-medium text-gray-800 hover:bg-gray-50"
+                  [attr.aria-expanded]="isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key)"
+                  [matTooltip]="ontologyCatalogKeyValue.key" matTooltipShowDelay="600"
+                  (click)="toggleTypeNavigatorNode(ontologyCatalogKeyValue.key)">
+            <span class="w-3 text-xs text-gray-400">{{ isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key) ? '▾' : '▸' }}</span>
+            <span class="truncate">{{ ontologyCatalogKeyValue.value.name }}</span>
+            <span class="flex-1"></span>
+            <span class="text-xs text-gray-400">{{ typeCountInTypeNavigator(ontologyCatalogKeyValue.value) }}</span>
+          </button>
+
+          <div *ngIf="isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key)" class="ml-3 pl-2 border-l border-gray-200 mb-1">
+            <div *ngFor="let typeNavigatorSection of typeNavigatorSectionsOf(ontologyCatalogKeyValue.value)">
+              <!-- Section: main types, used types, main terminologies -->
+              <button type="button"
+                      class="w-full flex items-center gap-1 px-1 pt-1.5 pb-0.5 section-label hover:text-gray-700"
+                      [attr.aria-expanded]="isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key + '|' + typeNavigatorSection.name)"
+                      (click)="toggleTypeNavigatorNode(ontologyCatalogKeyValue.key + '|' + typeNavigatorSection.name)">
+                <span class="w-3">{{ isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key + '|' + typeNavigatorSection.name) ? '▾' : '▸' }}</span>
+                <span>{{ typeNavigatorSection.name || 'Types' }}</span>
+                <span class="flex-1"></span>
+                <span class="normal-case tracking-normal">{{ typeNavigatorSection.typeIris.length }}</span>
+              </button>
+
+              <ng-container *ngIf="isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key + '|' + typeNavigatorSection.name)">
+                <button *ngFor="let typeIri of typeNavigatorSection.typeIris" type="button"
+                        class="w-full text-left px-2 py-0.5 rounded text-sm truncate border-l-2"
+                        [ngClass]="typeIriSelectedInNavigator === typeIri
+                          ? 'bg-blue-50 text-blue-700 border-blue-500'
+                          : 'text-gray-700 border-transparent hover:bg-gray-50'"
+                        [attr.aria-pressed]="typeIriSelectedInNavigator === typeIri"
+                        [matTooltip]="typeIri" matTooltipShowDelay="600" matTooltipPosition="right"
+                        (click)="loadEntitySummariesOfType(ontologyCatalogKeyValue.value.name, typeIri)">
+                  {{ localNameOfIri(typeIri) }}
+                </button>
+              </ng-container>
+            </div>
+            <p *ngIf="!typeNavigatorSectionsOf(ontologyCatalogKeyValue.value).length" class="px-1 py-1 text-xs text-gray-400 italic">No type.</p>
+          </div>
+        </div>
+
+        <!-- Entities without rdf:type -->
+        <button type="button"
+                class="w-full text-left mt-1 px-2 py-1 rounded text-sm border-l-2"
+                [ngClass]="isUntypedEntitiesEntrySelected
+                  ? 'bg-blue-50 text-blue-700 border-blue-500'
+                  : 'text-gray-800 border-transparent hover:bg-gray-50'"
+                [attr.aria-pressed]="isUntypedEntitiesEntrySelected"
+                (click)="loadUntypedEntitySummaries()">
+          Not typed
+        </button>
+
+        <p *ngIf="isOntologyCatalogLoaded && !(ontologyCatalog | keyvalue).length" class="text-sm text-gray-500 italic p-2">No types found.</p>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 overflow-hidden" [@slideIn]>
+      <div class="h-full p-1 overflow-y-auto bg-gray-50">
+
+      <app-entity-list
+        [ontologyCatalog]="ontologyCatalog"
+        [typeIriSelectedInNavigator]="typeIriSelectedInNavigator"
+        [entitySummaries]="entitySummariesOfSelectedType || []"
+        [areEntitySummariesLoading]="areEntitySummariesLoading"
+        (entityOpenRequested)="onEntityOpenRequested($event)"
+        (entityCreated)="reloadEntitySummariesOfCurrentSelection()">
+      </app-entity-list>
+
+      </div>
+    </div>
+
+  </div>
+
+</div>

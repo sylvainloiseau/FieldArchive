@@ -5,7 +5,7 @@ import {
   EntityEditorDialogComponent,
   EntityEditorDialogData
 } from '../components/entity-editor-dialog/entity-editor-dialog.component';
-import { GestionRessourcesService } from './gestion-ressources.service';
+import { OntologyHttpService } from './ontology-http.service';
 
 /**
  * Opens the entity editor dialog. Shared by the entities page, the question dialog and the
@@ -16,7 +16,7 @@ import { GestionRessourcesService } from './gestion-ressources.service';
 })
 export class EntityEditorDialogService {
 
-  constructor(private dialog: MatDialog, private gestionRessourcesService: GestionRessourcesService) {}
+  constructor(private dialog: MatDialog, private ontologyHttpService: OntologyHttpService) {}
 
   open(ontologyCatalog: any, entityIri: string): MatDialogRef<EntityEditorDialogComponent> {
     const dialogData: EntityEditorDialogData = {
@@ -34,7 +34,7 @@ export class EntityEditorDialogService {
 
   /** Loads the ontology catalog first, for callers that don't have it (outside the entities page). */
   openLoadingOntologyCatalog(entityIri: string): Observable<MatDialogRef<EntityEditorDialogComponent>> {
-    return this.gestionRessourcesService.getTypes()
+    return this.ontologyHttpService.getOntologyCatalog()
       .pipe(map(ontologyCatalog => this.open(ontologyCatalog, entityIri)));
   }
 }

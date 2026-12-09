@@ -10,14 +10,14 @@ import lombok.Setter;
 public class CreateExternalDataSourceRequest {
 
     private String shortName;
-    private String name;
+    private String displayName;
     private String description;
 
     // For ExternalDataSource
     private String sourceLocation;  // chemin ou URL
 
     // How the source is imported: a plugin name or "rdf-file" (default: unchanged, or rdf-file on creation)
-    private String importer;
+    private String importerId;
     // Plugin options (name -> value); null = unchanged
     private Map<String, String> importerOptions;
     // Prefix of the IRIs minted by a plugin; null = unchanged

@@ -264,13 +264,9 @@ public class UsageProfileService {
         Set<String> out = new LinkedHashSet<>(ricoDigest.typeSubclasses());
         out.add("http://www.w3.org/2004/02/skos/core#Concept");
         ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
-            Object section = data.get("mainTerminologies");
-            if (section instanceof Map<?, ?> m && m.get("value") instanceof List<?> list) {
-                String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-                for (Object o : list) {
-                    String s = String.valueOf(o);
-                    out.add(s.contains("://") ? s : namespace + s);
-                }
+            String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
+            for (String s : OntologyService.configuredValues(data.get("mainTerminologies"))) {
+                out.add(s.contains("://") ? s : namespace + s);
             }
         });
         return out;

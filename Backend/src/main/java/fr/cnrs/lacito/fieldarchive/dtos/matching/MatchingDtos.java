@@ -19,41 +19,41 @@ public final class MatchingDtos {
 
     /** One pair of sources, or every pair when {@code all} is true. */
     public static class MatchingRunRequest {
-        public String dataSourceA;
-        public String dataSourceB;
-        public Boolean all;
+        public String dataSourceShortNameA;
+        public String dataSourceShortNameB;
+        public Boolean allSourcePairs;
     }
 
     public static class DataSourceSummaryDto {
         public String shortName;
-        public String longName;
+        public String displayName;
         /** internal | external */
-        public String type;
+        public String kind;
         public int entityCount;
     }
 
-    public static class PairOverviewDto {
-        public String key;
-        public String dataSourceA;
-        public String dataSourceB;
+    public static class SourcePairOverviewDto {
+        public String sourcePairKey;
+        public String dataSourceShortNameA;
+        public String dataSourceShortNameB;
         /** PROPOSED, ACCEPTED, REJECTED, MANUAL, INFERRED, toReview, superseded, orphaned → count */
-        public Map<String, Integer> counts = new LinkedHashMap<>();
+        public Map<String, Integer> linkCountByStatus = new LinkedHashMap<>();
         public MatchingRunSummaryDto lastRun;
-        public boolean stale;
+        public boolean isStale;
         /** neverRun | dataChanged | configurationChanged | decisionsRevoked */
         public List<String> staleReasons = new ArrayList<>();
     }
 
     public static class MatchingOverviewDto {
         public List<DataSourceSummaryDto> dataSources = new ArrayList<>();
-        public List<PairOverviewDto> pairs = new ArrayList<>();
+        public List<SourcePairOverviewDto> sourcePairs = new ArrayList<>();
         public List<ConflictDto> conflicts = new ArrayList<>();
         public String configurationOrigin;
         public String configurationHash;
         /** Set when the configuration cannot be used (the settings page must fix it). */
         public String configurationError;
         /** Set when data_matching.json was unreadable and set aside. */
-        public String fileWarning;
+        public String matchingFileWarning;
     }
 
     // =========================
@@ -61,8 +61,8 @@ public final class MatchingDtos {
     // =========================
 
     public static class MatchLinkPageDto {
-        public int total;
-        public List<MatchLinkDto> items = new ArrayList<>();
+        public int totalCount;
+        public List<MatchLinkDto> links = new ArrayList<>();
     }
 
     public enum LinkAction { ACCEPT, REJECT, UNDO }
@@ -73,7 +73,7 @@ public final class MatchingDtos {
     }
 
     public static class BulkLinkActionRequest {
-        public List<String> ids = new ArrayList<>();
+        public List<String> linkIds = new ArrayList<>();
         public LinkAction action;
     }
 
@@ -82,8 +82,8 @@ public final class MatchingDtos {
     }
 
     public static class CreateManualMatchRequest {
-        public EntityNodeDto a;
-        public EntityNodeDto b;
+        public EntityNodeDto entityA;
+        public EntityNodeDto entityB;
         public String note;
     }
 
@@ -93,7 +93,7 @@ public final class MatchingDtos {
         public List<MatchLinkDto> inferredAdded = new ArrayList<>();
         public List<MatchLinkDto> inferredRemoved = new ArrayList<>();
         public List<String> warnings = new ArrayList<>();
-        public boolean applied;
+        public boolean wasApplied;
     }
 
     // =========================
@@ -113,18 +113,18 @@ public final class MatchingDtos {
     }
 
     public static class PairComparisonDto {
-        public EntitySideDto a;
-        public EntitySideDto b;
+        public EntitySideDto entityA;
+        public EntitySideDto entityB;
         public String typeGroupId;
         public String typeGroupLabel;
         public Double score;
         public Double comparedWeight;
-        public boolean proposable;
+        public boolean isProposable;
         /** PROPOSABLE | INSUFFICIENT_EVIDENCE | BELOW_THRESHOLD | NO_SHARED_GROUP */
         public String outcome;
         public List<ConceptEvidenceDto> evidence = new ArrayList<>();
         /** Concepts compared, as "concept" → [predicates of A, predicates of B] (for aligned display). */
-        public Map<String, List<List<String>>> conceptPredicates = new LinkedHashMap<>();
+        public Map<String, List<List<String>>> predicateIrisOfAAndBByConcept = new LinkedHashMap<>();
         public MatchLinkDto existingLink;
         /** Why these two entities cannot be linked, if they cannot. */
         public List<String> blockingReasons = new ArrayList<>();
@@ -140,7 +140,7 @@ public final class MatchingDtos {
         public String id;
         public List<EntityNodeDto> nodes = new ArrayList<>();
         public List<MatchLinkDto> links = new ArrayList<>();
-        public boolean conflict;
+        public boolean hasConflict;
     }
 
     // =========================
@@ -152,18 +152,18 @@ public final class MatchingDtos {
         public String curie;
         public String label;
         public String ontologyNamespace;
-        public boolean defined;
-        public Map<String, Long> usage = new LinkedHashMap<>();
+        public boolean isDefined;
+        public Map<String, Long> usageCountByDataSourceShortName = new LinkedHashMap<>();
     }
 
     public static class PredicateCandidateDto {
         public String iri;
         public String curie;
         public String label;
-        public boolean defined;
+        public boolean isDefined;
         /** "iri", "literal:<datatype curie>", or "unknown" */
         public String kind;
-        public Map<String, Long> usage = new LinkedHashMap<>();
+        public Map<String, Long> usageCountByDataSourceShortName = new LinkedHashMap<>();
         public List<String> sampleValues = new ArrayList<>();
         public Double averageLength;
         public String suggestedComparator;
@@ -181,7 +181,7 @@ public final class MatchingDtos {
     }
 
     public static class SourceCoverageDto {
-        public String dataSource;
+        public String dataSourceShortName;
         public long entityCount;
         public Map<String, ConceptCoverageDto> concepts = new LinkedHashMap<>();
     }
@@ -192,13 +192,13 @@ public final class MatchingDtos {
 
     public static class MatchingPreviewRequest {
         public MatchingConfigurationDto configuration;
-        public String dataSourceA;
-        public String dataSourceB;
+        public String dataSourceShortNameA;
+        public String dataSourceShortNameB;
     }
 
     public static class PreviewSampleDto {
-        public EntityNodeDto a;
-        public EntityNodeDto b;
+        public EntityNodeDto entityA;
+        public EntityNodeDto entityB;
         public double score;
         public String typeGroupLabel;
         public MatchStatus status;

@@ -1,17 +1,21 @@
 package fr.cnrs.lacito.fieldarchive.dtos.matching;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * A link between two entities of different data sources, as stored in
- * {@code data_matching.json}. {@code a} and {@code b} follow the canonical order of their
+ * {@code data_matching.json}. {@code entityA} and {@code entityB} follow the canonical order of their
  * data-source pair (shortNames sorted).
  */
 public class MatchLink {
     public String id;
-    public EntityNodeDto a;
-    public EntityNodeDto b;
+    @JsonAlias("a")
+    public EntityNodeDto entityA;
+    @JsonAlias("b")
+    public EntityNodeDto entityB;
     public MatchStatus status;
     public LinkOrigin origin;
     public String typeGroupId;

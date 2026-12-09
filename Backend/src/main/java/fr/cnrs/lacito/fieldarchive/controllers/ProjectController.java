@@ -1,13 +1,17 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
-import fr.cnrs.lacito.fieldarchive.dtos.*;
-import fr.cnrs.lacito.fieldarchive.dtos.*;
+import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
+import fr.cnrs.lacito.fieldarchive.dtos.OpenOrCreateProjectRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.ProjectDto;
+import fr.cnrs.lacito.fieldarchive.dtos.UpdateProjectRequest;
+import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
+import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
+import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
 import fr.cnrs.lacito.fieldarchive.exceptions.ImportException;
 import fr.cnrs.lacito.fieldarchive.services.FileExportService;
 import fr.cnrs.lacito.fieldarchive.services.FileImportService;
 import fr.cnrs.lacito.fieldarchive.services.ProjectService;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,8 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.*;
-import java.util.Map;
+import java.util.List;
 
 @RestController
 @RequestMapping("/projects")
@@ -33,154 +36,105 @@ public class ProjectController {
         this.fileExportService = fileExportService;
     }
 
-    @PostMapping(value = "/import-backup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Map<String, Object>> importBackup(@RequestParam("file") MultipartFile file) {
-        try (InputStream is = file.getInputStream()) {
-            ImportResult result = fileImportService.importBackup(is);
-            Map<String, Object> body = new HashMap<>();
-            body.put("status", "ok");
-            body.put("message", "Project is successfully restored !");
-            body.put("project", result.message);
-            return ResponseEntity.ok(body);
+    /** Every project, with its metadata and whether it is the open one. */
+    @GetMapping
+    public List<ProjectDto> listProjectsWithDetails() {
+        return projectService.listProjectsWithDetails();
+    }
 
-        } catch (ImportException e) {
-            return ResponseEntity.badRequest().body(Map.of("status", "error", "message", e.getMessage()));
+    /** Creates a project and opens it. */
+    @PostMapping
+    public ProjectDto createProject(@RequestBody OpenOrCreateProjectRequest request) {
+        return projectService.createProject(request.projectName, request.isStoredOnDisk, request.description, request.iriPrefix);
+    }
+
+    @PostMapping("/open")
+    public ProjectDto openProject(@RequestBody OpenOrCreateProjectRequest request) {
+        return projectService.openProject(request.projectName, request.isStoredOnDisk, request.description, request.iriPrefix);
+    }
+
+    @PostMapping("/close")
+    public ResponseEntity<Void> closeProject() {
+        projectService.closeProject();
+        return ResponseEntity.noContent().build();
+    }
+
+    /** The open project; {@code isOpen} is false (and every other field null) when none is open. */
+    @GetMapping("/current")
+    public ProjectDto getCurrentProject() {
+        return projectService.readCurrentProject();
+    }
+
+    /** Renames a project and sets its description. */
+    @PutMapping("/{currentProjectName}")
+    public ProjectDto updateProject(@PathVariable String currentProjectName,
+                                    @RequestBody UpdateProjectRequest request) {
+        try {
+            projectService.updateProject(currentProjectName, request.newProjectName, request.description);
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("status", "error", "message", e.getMessage()));
+            throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
-            return ResponseEntity.internalServerError().body(Map.of("status", "error", "message", "Error while reading file."));
+            throw new ServerErrorException("Internal error while updating project", e);
+        }
+        return projectService.listProjectsWithDetails().stream()
+                .filter(project -> project.name.equals(request.newProjectName))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @DeleteMapping("/{projectName}")
+    public ResponseEntity<Void> deleteProject(@PathVariable String projectName) {
+        try {
+            projectService.deleteProject(projectName);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage());
+        } catch (FileNotFoundException e) {
+            throw new NotFoundException(e.getMessage());
+        } catch (IOException e) {
+            throw new ServerErrorException("Error deleting project", e);
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Imports an RDF (Turtle) file into the internal data source of the open project. */
+    @PostMapping(value = "/current/internal-source/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImportResultDto importRdfFileIntoInternalSource(@RequestParam("file") MultipartFile rdfFile) {
+        try (InputStream rdfStream = rdfFile.getInputStream()) {
+            String baseIri = projectService.readCurrentProject().iriPrefix;
+            return fileImportService.importTurtle(rdfStream, baseIri, "");
+        } catch (ImportException e) {
+            throw new BadRequestException(e.getMessage());
+        } catch (IOException e) {
+            throw new ServerErrorException("Error while reading file.", e);
         }
     }
 
-    @GetMapping(value = "/export/backup", produces = "application/zip")
-    public void exportBackup(HttpServletResponse response) throws IOException {
-        response.setContentType("application/zip");
-        response.setHeader("Content-Disposition", "attachment; filename=\"project-backup.zip\"");
-        fileExportService.exportBackup(response.getOutputStream());
-    }
-
-    @GetMapping(value = "/export/internal", produces = "text/turtle")
-    public void exportInternal(HttpServletResponse response) throws IOException {
+    /** Writes the internal data source of the open project as Turtle. */
+    @GetMapping(value = "/current/internal-source/export", produces = "text/turtle")
+    public void exportInternalSourceAsTurtle(HttpServletResponse response) throws IOException {
         response.setContentType("text/turtle");
         response.setHeader("Content-Disposition", "attachment; filename=\"internal-data.ttl\"");
         fileExportService.exportInternalDataSource(response.getOutputStream());
     }
 
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Map<String, Object>> importExternalTurtle(
-            @RequestParam("file") MultipartFile file) {
+    /** Writes a backup zip of the open project. */
+    @GetMapping(value = "/current/backup", produces = "application/zip")
+    public void exportProjectBackupZip(HttpServletResponse response) throws IOException {
+        response.setContentType("application/zip");
+        response.setHeader("Content-Disposition", "attachment; filename=\"project-backup.zip\"");
+        fileExportService.exportBackup(response.getOutputStream());
+    }
 
-        try (InputStream is = file.getInputStream()) {
-            String baseURI = projectService.readCurrentProject().prefix;
-            ImportResult result = fileImportService.importTurtle(is, baseURI, "");
-            Map<String, Object> body = new HashMap<>();
-            body.put("status", "ok");
-            body.put("message", "Internal DataSource was successfully updated !");
-            body.put("project", result.message);
-            return ResponseEntity.ok(body);
-        } catch (ImportException e) {
-            return ResponseEntity.badRequest().body(Map.of("status", "error", "message", e.getMessage()));
+    /** Restores a backup zip as a project, which becomes the open one. */
+    @PostMapping(value = "/backups", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ProjectDto importProjectBackupZip(@RequestParam("file") MultipartFile backupZipFile) {
+        try (InputStream backupStream = backupZipFile.getInputStream()) {
+            fileImportService.importBackup(backupStream);
+            return projectService.readCurrentProject();
+        } catch (ImportException | IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
-            return ResponseEntity.internalServerError().build();
+            throw new ServerErrorException("Error while reading file.", e);
         }
     }
-
-    @PostMapping("/open")
-    public Map<String, Object> open(@RequestBody CreateProjectRequest req) {
-        ProjectDto dto = projectService.openProject(req.getName(), req.isPersistent(), req.getDescription(), req.getPrefix());
-        return Map.of(
-                "status", "ok",
-                "project", dto.name
-        );
-    }
-
-    @PostMapping("/create")
-    public Map<String, Object> create(@RequestBody CreateProjectRequest req) {
-        ProjectDto dto = projectService.createProject(req.getName(), req.isPersistent(), req.getDescription(), req.getPrefix());
-        return Map.of(
-                "status", "ok",
-                "project", dto.name
-        );
-    }
-
-    @GetMapping("/current")
-    public ProjectDto current() {
-        return projectService.readCurrentProject();
-    }
-
-    @DeleteMapping("/{projectName}")
-    public ResponseEntity<String> deleteProject(@PathVariable String projectName) {
-        try {
-            projectService.deleteProject(projectName);
-            return ResponseEntity.ok("Project deleted successfully");
-
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity
-                    .badRequest()
-                    .body(e.getMessage());
-
-        } catch (FileNotFoundException e) {
-            return ResponseEntity
-                    .status(HttpStatus.NOT_FOUND)
-                    .body(e.getMessage());
-
-        } catch (IOException e) {
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Error deleting project");
-        }
-    }
-
-    @PostMapping("/close")
-    public Map<String, Object> close() {
-        projectService.closeProject();
-        return Map.of("status", "ok");
-    }
-
-    @PutMapping("/{oldProjectName}")
-    public ResponseEntity<?> updateProject(
-            @PathVariable String oldProjectName,
-            @RequestBody UpdateProjectObject newProject) {
-
-        try {
-
-            System.out.println("New Description is "+ newProject.description);
-            projectService.updateProject(
-                    oldProjectName,
-                    newProject.name,
-                    newProject.description
-            );
-
-            return ResponseEntity.ok(
-                    new ApiResponse<>(true, "Project updated successfully", null)
-            );
-
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity
-                    .badRequest()
-                    .body(new ApiError(e.getMessage(), "VALIDATION_ERROR"));
-
-        } catch (IOException e) {
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ApiError("Internal error while updating project", "IO_ERROR"));
-
-        } catch (Exception e) {
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ApiError("Unexpected error", "UNKNOWN_ERROR"));
-        }
-    }
-    // Liste simple
-//    @GetMapping("/list")
-//    public List<String> listProjects() {
-//        return projectService.listProjects();
-//    }
-
-    // Detailled list
-    @GetMapping("/list/details")
-    public List<Map<String, Object>> listProjectsDetailed() {
-        return projectService.listProjectsDetailed();
-    }
-
 }

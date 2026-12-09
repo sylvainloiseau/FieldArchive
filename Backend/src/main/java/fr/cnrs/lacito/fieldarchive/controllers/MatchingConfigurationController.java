@@ -67,14 +67,14 @@ public class MatchingConfigurationController {
                 vocabularyService.dataContext());
     }
 
-    @GetMapping("/vocabulary/types")
-    public List<TypeCandidateDto> types() {
+    @GetMapping("/type-candidates")
+    public List<TypeCandidateDto> getTypeCandidates() {
         return vocabularyService.types();
     }
 
-    @GetMapping("/vocabulary/predicates")
-    public List<PredicateCandidateDto> predicates(@RequestParam(required = false) List<String> types) {
-        return vocabularyService.predicates(types);
+    @GetMapping("/predicate-candidates")
+    public List<PredicateCandidateDto> getPredicateCandidates(@RequestParam(required = false) List<String> typeIris) {
+        return vocabularyService.predicates(typeIris);
     }
 
     @PostMapping("/coverage")
@@ -96,8 +96,8 @@ public class MatchingConfigurationController {
     }
 
     /** Parses and validates an uploaded configuration; nothing is saved. */
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public MatchingConfigurationEnvelopeDto importFile(@RequestPart("file") MultipartFile file) {
+    @PostMapping(value = "/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MatchingConfigurationEnvelopeDto parseConfigurationFile(@RequestPart("file") MultipartFile file) {
         try {
             MatchingConfigurationDto dto = configurationService.parseImport(new String(file.getBytes(), StandardCharsets.UTF_8));
             return configurationService.envelope(dto, "import", vocabularyService.dataContext());

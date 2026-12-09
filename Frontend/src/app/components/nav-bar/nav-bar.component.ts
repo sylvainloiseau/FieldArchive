@@ -5,10 +5,10 @@ import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { Subscription } from 'rxjs';
-import { GestionProjetService } from '../../services/gestion-projet.service';
-import { NlHistoryEntry, NlQueryService } from '../../services/nl-query.service';
+import { ProjectHttpService } from '../../services/project-http.service';
+import { QuestionHistoryEntry, NlQueryService } from '../../services/nl-query.service';
 import { NlQueryDialogComponent } from '../nl-query-dialog/nl-query-dialog.component';
-import { TextNormalize } from './text-normalize';
+import { QuestionTextNormalizer } from './question-text-normalizer';
 
 interface NavItem {
   label: string;
@@ -19,51 +19,51 @@ interface NavItem {
 @Component({
   selector: 'app-nav-bar',
   imports: [AsyncPipe, FormsModule, RouterLink, RouterLinkActive, MatAutocompleteModule],
-  templateUrl: './nav-bar.component.html',
-  styleUrl: './nav-bar.component.scss'
+  templateUrl: './nav-bar.component.html'
 })
 export class NavBarComponent implements OnInit, OnDestroy {
 
   readonly navItems: NavItem[] = [
-    { label: 'Datasources', path: '/gestion-sources', needsProject: true },
-    { label: 'Entities', path: '/gestion-ressources', needsProject: true },
+    { label: 'Datasources', path: '/data-sources', needsProject: true },
+    { label: 'Entities', path: '/entities', needsProject: true },
     { label: 'SPARQL', path: '/sparql', needsProject: true },
   ];
 
   readonly activeProject$;
 
-  @ViewChild('askInput') askInput?: ElementRef<HTMLInputElement>;
-  @ViewChild(MatAutocompleteTrigger) autocomplete?: MatAutocompleteTrigger;
+  @ViewChild('questionFieldInput') questionFieldInput?: ElementRef<HTMLInputElement>;
+  @ViewChild(MatAutocompleteTrigger) questionFieldAutocompleteTrigger?: MatAutocompleteTrigger;
 
   /** The question typed in the header field. */
-  question = '';
-  private recent: NlHistoryEntry[] | null = null;
-  private projectSub?: Subscription;
-  private hasProject = false;
+  questionFieldText = '';
+  /** null = not loaded yet. */
+  private recentQuestionHistoryEntries: QuestionHistoryEntry[] | null = null;
+  private activeProjectSubscription?: Subscription;
+  private isProjectOpen = false;
   readonly isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform ?? '');
 
-  constructor(private projectService: GestionProjetService, private router: Router,
-              private dialog: MatDialog, private nlQuery: NlQueryService) {
-    this.activeProject$ = this.projectService.activeProject$;
+  constructor(private projectHttpService: ProjectHttpService, private router: Router,
+              private matDialog: MatDialog, private nlQueryService: NlQueryService) {
+    this.activeProject$ = this.projectHttpService.activeProject$;
   }
 
   ngOnInit(): void {
     // The backend (ProjectContext) is the source of truth, e.g. after a page reload.
-    this.projectService.getActiveProject().subscribe({ error: () => {} });
+    this.projectHttpService.reloadActiveProject().subscribe({ error: () => {} });
     // Recent questions belong to a project: forget them when it changes.
-    this.projectSub = this.activeProject$.subscribe((p: any) => {
-      this.hasProject = !!p?.name;
-      this.recent = null;
+    this.activeProjectSubscription = this.activeProject$.subscribe((activeProject: any) => {
+      this.isProjectOpen = !!activeProject?.name;
+      this.recentQuestionHistoryEntries = null;
     });
   }
 
   ngOnDestroy(): void {
-    this.projectSub?.unsubscribe();
+    this.activeProjectSubscription?.unsubscribe();
   }
 
-  onCloseProject(): void {
-    this.projectService.closeProject().subscribe({
-      next: () => this.router.navigate(['/gestion-projets']),
+  closeActiveProject(): void {
+    this.projectHttpService.closeProject().subscribe({
+      next: () => this.router.navigate(['/projects']),
       error: () => {}
     });
   }
@@ -74,62 +74,65 @@ export class NavBarComponent implements OnInit, OnDestroy {
 
   /** Ctrl/⌘+K focuses the question field from anywhere in the app. */
   @HostListener('document:keydown', ['$event'])
-  onGlobalKeydown(event: KeyboardEvent): void {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && this.hasProject) {
-      event.preventDefault();
-      this.askInput?.nativeElement.focus();
+  focusQuestionFieldOnCtrlOrCmdK(keyboardEvent: KeyboardEvent): void {
+    if ((keyboardEvent.ctrlKey || keyboardEvent.metaKey) && keyboardEvent.key.toLowerCase() === 'k' && this.isProjectOpen) {
+      keyboardEvent.preventDefault();
+      this.questionFieldInput?.nativeElement.focus();
     }
   }
 
-  onFocus(): void {
-    if (this.recent === null) {
-      this.recent = [];
-      this.nlQuery.history().subscribe({ next: h => this.recent = h, error: () => {} });
+  loadRecentQuestionsOnFirstFocus(): void {
+    if (this.recentQuestionHistoryEntries === null) {
+      this.recentQuestionHistoryEntries = [];
+      this.nlQueryService.getQuestionHistory().subscribe({
+        next: questionHistory => this.recentQuestionHistoryEntries = questionHistory,
+        error: () => {}
+      });
     }
   }
 
   /** Up to 5 recent questions containing the typed words. */
-  get suggestions(): string[] {
-    const words = TextNormalize.words(this.question);
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const e of this.recent ?? []) {
-      const q = TextNormalize.words(e.question).join(' ');
-      if (words.length && !words.every(w => q.includes(w))) continue;
-      if (seen.has(e.question) || e.question === this.question) continue;
-      seen.add(e.question);
-      out.push(e.question);
-      if (out.length >= 5) break;
+  get recentQuestionSuggestions(): string[] {
+    const typedWords = QuestionTextNormalizer.accentFreeLowerCaseWords(this.questionFieldText);
+    const questionsAlreadySuggested = new Set<string>();
+    const suggestedQuestions: string[] = [];
+    for (const historyEntry of this.recentQuestionHistoryEntries ?? []) {
+      const normalizedHistoryQuestion = QuestionTextNormalizer.accentFreeLowerCaseWords(historyEntry.question).join(' ');
+      if (typedWords.length && !typedWords.every(typedWord => normalizedHistoryQuestion.includes(typedWord))) continue;
+      if (questionsAlreadySuggested.has(historyEntry.question) || historyEntry.question === this.questionFieldText) continue;
+      questionsAlreadySuggested.add(historyEntry.question);
+      suggestedQuestions.push(historyEntry.question);
+      if (suggestedQuestions.length >= 5) break;
     }
-    return out;
+    return suggestedQuestions;
   }
 
-  onEnter(): void {
+  onEnterInQuestionField(): void {
     // Enter on a highlighted suggestion only fills the field; the next Enter asks.
-    if (this.autocomplete?.panelOpen && this.autocomplete.activeOption) return;
-    this.ask();
+    if (this.questionFieldAutocompleteTrigger?.panelOpen && this.questionFieldAutocompleteTrigger.activeOption) return;
+    this.openQuestionDialog();
   }
 
-  onEscape(): void {
-    this.autocomplete?.closePanel();
-    this.question = '';
+  clearAndLeaveQuestionField(): void {
+    this.questionFieldAutocompleteTrigger?.closePanel();
+    this.questionFieldText = '';
     // the autocomplete trigger also handles Escape: clear the element too, not only the model
-    if (this.askInput) this.askInput.nativeElement.value = '';
-    this.askInput?.nativeElement.blur();
+    if (this.questionFieldInput) this.questionFieldInput.nativeElement.value = '';
+    this.questionFieldInput?.nativeElement.blur();
   }
 
   /** Opens the question dialog; with text, it starts from a first proposal. */
-  ask(): void {
-    const q = this.question.trim();
-    this.autocomplete?.closePanel();
-    this.dialog.open(NlQueryDialogComponent, {
+  openQuestionDialog(): void {
+    const trimmedQuestion = this.questionFieldText.trim();
+    this.questionFieldAutocompleteTrigger?.closePanel();
+    this.matDialog.open(NlQueryDialogComponent, {
       width: '760px',
       maxWidth: '95vw',
       restoreFocus: false, // focusing the field again would reopen its suggestions
-      data: { initialQuestion: q || undefined }
+      data: { initialQuestion: trimmedQuestion || undefined }
     });
-    this.question = '';
-    this.recent = null; // a new question may be recorded: reload on next focus
-    this.askInput?.nativeElement.blur();
+    this.questionFieldText = '';
+    this.recentQuestionHistoryEntries = null; // a new question may be recorded: reload on next focus
+    this.questionFieldInput?.nativeElement.blur();
   }
 }

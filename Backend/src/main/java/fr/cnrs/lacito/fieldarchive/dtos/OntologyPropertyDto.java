@@ -2,43 +2,48 @@ package fr.cnrs.lacito.fieldarchive.dtos;
 
 import java.util.List;
 
+/** The definition of a property in an ontology, for one of its domains (one per (property, domain) pair). */
 public class OntologyPropertyDto {
-    private String uri;
+    private String iri;
     private String localName;
     private String label;
 
     private PropertyKind kind;
 
-    private String domainUri;        // classe de domaine (contexte)
+    /** The domain class this definition applies to. */
+    private String domainIri;
     private String domainLocalName;
 
-    private List<OntologyRangeDto> ranges; // pour ObjectProperty (une ou plusieurs classes, ex. owl:unionOf)
+    /** Object properties: the range types (several with owl:unionOf). */
+    private List<RangeTypeDto> rangeTypes;
 
-    private DataTypeCategory dataTypeCategory; // pour DataProperty
-    private String datatypeUri;                // ex: xsd:string
-    private String language;                   // "*" si rdf:langString
+    /** Data properties. */
+    private DataTypeCategory datatypeCategory;
+    /** e.g. xsd:string */
+    private String datatypeIri;
+    /** "*" for rdf:langString. */
+    private String language;
 
     private CardinalityDto cardinality;
 
-    // --- getters / setters ---
-    public String getUri() { return uri; }
-    public void setUri(String uri) { this.uri = uri; }
+    public String getIri() { return iri; }
+    public void setIri(String iri) { this.iri = iri; }
     public String getLocalName() { return localName; }
     public void setLocalName(String localName) { this.localName = localName; }
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }
     public PropertyKind getKind() { return kind; }
     public void setKind(PropertyKind kind) { this.kind = kind; }
-    public String getDomainUri() { return domainUri; }
-    public void setDomainUri(String domainUri) { this.domainUri = domainUri; }
+    public String getDomainIri() { return domainIri; }
+    public void setDomainIri(String domainIri) { this.domainIri = domainIri; }
     public String getDomainLocalName() { return domainLocalName; }
     public void setDomainLocalName(String domainLocalName) { this.domainLocalName = domainLocalName; }
-    public List<OntologyRangeDto> getRanges() { return ranges; }
-    public void setRanges(List<OntologyRangeDto> ranges) { this.ranges = ranges; }
-    public DataTypeCategory getDatatypeCategory() { return dataTypeCategory; }
-    public void setDatatypeCategory(DataTypeCategory datatypeCategory) { this.dataTypeCategory = dataTypeCategory; }
-    public String getDatatypeUri() { return datatypeUri; }
-    public void setDatatypeUri(String datatypeUri) { this.datatypeUri = datatypeUri; }
+    public List<RangeTypeDto> getRangeTypes() { return rangeTypes; }
+    public void setRangeTypes(List<RangeTypeDto> rangeTypes) { this.rangeTypes = rangeTypes; }
+    public DataTypeCategory getDatatypeCategory() { return datatypeCategory; }
+    public void setDatatypeCategory(DataTypeCategory datatypeCategory) { this.datatypeCategory = datatypeCategory; }
+    public String getDatatypeIri() { return datatypeIri; }
+    public void setDatatypeIri(String datatypeIri) { this.datatypeIri = datatypeIri; }
     public String getLanguage() { return language; }
     public void setLanguage(String language) { this.language = language; }
     public CardinalityDto getCardinality() { return cardinality; }

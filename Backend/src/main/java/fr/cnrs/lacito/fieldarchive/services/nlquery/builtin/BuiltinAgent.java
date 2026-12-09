@@ -4,10 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
-import fr.cnrs.lacito.fieldarchive.dtos.EntityMatchDto;
-import fr.cnrs.lacito.fieldarchive.dtos.NlClarification;
-import fr.cnrs.lacito.fieldarchive.dtos.NlHistoryEntry;
-import fr.cnrs.lacito.fieldarchive.dtos.ProviderStatusDto;
+import fr.cnrs.lacito.fieldarchive.dtos.CandidateEntityDto;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionClarificationDto;
+import fr.cnrs.lacito.fieldarchive.dtos.MentionedEntityDto;
+import fr.cnrs.lacito.fieldarchive.dtos.QuestionHistoryEntryDto;
+import fr.cnrs.lacito.fieldarchive.dtos.AgentStatusDto;
 import fr.cnrs.lacito.fieldarchive.services.DataSourceService;
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
 import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
@@ -79,13 +80,13 @@ public class BuiltinAgent implements DirectAgent {
     @Override public String model() { return "patterns"; }
 
     @Override
-    public ProviderStatusDto status() {
-        ProviderStatusDto s = new ProviderStatusDto();
-        s.id = id();
+    public AgentStatusDto status() {
+        AgentStatusDto s = new AgentStatusDto();
+        s.agentId = id();
         s.label = label();
         s.model = model();
-        s.available = true;
-        s.free = true;
+        s.isAvailable = true;
+        s.isFree = true;
         return s;
     }
 
@@ -95,13 +96,13 @@ public class BuiltinAgent implements DirectAgent {
 
     private final class Ctx {
         final String question;
-        final List<NlClarification> clarifications;
+        final List<QuestionClarificationDto> clarifications;
         final UsageProfileService.Profile profile = usageProfile.profile();
         final IRI internal = dsService.getGraphIri(ProjectContext.getProjectName() + "_internal");
         final List<String> lookups = new ArrayList<>();
         final Set<String> usedNamespaces = new LinkedHashSet<>();
 
-        Ctx(String question, List<NlClarification> clarifications) {
+        Ctx(String question, List<QuestionClarificationDto> clarifications) {
             this.question = question;
             this.clarifications = clarifications;
         }
@@ -151,7 +152,7 @@ public class BuiltinAgent implements DirectAgent {
     // =========================
 
     @Override
-    public DirectAnswer translate(String question, List<NlClarification> clarifications) {
+    public DirectAnswer translate(String question, List<QuestionClarificationDto> clarifications) {
         String q = question.trim().replaceAll("[\\s?!.]+$", "").replaceAll("\\s+", " ");
         Ctx ctx = new Ctx(q, clarifications == null ? List.of() : clarifications);
         try {
@@ -261,26 +262,26 @@ public class BuiltinAgent implements DirectAgent {
     // =========================
 
     /** One existing entity for a name, or a Stop with a CLARIFY (none or several candidates). */
-    private EntityMatchDto resolve(Ctx ctx, String name, String typeIri) {
-        for (NlClarification c : ctx.clarifications) {
+    private CandidateEntityDto resolve(Ctx ctx, String name, String typeIri) {
+        for (QuestionClarificationDto c : ctx.clarifications) {
             if (!"ENTITY".equals(c.kind) || c.entityIri == null) continue;
-            EntityMatchDto m = rdfEntityService.matchOf(SimpleValueFactory.getInstance().createIRI(c.entityIri));
+            CandidateEntityDto m = rdfEntityService.matchOf(SimpleValueFactory.getInstance().createIRI(c.entityIri));
             if (m != null && m.label != null && sameName(m.label, name)) {
                 ctx.lookups.add("decided by the user: \"" + name + "\" is <" + m.iri + ">");
                 return m;
             }
         }
-        List<EntityMatchDto> matches = rdfEntityService.searchByLabel(name, typeIri, 8);
+        List<CandidateEntityDto> matches = rdfEntityService.searchByLabel(name, typeIri, 8);
         ctx.lookups.add("search_entities(\"" + name + "\") → " + matches.size() + (matches.size() == 1 ? " match" : " matches"));
-        if (matches.size() == 1 || (!matches.isEmpty() && matches.get(0).score >= 0.9
-                && (matches.size() == 1 || matches.get(1).score < 0.9))) {
+        if (matches.size() == 1 || (!matches.isEmpty() && matches.get(0).labelMatchScore >= 0.9
+                && (matches.size() == 1 || matches.get(1).labelMatchScore < 0.9))) {
             return matches.get(0);
         }
         ModelOutput o = out("CLARIFY", null, matches.isEmpty()
                 ? "No entity named \"" + name + "\" was found."
                 : matches.size() + " entities match \"" + name + "\". Which one?");
         o.clarifyKind = "ENTITY";
-        for (EntityMatchDto m : matches) o.candidateIris.add(m.iri);
+        for (CandidateEntityDto m : matches) o.candidateIris.add(m.iri);
         throw new Stop(o);
     }
 
@@ -322,14 +323,14 @@ public class BuiltinAgent implements DirectAgent {
         Matcher m = match("(?:rename|renomme|renommer|renommez)\\s+(?<name>.+?)\\s+(?:to|as|into|en)\\s+(?<new>.+)", mp.folded);
         if (m == null) return null;
         ctx.lookups.add("pattern: rename");
-        EntityMatchDto e = resolve(ctx, group(mp, m, "name"), null);
+        CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
         String newName = group(mp, m, "new");
         String g = "GRAPH <" + ctx.internal + ">";
         String sparql = "DELETE { " + g + " { <" + e.iri + "> " + ctx.n(NAME) + " ?old } }\n"
                 + "INSERT { " + g + " { <" + e.iri + "> " + ctx.n(NAME) + " \"" + esc(newName) + "\" } }\n"
                 + "WHERE { OPTIONAL { " + g + " { <" + e.iri + "> " + ctx.n(NAME) + " ?old } } }";
-        String note = "external".equals(e.source)
-                ? " Its current name comes from the read-only source " + e.datasourceShortName + ": an internal name is added, the external one stays."
+        String note = "external".equals(e.dataSourceKind)
+                ? " Its current name comes from the read-only source " + e.dataSourceShortName + ": an internal name is added, the external one stays."
                 : "";
         ModelOutput o = out("UPDATE", ctx.header() + sparql, "Renames \"" + e.label + "\" to \"" + newName + "\" (pattern: rename)." + note);
         o.targetEntityIri = e.iri;
@@ -353,16 +354,16 @@ public class BuiltinAgent implements DirectAgent {
     /** "set/add <property> <value> of/to <entity>", following the precedence rule: data usage, then RiC-O. */
     private ModelOutput propertyValue(Ctx ctx, String propPhrase, String value, String name, boolean replace) {
         ctx.lookups.add(replace ? "pattern: set a property" : "pattern: add a value");
-        EntityMatchDto e = resolve(ctx, name, null);
+        CandidateEntityDto e = resolve(ctx, name, null);
         String predicate = null;
-        for (NlClarification c : ctx.clarifications) {
-            if ("ENCODING".equals(c.kind) && c.optionId != null && c.optionId.contains("://")) predicate = c.optionId;
+        for (QuestionClarificationDto c : ctx.clarifications) {
+            if ("ENCODING".equals(c.kind) && c.encodingOptionId != null && c.encodingOptionId.contains("://")) predicate = c.encodingOptionId;
         }
-        if (predicate == null) predicate = propertyFor(ctx, propPhrase, e.types);
+        if (predicate == null) predicate = propertyFor(ctx, propPhrase, e.typeIris);
         if (predicate == null) return null;
 
-        String entityType = e.types.stream().filter(t -> ctx.usage(t, NAME) != null || ctx.typeCount(t) > 0).findFirst()
-                .orElse(e.types.isEmpty() ? null : e.types.get(0));
+        String entityType = e.typeIris.stream().filter(t -> ctx.usage(t, NAME) != null || ctx.typeCount(t) > 0).findFirst()
+                .orElse(e.typeIris.isEmpty() ? null : e.typeIris.get(0));
         UsageProfileService.PredicateUsage pu = entityType == null ? null : ctx.usage(entityType, predicate);
         RicoDigestService.Entry def = ricoDigest.entry(predicate);
         boolean objectProperty = pu != null ? pu.kinds.stream().anyMatch(k -> k.startsWith("→"))
@@ -423,8 +424,8 @@ public class BuiltinAgent implements DirectAgent {
             }
         }
         if (target == null) {
-            List<EntityMatchDto> found = rdfEntityService.searchByLabel(value, null, 5);
-            if (!found.isEmpty() && found.get(0).score >= 0.9) {
+            List<CandidateEntityDto> found = rdfEntityService.searchByLabel(value, null, 5);
+            if (!found.isEmpty() && found.get(0).labelMatchScore >= 0.9) {
                 target = found.get(0).iri;
                 targetLabel = found.get(0).label;
             }
@@ -463,10 +464,10 @@ public class BuiltinAgent implements DirectAgent {
         Matcher m = match("(?:delete|remove|supprime|supprimer|supprimez|efface|effacer|effacez)\\s+" + ARTICLE + "(?<name>.+)", mp.folded);
         if (m == null) return null;
         ctx.lookups.add("pattern: delete");
-        EntityMatchDto e = resolve(ctx, group(mp, m, "name"), null);
-        if (!"internal".equals(e.source)) {
+        CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
+        if (!"internal".equals(e.dataSourceKind)) {
             return out("UNSUPPORTED", null, "\"" + e.label + "\" comes only from the read-only source "
-                    + e.datasourceShortName + ": there is nothing to delete in the project's own data.");
+                    + e.dataSourceShortName + ": there is nothing to delete in the project's own data.");
         }
         String g = "GRAPH <" + ctx.internal + ">";
         String sparql = "DELETE { " + g + " { <" + e.iri + "> ?p ?o } } WHERE { " + g + " { <" + e.iri + "> ?p ?o } } ;\n"
@@ -543,7 +544,7 @@ public class BuiltinAgent implements DirectAgent {
         Matcher m = match("(?:show|display|open|describe|affiche|afficher|montre|montrer|ouvre|ouvrir|decris|decrire)\\s+(?<name>.+)", mp.folded);
         if (m == null) return null;
         ctx.lookups.add("pattern: show an entity");
-        EntityMatchDto e = resolve(ctx, group(mp, m, "name"), null);
+        CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
         String sparql = "SELECT ?property ?value WHERE { <" + e.iri + "> ?property ?value } ORDER BY ?property";
         ModelOutput o = out("SELECT", sparql, "Shows every property of \"" + e.label + "\".");
         o.targetEntityIri = e.iri;
@@ -562,13 +563,13 @@ public class BuiltinAgent implements DirectAgent {
      * the newly resolved IRIs and values. Corrected entries are tried first.
      */
     private ModelOutput fromHistory(Ctx ctx) {
-        List<NlHistoryEntry> entries = new ArrayList<>(history.list());
-        entries.sort(Comparator.comparing((NlHistoryEntry e) -> !e.edited)); // stable: corrected first, then newest
+        List<QuestionHistoryEntryDto> entries = new ArrayList<>(history.list());
+        entries.sort(Comparator.comparing((QuestionHistoryEntryDto e) -> !e.wasEditedBeforeRun)); // stable: corrected first, then newest
         String folded = TextNormalizer.fold(ctx.question);
         TextNormalizer.Mapped mp = TextNormalizer.Mapped.of(ctx.question);
 
-        for (NlHistoryEntry e : entries) {
-            if (e.question == null || e.sparql == null) continue;
+        for (QuestionHistoryEntryDto e : entries) {
+            if (e.question == null || e.executedSparql == null) continue;
             // An entry that also created vocabulary entries (e.g. a new "masculine" group) is not replayed:
             // the patterns below reuse the entry that now exists instead of creating a duplicate.
             if (e.createdEntityIris != null && e.createdEntityIris.stream().anyMatch(c -> !c.equals(e.targetEntityIri))) continue;
@@ -577,13 +578,13 @@ public class BuiltinAgent implements DirectAgent {
             // slots: entity labels and literal values of the old query that appear in the old question
             record Slot(String oldText, String iri) {}
             List<Slot> slots = new ArrayList<>();
-            for (NlHistoryEntry.EntityRef ref : e.entities) {
+            for (MentionedEntityDto ref : e.entitiesMentionedInSparql) {
                 if (e.createdEntityIris != null && e.createdEntityIris.contains(ref.iri)) continue; // its name is a value slot
                 if (ref.label != null && !ref.label.isBlank() && oldFolded.contains(TextNormalizer.fold(ref.label))) {
                     slots.add(new Slot(ref.label, ref.iri));
                 }
             }
-            Matcher lit = LITERAL.matcher(e.sparql);
+            Matcher lit = LITERAL.matcher(e.executedSparql);
             while (lit.find()) {
                 String v = lit.group(1);
                 if (oldFolded.contains(TextNormalizer.fold(v)) && slots.stream().noneMatch(s -> TextNormalizer.fold(s.oldText).equals(TextNormalizer.fold(v)))) {
@@ -615,7 +616,7 @@ public class BuiltinAgent implements DirectAgent {
             Matcher m = Pattern.compile(regex.toString()).matcher(folded);
             if (!m.matches()) continue;
 
-            String sparql = NlQueryHistoryService.withPlaceholders(e.sparql, e.createdEntityIris);
+            String sparql = NlQueryHistoryService.withPlaceholders(e.executedSparql, e.createdEntityIris);
             List<ModelOutput.NewEntity> newEntities = newEntitiesOf(sparql);
             if (newEntities == null) continue;
             String target = null;
@@ -624,7 +625,7 @@ public class BuiltinAgent implements DirectAgent {
                     Slot slot = groupOrder.get(i);
                     String text = mp.original(m.start(i + 1), m.end(i + 1)).trim();
                     if (slot.iri != null) {
-                        EntityMatchDto found = resolve(ctx, text, null);
+                        CandidateEntityDto found = resolve(ctx, text, null);
                         sparql = sparql.replace("<" + slot.iri + ">", "<" + found.iri + ">");
                         if (slot.iri.equals(e.targetEntityIri)) target = found.iri;
                     } else {
@@ -635,11 +636,11 @@ public class BuiltinAgent implements DirectAgent {
             } catch (Stop stop) {
                 throw stop; // an ambiguous or unknown name: ask, as for any other shape
             }
-            ModelOutput o = out(e.queryType, sparql, "Same as the earlier question \"" + e.question + "\", with the new names and values"
-                    + (e.edited ? " (a query corrected by the user)." : "."));
+            ModelOutput o = out(e.sparqlOperation, sparql, "Same as the earlier question \"" + e.question + "\", with the new names and values"
+                    + (e.wasEditedBeforeRun ? " (a query corrected by the user)." : "."));
             o.newEntities = newEntities;
             o.targetEntityIri = !newEntities.isEmpty() ? newEntities.get(0).placeholder : target != null ? target : "";
-            ctx.lookups.add("reused history entry of " + (e.timestamp != null && e.timestamp.length() >= 10 ? e.timestamp.substring(0, 10) : "?")
+            ctx.lookups.add("reused history entry of " + (e.lastUsedAt != null && e.lastUsedAt.length() >= 10 ? e.lastUsedAt.substring(0, 10) : "?")
                     + ": \"" + e.question + "\"");
             return o;
         }

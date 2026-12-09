@@ -60,8 +60,8 @@ public final class MatchingEngine {
     public Result run(DataSourcePair pair, EntityProfiles first, EntityProfiles second,
                       Collection<? extends MatchLink> links, MatchClusters clusters, int identicalIriCount) {
         MatchingRunSummaryDto summary = new MatchingRunSummaryDto();
-        summary.dataSourceA = pair.first();
-        summary.dataSourceB = pair.second();
+        summary.dataSourceShortNameA = pair.first();
+        summary.dataSourceShortNameB = pair.second();
         summary.algorithmVersion = ALGORITHM_VERSION;
         summary.configurationHash = configuration.hash();
         summary.entityCountA = first.size();
@@ -84,7 +84,7 @@ public final class MatchingEngine {
         List<PairScore> proposals = ProposalSelection.keepBestProposalsPerEntity(
                 proposable, configuration.defaults().maxProposalsPerEntity());
         summary.proposalCount = proposals.size();
-        for (PairScore p : proposals) summary.proposalCountByGroup.merge(p.group().id(), 1, Integer::sum);
+        for (PairScore p : proposals) summary.proposalCountByTypeGroupId.merge(p.group().id(), 1, Integer::sum);
         return new Result(proposals, scores, summary);
     }
 }

@@ -1,14 +1,14 @@
 import { Component } from '@angular/core';
 import { trigger, transition, style, animate } from '@angular/animations';
-import { SparqlComponent } from '../sparql/sparql.component';
+import { SparqlEditorComponent } from '../sparql-editor/sparql-editor.component';
 
 @Component({
   selector: 'app-sparql-page',
-  imports: [SparqlComponent],
+  imports: [SparqlEditorComponent],
   template: `
     <div class="h-full flex items-start justify-center overflow-y-auto bg-gray-50" [@slideIn]>
       <div class="w-full max-w-5xl">
-        <app-sparql></app-sparql>
+        <app-sparql-editor></app-sparql-editor>
       </div>
     </div>
   `,

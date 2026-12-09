@@ -54,7 +54,7 @@ public class MatchingPreviewService {
     public MatchingPreviewDto preview(MatchingPreviewRequest request) {
         if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
         if (request == null || request.configuration == null) throw new BadRequestException("A configuration is required.");
-        if (request.dataSourceA == null || request.dataSourceB == null || request.dataSourceA.equals(request.dataSourceB)) {
+        if (request.dataSourceShortNameA == null || request.dataSourceShortNameB == null || request.dataSourceShortNameA.equals(request.dataSourceShortNameB)) {
             throw new BadRequestException("Two different data sources are required.");
         }
         String project = ProjectContext.getProjectName();
@@ -63,7 +63,7 @@ public class MatchingPreviewService {
         if (report.hasErrors()) throw new InvalidConfigurationException("The configuration has errors.", report);
         MatchingConfiguration configuration = MatchingConfigurationLoader.compile(dto);
 
-        DataSourcePair pair = DataSourcePair.of(request.dataSourceA, request.dataSourceB);
+        DataSourcePair pair = DataSourcePair.of(request.dataSourceShortNameA, request.dataSourceShortNameB);
         Map<String, IRI> graphs = new LinkedHashMap<>();
         for (DataSourceCatalog.DataSourceInfo s : catalog.list()) graphs.put(s.shortName(), s.graph());
         for (String s : List.of(pair.first(), pair.second())) {
@@ -98,7 +98,7 @@ public class MatchingPreviewService {
         ProposalDiffDto d = new ProposalDiffDto();
         Map<String, MatchLink> current = new LinkedHashMap<>();
         for (MatchLink l : file.links) {
-            if (l.status == MatchStatus.PROPOSED && MatchStore.pairOf(l).equals(pair)) current.put(l.a.iri + "\u0000" + l.b.iri, l);
+            if (l.status == MatchStatus.PROPOSED && MatchStore.pairOf(l).equals(pair)) current.put(l.entityA.iri + "\u0000" + l.entityB.iri, l);
         }
         Set<String> next = new HashSet<>();
         for (PairScore s : proposals) {
@@ -117,8 +117,8 @@ public class MatchingPreviewService {
             if (d.samplesRemoved.size() < MAX_SAMPLES) {
                 MatchLink l = e.getValue();
                 PreviewSampleDto p = new PreviewSampleDto();
-                p.a = l.a;
-                p.b = l.b;
+                p.entityA = l.entityA;
+                p.entityB = l.entityB;
                 p.score = l.score != null ? l.score : 0;
                 p.typeGroupLabel = l.typeGroupLabel;
                 p.status = l.status;
@@ -137,7 +137,7 @@ public class MatchingPreviewService {
             boolean confirmed = l.status.isConfirmed();
             if (!confirmed && l.status != MatchStatus.REJECTED) continue;
             if (!MatchStore.pairOf(l).equals(pair)) continue;
-            EntityProfile a = first.get(l.a.iri), b = second.get(l.b.iri);
+            EntityProfile a = first.get(l.entityA.iri), b = second.get(l.entityB.iri);
             boolean above = false;
             double score = 0;
             String group = null;
@@ -157,8 +157,8 @@ public class MatchingPreviewService {
             }
             if (confirmed != above && surprising.size() < MAX_SAMPLES) {
                 PreviewSampleDto p = new PreviewSampleDto();
-                p.a = l.a;
-                p.b = l.b;
+                p.entityA = l.entityA;
+                p.entityB = l.entityB;
                 p.score = score;
                 p.typeGroupLabel = group;
                 p.status = l.status;
@@ -171,8 +171,8 @@ public class MatchingPreviewService {
 
     private static PreviewSampleDto sample(PairScore s, MatchStatus status) {
         PreviewSampleDto p = new PreviewSampleDto();
-        p.a = node(s.pair().a());
-        p.b = node(s.pair().b());
+        p.entityA = node(s.pair().a());
+        p.entityB = node(s.pair().b());
         p.score = s.score();
         p.typeGroupLabel = s.group().label();
         p.status = status;

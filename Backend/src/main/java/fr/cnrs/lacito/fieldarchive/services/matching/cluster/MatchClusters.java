@@ -39,7 +39,7 @@ public final class MatchClusters {
         MatchClusters c = new MatchClusters();
         for (MatchLink l : links) {
             if (l.status != null && l.status.isConfirmed()) {
-                c.addEdge(l.id, EntityNode.of(l.a), EntityNode.of(l.b));
+                c.addEdge(l.id, EntityNode.of(l.entityA), EntityNode.of(l.entityB));
             }
         }
         identicalIris.forEach((iri, sources) -> {
@@ -177,7 +177,7 @@ public final class MatchClusters {
         }
         for (MatchLink r : rejected) {
             if (r.status != MatchStatus.REJECTED || Objects.equals(r.id, ignoredLinkId)) continue;
-            EntityNode ra = EntityNode.of(r.a), rb = EntityNode.of(r.b);
+            EntityNode ra = EntityNode.of(r.entityA), rb = EntityNode.of(r.entityB);
             if (ca.contains(ra) && cb.contains(rb) || ca.contains(rb) && cb.contains(ra)) {
                 out.add(ra + " and " + rb + " were rejected as different entities (link " + r.id + ").");
             }
@@ -198,7 +198,7 @@ public final class MatchClusters {
                     nodes.forEach(n -> c.nodes.add(n.toDto()));
                     for (MatchLink l : links) {
                         if (l.status != null && l.status.isConfirmed()
-                                && (cluster.contains(EntityNode.of(l.a)) || cluster.contains(EntityNode.of(l.b)))) {
+                                && (cluster.contains(EntityNode.of(l.entityA)) || cluster.contains(EntityNode.of(l.entityB)))) {
                             c.linkIds.add(l.id);
                         }
                     }
@@ -209,11 +209,11 @@ public final class MatchClusters {
             });
         }
         for (MatchLink l : links) {
-            if (l.status == MatchStatus.REJECTED && sameCluster(EntityNode.of(l.a), EntityNode.of(l.b))) {
+            if (l.status == MatchStatus.REJECTED && sameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
                 ConflictDto c = new ConflictDto();
                 c.kind = "REJECTED_INSIDE_CLUSTER";
-                c.nodes.add(l.a);
-                c.nodes.add(l.b);
+                c.nodes.add(l.entityA);
+                c.nodes.add(l.entityB);
                 c.linkIds.add(l.id);
                 c.message = "These two entities were rejected as different, but other links make them the same entity.";
                 out.add(c);

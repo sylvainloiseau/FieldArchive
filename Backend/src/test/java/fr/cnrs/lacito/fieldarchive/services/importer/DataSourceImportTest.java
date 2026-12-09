@@ -6,7 +6,7 @@ import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.CreateExternalDataSourceRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceDto;
-import fr.cnrs.lacito.fieldarchive.dtos.ImportResult;
+import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
 import fr.cnrs.lacito.fieldarchive.dtos.UpdateDataSourceRequest;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
@@ -86,8 +86,8 @@ class DataSourceImportTest {
     private DataSourceDto createLameta(String shortName, Path input) {
         CreateExternalDataSourceRequest req = new CreateExternalDataSourceRequest();
         req.setShortName(shortName);
-        req.setName("Lameta recordings");
-        req.setImporter("LAMETA"); // matched ignoring case, stored as "lameta"
+        req.setDisplayName("Lameta recordings");
+        req.setImporterId("LAMETA"); // matched ignoring case, stored as "lameta"
         req.setSourceLocation(input.toString());
         service.createExternalDataSource(req, null);
         return service.getDataSource(shortName);
@@ -122,11 +122,11 @@ class DataSourceImportTest {
         DataSourceDto ds = createLameta("lameta-src", lametaProject());
         IRI graph = vf.createIRI(ds.graphIri);
 
-        assertThat(ds.importer).isEqualTo("lameta");
+        assertThat(ds.importerId).isEqualTo("lameta");
         assertThat(ds.importerStatus).isEqualTo("PLUGIN");
         assertThat(ds.importBaseIri).isEqualTo(PREFIX + "/source/lameta-src");
         assertThat(ds.tripleCount).isPositive();
-        assertThat(ds.lastImport.statements).isEqualTo(ds.tripleCount);
+        assertThat(ds.lastImport.statementCount).isEqualTo(ds.tripleCount);
         assertThat(ds.lastImport.importerVersion).isNotBlank();
         // Test2 holds Test.sprj and empty .meta files: the plugin logs warnings, collected here
         assertThat(ds.lastImport.warnings).isNotEmpty();
@@ -142,9 +142,9 @@ class DataSourceImportTest {
 
         // A re-import gives the same IRIs and the same statements
         Set<Resource> before = subjects(graph);
-        ImportResult again = service.synchronizeExternalDataSource("lameta-src", new ImportRequest(null, null, null, null, null));
-        assertThat(again.tripleCount).isEqualTo(ds.tripleCount);
-        assertThat(again.importer).isEqualTo("lameta");
+        ImportResultDto again = service.synchronizeExternalDataSource("lameta-src", new ImportRequest(null, null, null, null, null));
+        assertThat(again.importedTripleCount).isEqualTo(ds.tripleCount);
+        assertThat(again.importerId).isEqualTo("lameta");
         assertThat(subjects(graph)).isEqualTo(before);
     }
 
@@ -189,10 +189,10 @@ class DataSourceImportTest {
     @Test
     void optionsAndBaseIriAreRecordedAndUsed() throws Exception {
         createLameta("lameta-src", lametaProject());
-        ImportResult r = service.synchronizeExternalDataSource("lameta-src", new ImportRequest(null,
+        ImportResultDto r = service.synchronizeExternalDataSource("lameta-src", new ImportRequest(null,
                 Map.of("unmapped", "drop", "includeContactInfo", "false", "unknown", "x"),
                 "http://corpus.example.org/tuwari/", null, null));
-        assertThat(r.tripleCount).isPositive();
+        assertThat(r.importedTripleCount).isPositive();
 
         DataSourceDto ds = service.getDataSource("lameta-src");
         // defaults and unknown options are not stored; the trailing slash is the plugin's business
@@ -227,15 +227,15 @@ class DataSourceImportTest {
         req.setSourceLocation(rdfXml.toString());
         service.createExternalDataSource(req, null);
         DataSourceDto ds = service.getDataSource("files");
-        assertThat(ds.importer).isEqualTo(RdfFileImporter.ID);
+        assertThat(ds.importerId).isEqualTo(RdfFileImporter.ID);
         assertThat(ds.tripleCount).isEqualTo(1);
 
         // TriG: the statements' own graphs are replaced by the source's graph
         Path trig = Files.writeString(tmp.resolve("data.trig"),
                 "<http://ex.org/g1> { <http://ex.org/b> <http://ex.org/p> 1 . }\n"
                         + "<http://ex.org/g2> { <http://ex.org/c> <http://ex.org/p> 2 . }\n");
-        ImportResult r = service.synchronizeExternalDataSource("files", new ImportRequest(null, null, null, trig.toString(), null));
-        assertThat(r.tripleCount).isEqualTo(2);
+        ImportResultDto r = service.synchronizeExternalDataSource("files", new ImportRequest(null, null, null, trig.toString(), null));
+        assertThat(r.importedTripleCount).isEqualTo(2);
         assertThat(size(vf.createIRI(ds.graphIri))).isEqualTo(2);
         assertThat(service.getDataSource("files").sourceLocation).isEqualTo(trig.toString());
 
@@ -243,7 +243,7 @@ class DataSourceImportTest {
         MockMultipartFile upload = new MockMultipartFile("file", "x.ttl", "text/turtle",
                 "<http://ex.org/d> <http://ex.org/p> 3 .".getBytes(StandardCharsets.UTF_8));
         assertThat(service.synchronizeExternalDataSource("files", new ImportRequest(null, null, null, null, upload))
-                .tripleCount).isEqualTo(1);
+                .importedTripleCount).isEqualTo(1);
 
         // A malformed file: 400 naming the file and the line, previous content kept
         Path bad = Files.writeString(tmp.resolve("bad.ttl"), "this is not turtle\n");
@@ -271,16 +271,16 @@ class DataSourceImportTest {
         }
         DataSourceDto dto = service.getDataSource("gramps");
         assertThat(dto.importerStatus).isEqualTo("MISSING");
-        assertThat(dto.importer).isEqualTo("Gramps");
+        assertThat(dto.importerId).isEqualTo("Gramps");
         assertThatThrownBy(() -> service.synchronizeExternalDataSource("gramps", new ImportRequest(null, null, null, null, null)))
                 .isInstanceOf(ConflictException.class).hasMessageContaining("No plugin for this data source: \"Gramps\"");
 
         // Saving the other fields keeps the unknown value; an unknown new value is refused
         UpdateDataSourceRequest keep = new UpdateDataSourceRequest();
-        keep.setImporter("Gramps");
+        keep.setImporterId("Gramps");
         service.updateDataSource("gramps", keep);
         UpdateDataSourceRequest unknown = new UpdateDataSourceRequest();
-        unknown.setImporter("tropy");
+        unknown.setImporterId("tropy");
         assertThatThrownBy(() -> service.updateDataSource("gramps", unknown)).isInstanceOf(BadRequestException.class);
 
         // "Turn the value to raw RDF"
@@ -289,8 +289,8 @@ class DataSourceImportTest {
             conn.add(ds, tool, vf.createLiteral("Other"), meta);
         }
         assertThat(service.getDataSource("gramps").importerStatus).isEqualTo("RDF_FILE");
-        ImportResult r = service.synchronizeExternalDataSource("gramps", new ImportRequest(null, null, null, null, null));
-        assertThat(r.importer).isEqualTo(RdfFileImporter.ID);
-        assertThat(service.getDataSource("gramps").sourceTool).isEqualTo(RdfFileImporter.ID);
+        ImportResultDto r = service.synchronizeExternalDataSource("gramps", new ImportRequest(null, null, null, null, null));
+        assertThat(r.importerId).isEqualTo(RdfFileImporter.ID);
+        assertThat(service.getDataSource("gramps").storedImporterValue).isEqualTo(RdfFileImporter.ID);
     }
 }
