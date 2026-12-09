@@ -47,7 +47,7 @@
       class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-gray-200 hover:bg-blue-50 transition-colors"
     >
       <span class="text-blue-700">{{ sameAsEntity.label || sameAsEntity.iri }}</span>
-      <app-source-badge *ngFor="let sameAsDataSourceShortName of sameAsEntity.dataSourceShortNames" source="external" [name]="sameAsDataSourceShortName"></app-source-badge>
+      <app-source-badge *ngFor="let sameAsDataSourceShortName of sameAsEntity.dataSourceShortNames" dataSourceKind="EXTERNAL" [name]="sameAsDataSourceShortName"></app-source-badge>
     </button>
   </div>
 
@@ -58,11 +58,11 @@
       <mat-chip
         *ngFor="let typeChip of typeChips"
         [matTooltip]="typeChip.iri"
-        [ngClass]="typeChip.dataSourceKind !== 'internal' ? 'opacity-70' : ''"
+        [ngClass]="typeChip.dataSourceKind !== 'INTERNAL' ? 'opacity-70' : ''"
       >
         {{ typeChip.label }}
-        <app-source-badge *ngIf="typeChip.dataSourceKind !== 'internal'" class="ml-1" [source]="typeChip.dataSourceKind" [name]="typeChip.dataSourceShortName"></app-source-badge>
-        <button *ngIf="typeChip.dataSourceKind === 'internal'" (click)="removeInternalType(typeChip.iri)" matChipRemove [attr.aria-label]="'remove ' + typeChip.label">×</button>
+        <app-source-badge *ngIf="typeChip.dataSourceKind !== 'INTERNAL'" class="ml-1" [dataSourceKind]="typeChip.dataSourceKind" [name]="typeChip.dataSourceShortName"></app-source-badge>
+        <button *ngIf="typeChip.dataSourceKind === 'INTERNAL'" (click)="removeInternalType(typeChip.iri)" matChipRemove [attr.aria-label]="'remove ' + typeChip.label">×</button>
       </mat-chip>
     </mat-chip-set>
     <button mat-stroked-button type="button" (click)="openTypeSelectorDialogToEditTypes()">+ Type</button>
@@ -159,7 +159,7 @@
   <div class="grid grid-cols-[12rem_1fr] gap-3 py-2 border-t border-gray-100">
     <div class="min-w-0">
       <div class="text-sm font-medium text-gray-800 break-words">{{ propertyLabel }}</div>
-      <div *ngIf="property.valueKind === 'iri'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
+      <div *ngIf="property.valueKind === 'IRI'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
         {{ rangeLocalNameLabel || 'Cannot find range name' }}
       </div>
       <div *ngIf="property.propertyDefinition?.cardinality?.min || property.propertyDefinition?.cardinality?.max" class="text-[11px] text-gray-500">
@@ -175,7 +175,7 @@
 
     <div class="min-w-0 space-y-1">
       <!-- Object property: linked entities, then the drop-down of range candidates to add one -->
-      <ng-container *ngIf="property.valueKind === 'iri' && (showLinkPickerWithoutValue || property.values?.length)">
+      <ng-container *ngIf="property.valueKind === 'IRI' && (showLinkPickerWithoutValue || property.values?.length)">
         <ng-container *ngTemplateOutlet="valueListTemplate; context: { $implicit: property, allowAddingLiteralValue: false }"></ng-container>
         <div *ngIf="rangeTypeIrisOf(property).length" class="flex items-center gap-2">
           <select
@@ -199,7 +199,7 @@
       </ng-container>
 
       <!-- Literal property -->
-      <ng-container *ngIf="property.valueKind === 'literal'">
+      <ng-container *ngIf="property.valueKind === 'LITERAL'">
         <ng-container *ngTemplateOutlet="valueListTemplate; context: { $implicit: property, allowAddingLiteralValue: true }"></ng-container>
       </ng-container>
     </div>
@@ -211,7 +211,7 @@
   <ng-container *ngFor="let propertyValue of property.values">
 
     <!-- IRI value: link to the linked entity (its name, else its IRI) -->
-    <div *ngIf="property.valueKind === 'iri' && propertyValue.value" class="group flex items-center gap-2 min-w-0">
+    <div *ngIf="property.valueKind === 'IRI' && propertyValue.value" class="group flex items-center gap-2 min-w-0">
       <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
       <a
         (click)="navigateToEntity(propertyValue.value)"
@@ -219,10 +219,10 @@
         [ngClass]="propertyValue.linkedEntityName ? '' : 'italic text-gray-500'"
         [title]="propertyValue.value"
       >{{ propertyValue.linkedEntityName || propertyValue.value }}</a>
-      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'internal'" [source]="propertyValue.dataSourceKind" [name]="propertyValue.dataSourceShortName"></app-source-badge>
+      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [name]="propertyValue.dataSourceShortName"></app-source-badge>
       <span class="flex-1"></span>
       <button
-        *ngIf="propertyValue.dataSourceKind === 'internal'"
+        *ngIf="propertyValue.dataSourceKind === 'INTERNAL'"
         type="button"
         class="icon-action-button text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
         (click)="confirmAndDeleteValue(propertyValue, property); $event.stopPropagation()"
@@ -232,7 +232,7 @@
     </div>
 
     <!-- Literal value -->
-    <div *ngIf="property.valueKind !== 'iri'" class="group flex items-center gap-2 min-w-0">
+    <div *ngIf="property.valueKind !== 'IRI'" class="group flex items-center gap-2 min-w-0">
       <span
         *ngIf="!propertyValue.isBeingEdited"
         class="text-sm text-gray-900 truncate flex-1 min-w-0"
@@ -258,7 +258,7 @@
         aria-label="View file"
       >👁</button>
 
-      <ng-container *ngIf="propertyValue.dataSourceKind === 'internal'">
+      <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL'">
         <button
           type="button"
           class="icon-action-button"
@@ -275,7 +275,7 @@
           aria-label="Delete"
         >×</button>
       </ng-container>
-      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'internal'" [source]="propertyValue.dataSourceKind" [name]="propertyValue.dataSourceShortName"></app-source-badge>
+      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [name]="propertyValue.dataSourceShortName"></app-source-badge>
     </div>
 
   </ng-container>

@@ -222,7 +222,7 @@ export class EntityEditorDialogComponent implements OnInit {
   }
 
   addEmptyLiteralValue(literalProperty: any) {
-    literalProperty.values.push({valueKind : 'literal', languageTag : null, value : '', dataSourceKind : 'internal', isBeingEdited: true, datatype : "http://www.w3.org/2001/XMLSchema#string"});
+    literalProperty.values.push({valueKind : 'LITERAL', languageTag : null, value : '', dataSourceKind : 'INTERNAL', isBeingEdited: true, datatype : "http://www.w3.org/2001/XMLSchema#string"});
     // An empty main property row is a placeholder built by buildMainPropertyRowsOfDisplayedEntity(), absent
     // from displayedEntity.properties: adopt it, otherwise saveDisplayedEntityToInternalSource() (which
     // serializes displayedEntity.properties) never saves the value typed in it. Same as addLinkedEntityValue().
@@ -247,12 +247,12 @@ export class EntityEditorDialogComponent implements OnInit {
   /** Adds a link to an entity as a new internal value of an object property. */
   private addLinkedEntityValue(objectProperty: any, linkedEntityIri: string, linkedEntityName: string): void {
     const newLinkedEntityValue = {
-      valueKind: 'iri',
+      valueKind: 'IRI',
       value: linkedEntityIri,
       linkedEntityName: linkedEntityName,
       datatype: null,
       languageTag: null,
-      dataSourceKind: 'internal',
+      dataSourceKind: 'INTERNAL',
       dataSourceShortName: 'internal'
     };
 
@@ -284,7 +284,7 @@ export class EntityEditorDialogComponent implements OnInit {
     const valueText: string = valueToDelete?.value ?? '';
 
     // a value that was never saved (empty, or being typed) is just dropped
-    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && propertyOfValue.valueKind === 'literal')) {
+    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && propertyOfValue.valueKind === 'LITERAL')) {
       propertyOfValue.values = propertyOfValue.values.filter((value: any) => value !== valueToDelete);
       return
     }
@@ -560,7 +560,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
             // No existing value yet — a placeholder with a real predicate, so it's tracked from the start.
             mainPropertyRowsOfThisType.push({
               predicateIri: predicateIri,
-              valueKind: propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal',
+              valueKind: propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'IRI' : 'LITERAL',
               values: [],
               propertyDefinition: mainPropertyRowSchema,
             });
@@ -694,14 +694,14 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
         ricoNameProperty = {
           predicateIri: this.RICO_NAME_PROPERTY_IRI,
-          valueKind: 'literal',
+          valueKind: 'LITERAL',
           predicateLocalName: this.localNameOfIri(this.RICO_NAME_PROPERTY_IRI),
           values: [{
             value: null, // not saved until the user types a name (saveDisplayedEntityToInternalSource drops null values)
             datatype: ricoNamePropertyDefinition.datatypeIri ?? 'http://www.w3.org/2001/XMLSchema#string',
             languageTag: null,
             linkedEntityName: '',
-            dataSourceKind: 'internal',
+            dataSourceKind: 'INTERNAL',
             isBeingEdited: true,
             dataSourceShortName: 'internal'
           }],
@@ -879,8 +879,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     for (const entityProperty of (this.displayedEntity.properties || [])) {
       if (!entityProperty || !entityProperty.predicateIri || !entityProperty.valueKind) continue; // drop anything malformed/corrupted
       const internalValuesToSave = (entityProperty.values || [])
-        .filter((value: any) => value && value.value != null && value.dataSourceKind != 'external')
-        .filter((value: any) => entityProperty.valueKind !== 'literal' || String(value.value).trim() !== '') // no empty literals
+        .filter((value: any) => value && value.value != null && value.dataSourceKind != 'EXTERNAL')
+        .filter((value: any) => entityProperty.valueKind !== 'LITERAL' || String(value.value).trim() !== '') // no empty literals
         .map((value: any) => ({
           value: value.value,
           datatype: value.datatype ?? null,
@@ -901,7 +901,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
     const updateEntityRequest = {
       typeIris: this.typeChips
-        .filter(typeChip => typeChip.dataSourceKind === 'internal')
+        .filter(typeChip => typeChip.dataSourceKind === 'INTERNAL')
         .map(typeChip => typeChip.iri),
       properties: propertiesToSave
     };
@@ -998,7 +998,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       if (chosenPropertyDefinition && chosenPropertyDefinition.iri) {
         this.addEmptyValueForChosenProperty({
           ...chosenPropertyDefinition,
-          dataSourceKind: 'internal',
+          dataSourceKind: 'INTERNAL',
           dataSourceShortName: 'internal'
         });
       }
@@ -1017,7 +1017,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       (entityProperty: any) => entityProperty.predicateIri === predicateIri
     );
 
-    const propertyKind = chosenPropertyDefinition.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal';
+    const propertyKind = chosenPropertyDefinition.kind === 'OBJECT_PROPERTY' ? 'IRI' : 'LITERAL';
 
     if (existingPropertyOfEntity) {
       if (!existingPropertyOfEntity.values || existingPropertyOfEntity.values.length === 0) {
@@ -1026,7 +1026,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           datatype: chosenPropertyDefinition.datatypeIri ?? null,
           languageTag: null,
           linkedEntityName: '',
-          dataSourceKind: 'internal',
+          dataSourceKind: 'INTERNAL',
           dataSourceShortName: 'internal'
         }];
       } else {
@@ -1035,7 +1035,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           datatype: chosenPropertyDefinition.datatypeIri ?? null,
           languageTag: null,
           linkedEntityName: '',
-          dataSourceKind: 'internal',
+          dataSourceKind: 'INTERNAL',
           dataSourceShortName: 'internal'
         });
       }
@@ -1058,7 +1058,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           datatype: chosenPropertyDefinition.datatypeIri ?? null,
           languageTag: null,
           linkedEntityName: '',
-          dataSourceKind: 'internal',
+          dataSourceKind: 'INTERNAL',
           isBeingEdited : true,
           dataSourceShortName: 'internal'
         }]
@@ -1119,7 +1119,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       if (Array.isArray(mainPropertyRowsOfOneType)) propertiesShownInActiveTab.push(...mainPropertyRowsOfOneType);
     }
     for (const shownProperty of propertiesShownInActiveTab) {
-      if (shownProperty?.valueKind === 'iri') this.loadRangeCandidatesOnce(shownProperty);
+      if (shownProperty?.valueKind === 'IRI') this.loadRangeCandidatesOnce(shownProperty);
     }
   }
 
@@ -1171,7 +1171,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   /** Previews the file a file link points to; for an internal value, the chosen file replaces it. */
   openFileViewerForFileLink(fileLinkValue: any, filePath: string) {
     if (!filePath ) return ;
-    const isInternalValue = fileLinkValue.dataSourceKind === 'internal';
+    const isInternalValue = fileLinkValue.dataSourceKind === 'INTERNAL';
 
     const fileViewerDialogRef = this.matDialog.open(FileViewerComponent, {
       width: '1000px',

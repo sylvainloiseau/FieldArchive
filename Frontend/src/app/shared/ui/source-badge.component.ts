@@ -1,3 +1,4 @@
+import { DataSourceKind } from '../../models/entity.model';
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -12,20 +13,24 @@ import { MatTooltipModule } from '@angular/material/tooltip';
   imports: [CommonModule, MatTooltipModule],
   template: `
     <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap"
-          [ngClass]="source === 'internal' ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'"
+          [ngClass]="dataSourceKind === 'INTERNAL' ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'"
           [matTooltip]="tooltip">
-      <span *ngIf="source !== 'internal'" aria-hidden="true">🔒</span>{{ name || source || 'external' }}
+      <span *ngIf="dataSourceKind !== 'INTERNAL'" aria-hidden="true">🔒</span>{{ name || dataSourceKindLabel }}
     </span>
   `
 })
 export class SourceBadgeComponent {
-  /** 'internal' | 'external' */
-  @Input() source: string | null | undefined = 'external';
+  @Input() dataSourceKind: DataSourceKind | null | undefined = 'EXTERNAL';
   /** The data source's short name. */
   @Input() name: string | null | undefined = null;
 
+  /** Shown when the data source has no short name: "internal" or "external". */
+  get dataSourceKindLabel(): string {
+    return this.dataSourceKind === 'INTERNAL' ? 'internal' : 'external';
+  }
+
   get tooltip(): string {
-    return this.source === 'internal'
+    return this.dataSourceKind === 'INTERNAL'
       ? 'Internal data source (editable)'
       : `From the external source ${this.name ?? ''} (read-only)`;
   }

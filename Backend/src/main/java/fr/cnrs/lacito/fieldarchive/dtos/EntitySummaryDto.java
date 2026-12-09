@@ -6,8 +6,8 @@ import java.util.List;
 public class EntitySummaryDto {
     public String iri;
     public String label;
-    /** "internal" when the entity has statements in the internal data source, else "external". */
-    public String dataSourceKind;
+    /** INTERNAL when the entity has statements in the internal data source, else EXTERNAL. */
+    public DataSourceKind dataSourceKind;
     public boolean isEditable;
     public String createdAt;
     public String modifiedAt;

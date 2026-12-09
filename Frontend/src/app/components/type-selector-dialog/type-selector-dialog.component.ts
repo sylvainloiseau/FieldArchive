@@ -122,9 +122,9 @@ export class TypeSelectorDialogComponent implements OnInit {
             label: this.chosenOntologyNameOrCustom+':'+this.localNameOfIri(chosenTypeIri),
             iri: chosenTypeIri,
             // Newly picked types are always created in the internal source: without this,
-            // entity-editor-dialog's saveDisplayedEntityToInternalSource() (which keeps only dataSourceKind === 'internal' types)
+            // entity-editor-dialog's saveDisplayedEntityToInternalSource() (which keeps only dataSourceKind === 'INTERNAL' types)
             // silently drops the new type when saving.
-            dataSourceKind: 'internal',
+            dataSourceKind: 'INTERNAL',
             dataSourceShortName: 'internal',
             // same rule as the entity editor's own chips (buildTypeChips)
             ontologyNamespace: ontologyNamespaceOfType(chosenTypeIri, this.typeSelectorDialogData?.ontologyCatalog)
@@ -208,21 +208,21 @@ export class TypeSelectorDialogComponent implements OnInit {
       typesOfNewEntity = [
         {
           iri: this.typeSelectorDialogData.fixedTypeIriOfNewEntity,
-          dataSourceKind: 'internal',
+          dataSourceKind: 'INTERNAL',
           dataSourceShortName: 'internal'
         }
       ];
     } else {
       typesOfNewEntity = this.chosenTypeChips.map(typeChip => ({
         iri: typeChip.iri,
-        dataSourceKind: 'internal',
+        dataSourceKind: 'INTERNAL',
         dataSourceShortName: 'internal'
       }));
     }
 
     const namePropertyOfNewEntity: any = {
       predicateIri: "https://www.ica.org/standards/RiC/ontology#name",
-      valueKind: 'literal',
+      valueKind: 'LITERAL',
       values: [
         {
           value: this.typeAndNameForm.get('newEntityName')?.value,

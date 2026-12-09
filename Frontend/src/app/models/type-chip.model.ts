@@ -1,3 +1,4 @@
+import { DataSourceKind } from './entity.model';
 /**
  * One type of an entity, shown as a chip: in the header of the entity editor
  * (EntityEditorDialogComponent) and in the type selector dialog (TypeSelectorDialogComponent),
@@ -11,8 +12,8 @@ export interface TypeChip {
    */
   label: string;
   iri: string;
-  /** "internal" | "external": only the internal chips are saved as the entity's types. */
-  dataSourceKind: string;
+  /** Only the INTERNAL chips are saved as the entity's types. */
+  dataSourceKind: DataSourceKind;
   dataSourceShortName: string;
   /** The namespace of the ontology catalog entry the type belongs to, or null (see ontologyNamespaceOfType). */
   ontologyNamespace: string | null;

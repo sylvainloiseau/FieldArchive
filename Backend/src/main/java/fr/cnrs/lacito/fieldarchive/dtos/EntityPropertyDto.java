@@ -7,8 +7,7 @@ import java.util.List;
 public class EntityPropertyDto {
     /** The full IRI of the predicate. */
     public String predicateIri;
-    /** "literal" | "iri" | "other" */
-    public String valueKind;
+    public ValueKind valueKind;
     public List<EntityPropertyValueDto> values = new ArrayList<>();
     /** The ontology's definition of the property (cardinality, range, domain…); null if unknown. */
     public OntologyPropertyDto propertyDefinition;

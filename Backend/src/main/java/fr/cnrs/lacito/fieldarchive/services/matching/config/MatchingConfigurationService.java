@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.config;
 
+import fr.cnrs.lacito.fieldarchive.dtos.matching.ConfigurationOrigin;
+
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationEnvelopeDto;
@@ -62,9 +64,9 @@ public class MatchingConfigurationService {
         return projectsDirectory.getPublicPath().resolve(projectName).resolve(FILE_NAME);
     }
 
-    /** "project" when the project has its own file, else "default". */
-    public String origin() {
-        return Files.exists(fileOf(currentProject())) ? "project" : "default";
+    /** PROJECT when the project has its own file, else DEFAULT. */
+    public ConfigurationOrigin origin() {
+        return Files.exists(fileOf(currentProject())) ? ConfigurationOrigin.PROJECT : ConfigurationOrigin.DEFAULT;
     }
 
     /**
@@ -110,7 +112,7 @@ public class MatchingConfigurationService {
         }
     }
 
-    public MatchingConfigurationEnvelopeDto envelope(MatchingConfigurationDto dto, String origin,
+    public MatchingConfigurationEnvelopeDto envelope(MatchingConfigurationDto dto, ConfigurationOrigin origin,
                                                      MatchingConfigurationValidator.DataContext data) {
         MatchingConfigurationEnvelopeDto e = new MatchingConfigurationEnvelopeDto();
         e.configuration = dto;

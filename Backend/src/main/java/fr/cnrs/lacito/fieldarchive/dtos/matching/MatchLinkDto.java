@@ -16,9 +16,11 @@ public class MatchLinkDto extends MatchLink {
     /** INFERRED only: the path, step by step. */
     public List<InferenceStepDto> inferenceSteps = new ArrayList<>();
 
+    /** A step of the path of an inferred link: a confirmed link, or the same IRI in two sources. */
+    public enum InferenceStepKind { LINK, IDENTICAL }
+
     public static class InferenceStepDto {
-        /** "link" or "identical". */
-        public String kind;
+        public InferenceStepKind kind;
         public String linkId;
         public MatchStatus status;
         public EntityNodeDto from;

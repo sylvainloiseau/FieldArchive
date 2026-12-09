@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.nlquery;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
+
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
@@ -260,7 +262,7 @@ public class NlPromptBuilder {
                 for (EntityPropertyDto p : e.properties) {
                     for (EntityPropertyValueDto v : p.values) {
                         if (lines++ >= 25) break;
-                        String value = "iri".equals(v.valueKind) ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
+                        String value = v.valueKind == ValueKind.IRI ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
                                 : "\"" + (v.value.length() > 120 ? v.value.substring(0, 120) + "…" : v.value) + "\"";
                         sb.append("  ").append(Prefixes.curie(p.predicateIri, profile.prefixes)).append(' ').append(value).append('\n');
                     }

@@ -9,8 +9,7 @@ public class DataSourceDto {
     public String displayName;
     public String description;
 
-    /** "internal" | "external" */
-    public String kind;
+    public DataSourceKind kind;
     public boolean isEditable;
 
     public String graphIri;      // urn:datasource:xxx

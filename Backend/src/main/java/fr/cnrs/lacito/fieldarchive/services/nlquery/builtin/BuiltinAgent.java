@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.nlquery.builtin;
 
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
@@ -329,7 +331,7 @@ public class BuiltinAgent implements DirectAgent {
         String sparql = "DELETE { " + g + " { <" + e.iri + "> " + ctx.n(NAME) + " ?old } }\n"
                 + "INSERT { " + g + " { <" + e.iri + "> " + ctx.n(NAME) + " \"" + esc(newName) + "\" } }\n"
                 + "WHERE { OPTIONAL { " + g + " { <" + e.iri + "> " + ctx.n(NAME) + " ?old } } }";
-        String note = "external".equals(e.dataSourceKind)
+        String note = e.dataSourceKind == DataSourceKind.EXTERNAL
                 ? " Its current name comes from the read-only source " + e.dataSourceShortName + ": an internal name is added, the external one stays."
                 : "";
         ModelOutput o = out("UPDATE", ctx.header() + sparql, "Renames \"" + e.label + "\" to \"" + newName + "\" (pattern: rename)." + note);
@@ -465,7 +467,7 @@ public class BuiltinAgent implements DirectAgent {
         if (m == null) return null;
         ctx.lookups.add("pattern: delete");
         CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
-        if (!"internal".equals(e.dataSourceKind)) {
+        if (e.dataSourceKind != DataSourceKind.INTERNAL) {
             return out("UNSUPPORTED", null, "\"" + e.label + "\" comes only from the read-only source "
                     + e.dataSourceShortName + ": there is nothing to delete in the project's own data.");
         }

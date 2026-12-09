@@ -68,7 +68,7 @@
         @for (agentStatus of paidAgentStatuses; track agentStatus.agentId) {
           <div class="flex items-center gap-2">
             <span class="w-36 font-medium text-gray-700">{{ agentStatus.label }}</span>
-            @if (agentStatus.apiKeySource === 'environment') {
+            @if (agentStatus.apiKeySource === 'ENVIRONMENT') {
               <span class="text-gray-400">set by environment variable</span>
             } @else if (agentIdWithApiKeyBeingEdited === agentStatus.agentId) {
               <input type="password" [(ngModel)]="typedApiKey" placeholder="API key" (keydown.enter)="saveTypedApiKey()"
@@ -79,7 +79,7 @@
             } @else {
               <span [class]="agentStatus.isAvailable ? 'text-green-600' : 'text-gray-400'">{{ agentStatus.isAvailable ? 'key saved' : 'no key' }}</span>
               <button (click)="startEditingApiKey(agentStatus.agentId)" class="text-indigo-600 hover:underline">{{ agentStatus.isAvailable ? 'Replace' : 'Set API key' }}</button>
-              @if (agentStatus.apiKeySource === 'settings') {
+              @if (agentStatus.apiKeySource === 'SETTINGS') {
                 <button (click)="deleteSavedApiKey(agentStatus.agentId)" class="text-red-500 hover:underline">Remove</button>
               }
             }
@@ -150,8 +150,8 @@
                   <div class="flex items-center gap-2">
                     <span class="text-sm font-medium text-gray-900">{{ candidateEntity.label }}</span>
                     <span class="text-[10px] px-1.5 py-0.5 rounded"
-                          [class]="candidateEntity.dataSourceKind === 'internal' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'">
-                      {{ candidateEntity.dataSourceKind === 'internal' ? 'internal' : (candidateEntity.dataSourceShortName || 'external') }}
+                          [class]="candidateEntity.dataSourceKind === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'">
+                      {{ candidateEntity.dataSourceKind === 'INTERNAL' ? 'internal' : (candidateEntity.dataSourceShortName || 'external') }}
                     </span>
                   </div>
                   <div class="text-xs text-gray-400 truncate">{{ candidateEntity.typeIris.map(localNameOfIri).join(', ') }} · {{ candidateEntity.iri }}</div>

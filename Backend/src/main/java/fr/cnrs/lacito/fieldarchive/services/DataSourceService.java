@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
@@ -212,7 +214,7 @@ public class DataSourceService {
 
 
             // Type de source = internal
-            conn.add(ds, pSourceType(), vf.createLiteral("internal"), ctxMeta);
+            conn.add(ds, pSourceType(), vf.createLiteral(DataSourceKind.INTERNAL.storedValue()), ctxMeta);
             // Editable = true
             conn.add(ds, pEditable(), vf.createLiteral(true), ctxMeta);
             String now = OffsetDateTime.now().toString();
@@ -317,7 +319,7 @@ public class DataSourceService {
         dto.isEditable = editable != null && Boolean.parseBoolean(editable);
 
         // type (internal / external)
-        dto.kind = getLiteral(conn, ds, pSourceType(), ctxMeta);
+        dto.kind = DataSourceKind.fromStoredValue(getLiteral(conn, ds, pSourceType(), ctxMeta));
 
         // createdAt
         dto.createdAt = getLiteral(conn, ds, DCTERMS.CREATED, ctxMeta);
@@ -333,7 +335,7 @@ public class DataSourceService {
         dto.storedImporterValue = getLiteral(conn, ds, pSourceTool(), ctxMeta);
         dto.sourceLocation = getLiteral(conn, ds, pSourceLocation(), ctxMeta);
 
-        if ("external".equals(dto.kind)) {
+        if (dto.kind == DataSourceKind.EXTERNAL) {
             Resolution importer = importers.resolve(dto.storedImporterValue);
             dto.importerId = importer.id();
             dto.importerStatus = importer.status().name();
@@ -494,7 +496,7 @@ public class DataSourceService {
                 conn.add(ds, DCTERMS.DESCRIPTION, vf.createLiteral(req.getDescription()), ctxMeta);
             }
 
-            conn.add(ds, pSourceType(), vf.createLiteral("external"), ctxMeta);
+            conn.add(ds, pSourceType(), vf.createLiteral(DataSourceKind.EXTERNAL.storedValue()), ctxMeta);
             conn.add(ds, pEditable(), vf.createLiteral(false), ctxMeta);
             conn.add(ds, pSourceTool(), vf.createLiteral(importer.id()), ctxMeta);
             if (importer.status() == Status.PLUGIN) {
@@ -585,7 +587,7 @@ public class DataSourceService {
             if (!conn.hasStatement(ds, pSourceType(), null, false, ctxMeta)) {
                 throw new NotFoundException("Source introuvable : " + shortName);
             }
-            if (!"external".equals(getLiteral(conn, ds, pSourceType(), ctxMeta))) {
+            if (DataSourceKind.fromStoredValue(getLiteral(conn, ds, pSourceType(), ctxMeta)) != DataSourceKind.EXTERNAL) {
                 throw new BadRequestException("La synchronisation est réservée aux sources externes");
             }
             String graphIri = getIri(conn, ds, pGraph(), ctxMeta);

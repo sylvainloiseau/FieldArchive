@@ -1,3 +1,4 @@
+import { DataSourceKind } from '../models/entity.model';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable } from 'rxjs';
@@ -26,7 +27,7 @@ export interface CandidateEntity {
   iri: string;
   label: string;
   typeIris: string[];
-  dataSourceKind: 'internal' | 'external';
+  dataSourceKind: DataSourceKind;
   dataSourceShortName: string | null;
 }
 
@@ -62,7 +63,7 @@ export interface AgentStatus {
   model: string;
   isAvailable: boolean;
   isFree: boolean;
-  apiKeySource: 'environment' | 'settings' | null;
+  apiKeySource: 'ENVIRONMENT' | 'SETTINGS' | null;
   unavailabilityReason: string | null;
 }
 

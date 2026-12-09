@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.nlquery;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ApiKeySource;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -45,11 +47,11 @@ public class ApiKeyStore {
         return saved == null || saved.isBlank() ? Optional.empty() : Optional.of(saved);
     }
 
-    /** "environment", "settings" or null. */
-    public String keySource(String provider) {
-        if (envKey(provider) != null) return "environment";
+    /** Where the key of an agent comes from; null when it has none. */
+    public ApiKeySource keySource(String provider) {
+        if (envKey(provider) != null) return ApiKeySource.ENVIRONMENT;
         String saved = readAll().get(provider);
-        return saved == null || saved.isBlank() ? null : "settings";
+        return saved == null || saved.isBlank() ? null : ApiKeySource.SETTINGS;
     }
 
     private String envKey(String provider) {

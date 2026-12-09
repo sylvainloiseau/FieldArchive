@@ -7,8 +7,7 @@ import java.util.List;
 public class EntityDto {
     public String iri;
     public List<EntityTypeDto> types = new ArrayList<>();
-    /** "internal" | "external" */
-    public String dataSourceKind;
+    public DataSourceKind dataSourceKind;
     /** true when the entity has statements in the internal data source. */
     public boolean isEditable;
     public List<EntityPropertyDto> properties = new ArrayList<>();

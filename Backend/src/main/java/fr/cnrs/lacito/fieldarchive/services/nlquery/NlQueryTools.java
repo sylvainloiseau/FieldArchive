@@ -1,5 +1,9 @@
 package fr.cnrs.lacito.fieldarchive.services.nlquery;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
+
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
@@ -110,7 +114,7 @@ public class NlQueryTools {
             List<String> types = new ArrayList<>();
             for (String t : m.typeIris) types.add(Prefixes.curie(t, prefixes));
             sb.append('<').append(m.iri).append(">  \"").append(m.label).append("\"  types: ").append(String.join(", ", types))
-                    .append("  source: ").append("internal".equals(m.dataSourceKind) ? "internal (editable)"
+                    .append("  source: ").append(m.dataSourceKind == DataSourceKind.INTERNAL ? "internal (editable)"
                             : "external" + (m.dataSourceShortName != null ? " (" + m.dataSourceShortName + ", read-only)" : " (read-only)"))
                     .append("  score: ").append(m.labelMatchScore).append('\n');
         }
@@ -132,7 +136,7 @@ public class NlQueryTools {
         }
         for (EntityPropertyDto p : e.properties) {
             for (EntityPropertyValueDto v : p.values) {
-                String value = "iri".equals(v.valueKind)
+                String value = v.valueKind == ValueKind.IRI
                         ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
                         : "\"" + (v.value.length() > 200 ? v.value.substring(0, 200) + "…" : v.value) + "\""
                           + (v.languageTag != null ? "@" + v.languageTag : v.datatype != null && !v.datatype.endsWith("#string") ? "^^" + Prefixes.curie(v.datatype, prefixes) : "");

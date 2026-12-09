@@ -1,3 +1,4 @@
+import { DataSourceKind } from './entity.model';
 /**
  * Data matching: links between IRIs of different data sources that denote the same entity.
  * Mirrors the backend DTOs of /matching (dtos/matching/*).
@@ -24,7 +25,7 @@ export interface ConceptEvidence {
 }
 
 export interface InferenceStep {
-  kind: 'link' | 'identical';
+  kind: 'LINK' | 'IDENTICAL';
   linkId?: string | null;
   status?: MatchStatus | null;
   from: EntityNode;
@@ -89,9 +90,12 @@ export interface MatchingRunSummary {
 export interface DataSourceSummary {
   shortName: string;
   displayName: string;
-  kind: 'internal' | 'external';
+  kind: DataSourceKind;
   entityCount: number;
 }
+
+/** Where a matching configuration comes from: the project file, the bundled default, or a parsed file (not saved). */
+export type ConfigurationOrigin = 'PROJECT' | 'DEFAULT' | 'IMPORT';
 
 export type StaleReason = 'neverRun' | 'dataChanged' | 'configurationChanged' | 'decisionsRevoked';
 
@@ -116,7 +120,7 @@ export interface MatchingOverview {
   dataSources: DataSourceSummary[];
   sourcePairs: SourcePairOverview[];
   conflicts: Conflict[];
-  configurationOrigin: 'project' | 'default' | null;
+  configurationOrigin: ConfigurationOrigin | null;
   configurationHash: string | null;
   configurationError: string | null;
   matchingFileWarning: string | null;
@@ -223,7 +227,7 @@ export interface ValidationReport {
 
 export interface MatchingConfigurationEnvelope {
   configuration: MatchingConfiguration;
-  origin: 'project' | 'default' | 'import';
+  origin: ConfigurationOrigin;
   configurationHash: string;
   validation: ValidationReport;
 }

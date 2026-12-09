@@ -7,7 +7,7 @@ public class AgentStatusDto {
     public String model;
     public boolean isAvailable;
     public boolean isFree;
-    /** "environment" | "settings" | null */
-    public String apiKeySource;
+    /** null when the agent needs no key or has none. */
+    public ApiKeySource apiKeySource;
     public String unavailabilityReason;
 }

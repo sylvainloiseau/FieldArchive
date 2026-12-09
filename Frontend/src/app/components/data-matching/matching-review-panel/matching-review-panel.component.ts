@@ -145,7 +145,7 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
               <div class="text-sm flex flex-wrap items-center gap-1">
                 <ng-container *ngFor="let inferenceStep of link.inferenceSteps; let first = first">
                   <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.from) }} <span class="text-xs text-gray-500">{{ inferenceStep.from.dataSourceShortName }}</span></span>
-                  <span class="text-xs text-gray-500">{{ inferenceStep.kind === 'identical' ? '= same IRI' : '≡ ' + (inferenceStep.status || '').toLowerCase() }}</span>
+                  <span class="text-xs text-gray-500">{{ inferenceStep.kind === 'IDENTICAL' ? '= same IRI' : '≡ ' + (inferenceStep.status || '').toLowerCase() }}</span>
                   <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.to) }} <span class="text-xs text-gray-500">{{ inferenceStep.to.dataSourceShortName }}</span></span>
                 </ng-container>
               </div>

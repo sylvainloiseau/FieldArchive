@@ -8,8 +8,7 @@ public class CandidateEntityDto {
     public String iri;
     public String label;
     public List<String> typeIris = new ArrayList<>();
-    /** "internal" | "external" */
-    public String dataSourceKind;
+    public DataSourceKind dataSourceKind;
     public String dataSourceShortName;
     public double labelMatchScore;
 }

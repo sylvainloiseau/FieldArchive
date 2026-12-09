@@ -261,8 +261,8 @@
                 </div>
                 <div class="flex items-center justify-between pt-2 border-t border-gray-100">
                     <span class="inline-flex items-center px-2 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-700 truncate max-w-[70%]" 
-                          [title]="entitySummary.dataSourceKind">
-                        {{ entitySummary.dataSourceKind }}
+                          [title]="entitySummary.dataSourceKind | lowercase">
+                        {{ entitySummary.dataSourceKind | lowercase }}
                     </span>
                     <svg class="w-4 h-4 text-gray-400 flex-shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>

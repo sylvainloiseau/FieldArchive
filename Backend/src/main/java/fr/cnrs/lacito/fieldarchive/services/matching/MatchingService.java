@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.core.ProjectOpenedEvent;
@@ -137,7 +139,7 @@ public class MatchingService {
                 DataSourceSummaryDto d = new DataSourceSummaryDto();
                 d.shortName = s.shortName();
                 d.displayName = s.longName();
-                d.kind = s.type();
+                d.kind = DataSourceKind.fromStoredValue(s.type());
                 d.entityCount = countTypedEntities(conn, s.graph());
                 out.dataSources.add(d);
             }
@@ -846,7 +848,7 @@ public class MatchingService {
             if (l.status == MatchStatus.INFERRED) {
                 for (MatchClusters.Step s : clusters.path(a, b)) {
                     MatchLinkDto.InferenceStepDto step = new MatchLinkDto.InferenceStepDto();
-                    step.kind = s.isIdentical() ? "identical" : "link";
+                    step.kind = s.isIdentical() ? MatchLinkDto.InferenceStepKind.IDENTICAL : MatchLinkDto.InferenceStepKind.LINK;
                     if (!s.isIdentical()) {
                         step.linkId = s.edgeId();
                         MatchLink via = byId.get(s.edgeId());

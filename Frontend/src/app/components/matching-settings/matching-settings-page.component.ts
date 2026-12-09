@@ -35,8 +35,8 @@ import { ConfirmDialogComponent } from '../../shared/ui/confirm-dialog.component
       <div class="px-6 pt-4 pb-2 flex flex-wrap items-center gap-2">
         <button mat-button routerLink="/data-matching">← Data matching</button>
         <h1 class="text-xl font-semibold">Matching settings</h1>
-        <span class="text-xs px-2 py-0.5 rounded-full" [ngClass]="configurationOrigin === 'project' ? 'bg-blue-100 text-blue-700' : 'bg-gray-200 text-gray-700'">
-          {{ configurationOrigin === 'project' ? 'project configuration' : configurationOrigin === 'import' ? 'imported, not saved' : 'default configuration' }}
+        <span class="text-xs px-2 py-0.5 rounded-full" [ngClass]="configurationOrigin === 'PROJECT' ? 'bg-blue-100 text-blue-700' : 'bg-gray-200 text-gray-700'">
+          {{ configurationOrigin === 'PROJECT' ? 'project configuration' : configurationOrigin === 'IMPORT' ? 'imported, not saved' : 'default configuration' }}
         </span>
         <span *ngIf="hasUnsavedChanges" class="text-xs text-amber-700">● unsaved changes</span>
         <span class="flex-1"></span>
@@ -153,7 +153,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
   @ViewChild('configurationFileInput') configurationFileInput!: ElementRef<HTMLInputElement>;
 
   editedConfiguration: MatchingConfiguration | null = null;
-  configurationOrigin: MatchingConfigurationEnvelope['origin'] = 'default';
+  configurationOrigin: MatchingConfigurationEnvelope['origin'] = 'DEFAULT';
   validationReport: ValidationReport = { errors: [], warnings: [] };
   typeCandidates: TypeCandidate[] = [];
   dataSourceShortNames: string[] = [];
@@ -240,7 +240,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
     this.validationReport = configurationEnvelope.validation;
     if (isSavedConfiguration) {
       this.savedConfigurationJson = JSON.stringify(configurationEnvelope.configuration);
-      this.idsOfTypeGroupsInSavedProjectConfiguration = new Set(configurationEnvelope.origin === 'project'
+      this.idsOfTypeGroupsInSavedProjectConfiguration = new Set(configurationEnvelope.origin === 'PROJECT'
         ? configurationEnvelope.configuration.typeGroups.map(typeGroup => typeGroup.id) : []);
     }
     this.selectedTypeGroupIndex = Math.min(this.selectedTypeGroupIndex, Math.max(0, configurationEnvelope.configuration.typeGroups.length - 1));

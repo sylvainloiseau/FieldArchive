@@ -203,7 +203,7 @@ export class DataSourceHttpService {
       } as DataSource;
     }
 
-    // Normalise the kind ("internal" / "external") to the frontend's sourceType
+    // The kind (INTERNAL / EXTERNAL) is the frontend's sourceType
     const rawKind = dataSourceDto.kind || 'INTERNAL';
     const sourceType = rawKind.toString().toUpperCase();
 

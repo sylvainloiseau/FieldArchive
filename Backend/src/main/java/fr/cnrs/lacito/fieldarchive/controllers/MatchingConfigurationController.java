@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
+import fr.cnrs.lacito.fieldarchive.dtos.matching.ConfigurationOrigin;
+
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationEnvelopeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingDtos.*;
@@ -45,14 +47,14 @@ public class MatchingConfigurationController {
 
     @GetMapping("/default")
     public MatchingConfigurationEnvelopeDto getDefault() {
-        return configurationService.envelope(configurationService.defaultConfiguration(), "default",
+        return configurationService.envelope(configurationService.defaultConfiguration(), ConfigurationOrigin.DEFAULT,
                 vocabularyService.dataContext());
     }
 
     @PutMapping
     public MatchingConfigurationEnvelopeDto save(@RequestBody MatchingConfigurationDto configuration) {
         MatchingConfigurationDto saved = configurationService.save(configuration);
-        return configurationService.envelope(saved, "project", vocabularyService.dataContext());
+        return configurationService.envelope(saved, ConfigurationOrigin.PROJECT, vocabularyService.dataContext());
     }
 
     @DeleteMapping
@@ -100,7 +102,7 @@ public class MatchingConfigurationController {
     public MatchingConfigurationEnvelopeDto parseConfigurationFile(@RequestPart("file") MultipartFile file) {
         try {
             MatchingConfigurationDto dto = configurationService.parseImport(new String(file.getBytes(), StandardCharsets.UTF_8));
-            return configurationService.envelope(dto, "import", vocabularyService.dataContext());
+            return configurationService.envelope(dto, ConfigurationOrigin.IMPORT, vocabularyService.dataContext());
         } catch (IOException e) {
             throw new BadRequestException("Cannot read the uploaded file: " + e.getMessage());
         }

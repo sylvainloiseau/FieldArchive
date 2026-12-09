@@ -1,5 +1,9 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
+
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
@@ -235,8 +239,8 @@ public class RdfEntityService {
         if (p.predicateIri == null || p.predicateIri.isBlank()) {
             throw new BadRequestException("Predicate is mandatory!");
         }
-        if (p.valueKind == null || p.valueKind.isBlank()) {
-            throw new BadRequestException("Predicate's kind is mandatory (literal|iri).");
+        if (p.valueKind == null) {
+            throw new BadRequestException("Predicate's value kind is mandatory (LITERAL|IRI).");
         }
         if (p.values == null || p.values.isEmpty()) {
             throw new BadRequestException("At least one value is mandatory for predicate: " + p.predicateIri);
@@ -250,21 +254,21 @@ public class RdfEntityService {
         }
     }
 
-    private void addValue(RepositoryConnection conn, IRI subject, IRI pred, IRI ctx, String kind, EntityPropertyValueDto v) {
+    private void addValue(RepositoryConnection conn, IRI subject, IRI pred, IRI ctx, ValueKind valueKind, EntityPropertyValueDto v) {
         if (v == null) return;
 
-        if ("iri".equalsIgnoreCase(kind)) {
-            if (v.value == null || v.value.isBlank()) throw new BadRequestException("value obligatoire pour kind=iri.");
+        if (valueKind == ValueKind.IRI) {
+            if (v.value == null || v.value.isBlank()) throw new BadRequestException("value obligatoire pour valueKind=IRI.");
             IRI obj = vf.createIRI(expand(v.value));
             conn.add(subject, pred, obj, ctx);
             return;
         }
 
-        if (!"literal".equalsIgnoreCase(kind)) {
-            throw new BadRequestException("kind invalide: " + kind);
+        if (valueKind != ValueKind.LITERAL) {
+            throw new BadRequestException("valueKind invalide: " + valueKind);
         }
 
-        if (v.value == null) throw new BadRequestException("value obligatoire pour kind=literal.");
+        if (v.value == null) throw new BadRequestException("value obligatoire pour valueKind=LITERAL.");
 
         Literal lit;
         if (v.languageTag != null && !v.languageTag.isBlank()) {
@@ -311,7 +315,7 @@ public class RdfEntityService {
                             boolean internal = isInternalEntity(conn, subj);
                             EntitySummaryDto dto = new EntitySummaryDto();
                             dto.iri = subj.stringValue();
-                            dto.dataSourceKind = internal ? "internal" : "external";
+                            dto.dataSourceKind = DataSourceKind.of(internal);
                             dto.isEditable = internal;
                             dto.label = bestLabel(conn, subj);
                             dto.createdAt = getCreationDate(conn, subj);
@@ -362,7 +366,7 @@ public class RdfEntityService {
 
                     EntitySummaryDto dto = new EntitySummaryDto();
                     dto.iri = subject.stringValue();
-                    dto.dataSourceKind = internal ? "internal" : "external";
+                    dto.dataSourceKind = DataSourceKind.of(internal);
                     dto.isEditable = internal;
                     dto.label = bestLabel(conn, subject);
                     dto.createdAt = getCreationDate(conn, subject);
@@ -419,7 +423,7 @@ public class RdfEntityService {
 
             EntityDto dto = new EntityDto();
             dto.iri = subject.stringValue();
-            dto.dataSourceKind = internal ? "internal" : "external";
+            dto.dataSourceKind = DataSourceKind.of(internal);
             dto.isEditable = internal;
 
             Map<String, EntityPropertyDto> byPredicate = new LinkedHashMap<>();
@@ -441,7 +445,7 @@ public class RdfEntityService {
                     }
 
                     boolean fromInternal = ctx != null && ctx.equals(CTX_INTERNAL);
-                    String source = fromInternal ? "internal" : "external";
+                    DataSourceKind source = DataSourceKind.of(fromInternal);
                     String shortName = fromInternal
                             ? "internal"
                             : (ctx instanceof IRI ? shortNameCache.computeIfAbsent(
@@ -479,17 +483,17 @@ public class RdfEntityService {
                     v.dataSourceShortName = shortName;
 
                     if (obj.isIRI()) {
-                        if (p.valueKind == null) p.valueKind = "iri";
+                        if (p.valueKind == null) p.valueKind = ValueKind.IRI;
                         v.value = obj.stringValue();
                         v.linkedEntityName = linkedEntityName(conn, (IRI) obj);
                     } else if (obj.isLiteral()) {
                         Literal lit = (Literal) obj;
-                        if (p.valueKind == null) p.valueKind = "literal";
+                        if (p.valueKind == null) p.valueKind = ValueKind.LITERAL;
                         v.value = lit.getLabel();
                         v.datatype = lit.getDatatype() != null ? lit.getDatatype().stringValue() : null;
                         v.languageTag = lit.getLanguage().orElse(null);
                     } else {
-                        if (p.valueKind == null) p.valueKind = "other";
+                        if (p.valueKind == null) p.valueKind = ValueKind.OTHER;
                         v.value = obj.stringValue();
                     }
 
@@ -724,7 +728,7 @@ public class RdfEntityService {
                 m.label = bestLabelOf.get(s);
                 m.typeIris = readTypes(conn, s);
                 boolean isInternal = conn.hasStatement(s, null, null, false, internal);
-                m.dataSourceKind = isInternal ? "internal" : "external";
+                m.dataSourceKind = DataSourceKind.of(isInternal);
                 if (!isInternal) {
                     try (var st = conn.getStatements(s, null, null)) {
                         while (st.hasNext() && m.dataSourceShortName == null) {
@@ -752,7 +756,7 @@ public class RdfEntityService {
             m.label = bestLabel(conn, subject);
             m.typeIris = readTypes(conn, subject);
             boolean isInternal = conn.hasStatement(subject, null, null, false, internalCtx());
-            m.dataSourceKind = isInternal ? "internal" : "external";
+            m.dataSourceKind = DataSourceKind.of(isInternal);
             if (!isInternal) {
                 try (var st = conn.getStatements(subject, null, null)) {
                     while (st.hasNext() && m.dataSourceShortName == null) {

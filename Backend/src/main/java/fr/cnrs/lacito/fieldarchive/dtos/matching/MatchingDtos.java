@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.dtos.matching;
 
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,8 +29,7 @@ public final class MatchingDtos {
     public static class DataSourceSummaryDto {
         public String shortName;
         public String displayName;
-        /** internal | external */
-        public String kind;
+        public DataSourceKind kind;
         public int entityCount;
     }
 
@@ -48,7 +49,7 @@ public final class MatchingDtos {
         public List<DataSourceSummaryDto> dataSources = new ArrayList<>();
         public List<SourcePairOverviewDto> sourcePairs = new ArrayList<>();
         public List<ConflictDto> conflicts = new ArrayList<>();
-        public String configurationOrigin;
+        public ConfigurationOrigin configurationOrigin;
         public String configurationHash;
         /** Set when the configuration cannot be used (the settings page must fix it). */
         public String configurationError;
