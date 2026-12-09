@@ -125,16 +125,16 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
             <div class="flex justify-end gap-1" (click)="$event.stopPropagation()">
               <ng-container [ngSwitch]="link.status">
                 <ng-container *ngSwitchCase="'PROPOSED'">
-                  <button class="act text-emerald-700" [disabled]="link.isSuperseded" matTooltip="Accept (a)" (click)="applyLinkActionIfAllowed(link, 'ACCEPT')">✓</button>
-                  <button class="act text-red-600" matTooltip="Reject (r)" (click)="applyLinkActionIfAllowed(link, 'REJECT')">✗</button>
+                  <button class="icon-action-button text-emerald-700" [disabled]="link.isSuperseded" matTooltip="Accept (a)" (click)="applyLinkActionIfAllowed(link, 'ACCEPT')">✓</button>
+                  <button class="icon-action-button text-red-600" matTooltip="Reject (r)" (click)="applyLinkActionIfAllowed(link, 'REJECT')">✗</button>
                 </ng-container>
                 <ng-container *ngSwitchCase="'INFERRED'"></ng-container>
                 <ng-container *ngSwitchDefault>
-                  <button class="act text-gray-600" matTooltip="Undo (u)" (click)="applyLinkActionIfAllowed(link, 'UNDO')">↺</button>
-                  <button *ngIf="link.status !== 'REJECTED'" class="act text-red-600" matTooltip="Reject (r)" (click)="applyLinkActionIfAllowed(link, 'REJECT')">✗</button>
+                  <button class="icon-action-button text-gray-600" matTooltip="Undo (u)" (click)="applyLinkActionIfAllowed(link, 'UNDO')">↺</button>
+                  <button *ngIf="link.status !== 'REJECTED'" class="icon-action-button text-red-600" matTooltip="Reject (r)" (click)="applyLinkActionIfAllowed(link, 'REJECT')">✗</button>
                 </ng-container>
               </ng-container>
-              <button class="act text-blue-700" matTooltip="Compare side by side (c)" (click)="openMatchingComparisonDialog(link)">⇆</button>
+              <button class="icon-action-button text-blue-700" matTooltip="Compare side by side (c)" (click)="openMatchingComparisonDialog(link)">⇆</button>
             </div>
           </div>
 

@@ -134,7 +134,7 @@
                 <tr
                   (click)="toggleProjectDetailPanel(project)"
                   [class.bg-blue-50]="projectEditedInDetailPanel?.name === project.name"
-                  [class.border-l-4]="activeProject?.name === project.name"
+                  [class.projects-page__active-project-row]="activeProject?.name === project.name"
                   [class.border-l-green-500]="activeProject?.name === project.name"
                   class="hover:bg-gray-50 cursor-pointer transition-colors group">
 
@@ -327,10 +327,10 @@
      MODAL : Créer un projet
 ══════════════════════════════════════════════════════════════════════════ -->
 @if (isNewProjectModalShown) {
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-projects-page-fade-in"
     (click)="closeNewProjectModal()">
 
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 animate-slide-up"
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 animate-modal-slide-up"
       (click)="$event.stopPropagation()">
 
       <!-- Modal Header -->
@@ -441,7 +441,7 @@
      PANNEAU DÉTAIL (latéral)
 ══════════════════════════════════════════════════════════════════════════ -->
 @if (projectEditedInDetailPanel) {
-  <aside class="fixed right-0 top-0 h-full w-96 bg-white border-l border-gray-200 shadow-2xl z-40 overflow-y-auto animate-slide-in">
+  <aside class="projects-page__detail-panel fixed right-0 top-0 h-full w-96 bg-white border-l border-gray-200 shadow-2xl z-40 overflow-y-auto animate-detail-panel-slide-in">
 
     <div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
       <div class="flex items-center gap-3">

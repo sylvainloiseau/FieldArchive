@@ -4,7 +4,7 @@
   <div class="bg-white border-b px-4 py-3 flex items-start gap-2 shrink-0 border-gray-200">
     <button
       type="button"
-      class="act text-gray-600 mt-0.5"
+      class="icon-action-button text-gray-600 mt-0.5"
       [class.invisible]="entityNavigationHistory.isEmpty()"
       (click)="navigateBackInEntityHistory()"
       matTooltip="Back to the previous entity"
@@ -19,7 +19,7 @@
         <span class="text-xs text-gray-400 truncate" [title]="displayedEntity?.iri">{{ displayedEntity?.iri }}</span>
         <button
           type="button"
-          class="act text-gray-500 shrink-0"
+          class="icon-action-button text-gray-500 shrink-0"
           (click)="copyEntityIriToClipboard(displayedEntity?.iri)"
           matTooltip="Copy the IRI"
           aria-label="Copy the IRI"
@@ -29,7 +29,7 @@
 
     <button
       type="button"
-      class="act text-gray-500 mt-0.5"
+      class="icon-action-button text-gray-500 mt-0.5"
       (click)="closeEntityEditor()"
       matTooltip="Close"
       aria-label="Close"
@@ -224,7 +224,7 @@
       <button
         *ngIf="propertyValue.dataSourceKind === 'internal'"
         type="button"
-        class="act text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+        class="icon-action-button text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
         (click)="confirmAndDeleteValue(propertyValue, property); $event.stopPropagation()"
         matTooltip="Delete"
         aria-label="Delete"
@@ -252,7 +252,7 @@
       <button
         *ngIf="looksLikeLocalFilePath(propertyValue.value)"
         type="button"
-        class="act text-gray-600"
+        class="icon-action-button text-gray-600"
         (click)="openFileViewerForFileLink(propertyValue, propertyValue.value)"
         matTooltip="View the file"
         aria-label="View file"
@@ -261,7 +261,7 @@
       <ng-container *ngIf="propertyValue.dataSourceKind === 'internal'">
         <button
           type="button"
-          class="act"
+          class="icon-action-button"
           [ngClass]="propertyValue.isBeingEdited ? 'text-emerald-700' : 'text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100'"
           (click)="toggleLiteralValueEditing(propertyValue, property)"
           [matTooltip]="propertyValue.isBeingEdited ? 'Save' : 'Edit'"
@@ -269,7 +269,7 @@
         >{{ propertyValue.isBeingEdited ? '✓' : '✎' }}</button>
         <button
           type="button"
-          class="act text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+          class="icon-action-button text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
           (click)="confirmAndDeleteValue(propertyValue, property)"
           matTooltip="Delete"
           aria-label="Delete"
@@ -283,7 +283,7 @@
   <button
     *ngIf="allowAddingLiteralValue && canAddEmptyLiteralValue(property)"
     type="button"
-    class="act text-blue-700"
+    class="icon-action-button text-blue-700"
     (click)="addEmptyLiteralValue(property)"
     matTooltip="Add a value"
     aria-label="Add a value"

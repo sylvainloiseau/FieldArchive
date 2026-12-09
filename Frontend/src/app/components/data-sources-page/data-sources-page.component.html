@@ -14,7 +14,7 @@
           </div>
 
           <!-- Active Filter Badge -->
-          <div *ngIf="isDataSourceFormShown" class="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-100 text-blue-700 rounded-full text-sm font-medium animate-fade-in">
+          <div *ngIf="isDataSourceFormShown" class="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-100 text-blue-700 rounded-full text-sm font-medium animate-data-sources-page-fade-in">
             <span>Create/edit mode active</span>
           </div>
         </div>
@@ -230,7 +230,7 @@
         </div>
 
         <!-- Create/Edit Form -->
-        <div *ngIf="isDataSourceFormShown" class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6 animate-fade-in">
+        <div *ngIf="isDataSourceFormShown" class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6 animate-data-sources-page-fade-in">
           <div class="px-6 py-4 bg-gradient-to-r from-blue-900 to-blue-600 border-b border-blue-700">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3">
@@ -685,7 +685,7 @@
     </main>
 
     <!-- Detail Panel -->
-    <aside *ngIf="dataSourceInDetailPanel" class="w-96 bg-white border-l border-gray-200 overflow-y-auto shadow-xl animate-slide-in">
+    <aside *ngIf="dataSourceInDetailPanel" class="w-96 bg-white border-l border-gray-200 overflow-y-auto shadow-xl animate-detail-panel-slide-in">
       <div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
         <div class="flex items-center gap-3">
           <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

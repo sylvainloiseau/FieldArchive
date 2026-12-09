@@ -1,6 +1,36 @@
 /* You can add global styles to this file, and also import other style files */
 @import "tailwindcss";
 
+/* Animations, declared once as Tailwind theme variables: each gives an animate-<name> utility. */
+@theme {
+  --animate-projects-page-fade-in: projects-page-fade-in 0.25s ease-in-out;
+  --animate-data-sources-page-fade-in: data-sources-page-fade-in 0.3s ease-in-out;
+  --animate-detail-panel-slide-in: detail-panel-slide-in 0.3s ease-out;
+  --animate-modal-slide-up: modal-slide-up 0.25s ease-out;
+  --animate-entity-list-fade-in-down: entity-list-fade-in-down 0.3s ease-out;
+
+  @keyframes projects-page-fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes data-sources-page-fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes detail-panel-slide-in {
+    from { transform: translateX(100%); opacity: 0; }
+    to   { transform: translateX(0);    opacity: 1; }
+  }
+  @keyframes modal-slide-up {
+    from { transform: translateY(20px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+  @keyframes entity-list-fade-in-down {
+    from { opacity: 0; transform: translateY(-10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+}
+
 html, body { height: 100%; }
 body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 
@@ -28,10 +58,10 @@ app-root main > router-outlet + * { display: block; height: 100%; }
 /* Shared by the data matching pages and the entity editor ------------------------------- */
 
 /* Small icon action buttons in rows (✓ ✗ ↺ ✎ ⧉ …) */
-.act { width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; font-size: 0.95rem; line-height: 1;
+.icon-action-button { width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; font-size: 0.95rem; line-height: 1;
        display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.act:hover:not([disabled]) { background: rgb(243 244 246); }
-.act[disabled] { opacity: 0.3; cursor: not-allowed; }
+.icon-action-button:hover:not([disabled]) { background: rgb(243 244 246); }
+.icon-action-button[disabled] { opacity: 0.3; cursor: not-allowed; }
 
 /* Section titles inside panels and dialogs */
 .section-label { font-size: 0.75rem; line-height: 1rem; text-transform: uppercase; letter-spacing: 0.025em;

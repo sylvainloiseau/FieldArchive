@@ -13,7 +13,6 @@ import { EntitySummary } from '../../models/entity-summary.model';
   ],
   standalone : true,
   templateUrl: './entity-list.component.html',
-  styleUrl: './entity-list.component.scss'
 })
 export class EntityListComponent {
 
