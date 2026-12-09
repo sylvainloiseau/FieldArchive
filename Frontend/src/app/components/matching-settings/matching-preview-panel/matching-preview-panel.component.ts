@@ -38,7 +38,7 @@ import { MatchingConfiguration, MatchingPreview, PreviewSample, nodeName } from 
           <span class="text-gray-500 ml-1">{{ preview.proposalDiff.unchanged }} unchanged</span>
         </p>
         <p class="text-xs text-gray-500">{{ preview.summary.comparedPairCount }} pair(s) compared ·
-          {{ preview.summary.insufficientEvidenceCount }} without enough evidence · {{ preview.summary.belowThresholdCount }} below the defaultThreshold</p>
+          {{ preview.summary.insufficientEvidenceCount }} without enough evidence · {{ preview.summary.belowThresholdCount }} below the threshold</p>
         <button *ngIf="preview.proposalDiff.samplesAdded.length || preview.proposalDiff.samplesRemoved.length" type="button"
                 class="text-xs text-blue-700 mt-1" (click)="isDifferenceShown = !isDifferenceShown">
           {{ isDifferenceShown ? 'Hide' : 'Show' }} new / lost proposals
@@ -68,7 +68,7 @@ import { MatchingConfiguration, MatchingPreview, PreviewSample, nodeName } from 
                [style.height.%]="highestHistogramCount(preview) ? (pairCountOfBin / highestHistogramCount(preview)) * 100 : 0" [title]="(i * 5) + '–' + (i * 5 + 5) + ' %: ' + pairCountOfBin"></div>
           <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-red-400" [style.left.%]="defaultThreshold * 100"></div>
         </div>
-        <div class="flex justify-between text-[10px] text-gray-500"><span>0 %</span><span>defaultThreshold {{ defaultThreshold * 100 | number:'1.0-0' }} %</span><span>100 %</span></div>
+        <div class="flex justify-between text-[10px] text-gray-500"><span>0 %</span><span>threshold {{ defaultThreshold * 100 | number:'1.0-0' }} %</span><span>100 %</span></div>
       </div>
     </div>
   `

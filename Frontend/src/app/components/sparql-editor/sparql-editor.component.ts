@@ -33,8 +33,8 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
 
   operationKinds: Array<'SELECT' | 'UPDATE'> = ['SELECT', 'UPDATE'];
 
-  activeOperationKindButtonClass = 'px-3 py-1 text-xs rounded-lg bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100 font-medium shadow-sm';
-  inactiveOperationKindButtonClass = 'px-3 py-1 text-xs rounded-lg text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-700 transition-colors';
+  activeResultViewButtonClass = 'px-3 py-1 text-xs rounded-lg bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100 font-medium shadow-sm';
+  inactiveResultViewButtonClass = 'px-3 py-1 text-xs rounded-lg text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-700 transition-colors';
 
   exampleSparqlQueries = [
     {
