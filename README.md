@@ -240,7 +240,8 @@ The backend exposes the following endpoints on `http://localhost:8080/`:
 | Method | URL | Description |
 |---------|-----|-------------|
 | GET | /projects | List existing projects |
-| POST | /projects/open | Open or create a project |
+| POST | /projects | Create a project |
+| POST | /projects/open | Open a project |
 | GET | /projects/current | Get the currently active project |
 | POST | /projects/close | Close the active project |
 | ...  | ... | ... |
@@ -249,12 +250,12 @@ The backend exposes the following endpoints on `http://localhost:8080/`:
 
 | Method | URL | Description |
 |---------|-----|-------------|
-| GET | /datasources | List the sources |
-| POST | /datasources/internal | Create an internal source |
-| POST | /datasources/external | Create an external source |
-| PUT | /datasources/{name} | Modify a source |
-| DELETE | /datasources/{name} | Delete a source |
-| POST | /datasources/{name}/sync | Sync an external source |
+| GET | /data-sources | List the sources |
+| POST | /data-sources/internal | Create an internal source |
+| POST | /data-sources/external | Create an external source |
+| PUT | /data-sources/{shortName} | Modify a source |
+| DELETE | /data-sources/{shortName} | Delete a source |
+| POST | /data-sources/{shortName}/sync | Sync an external source |
 
 #### SPARQL
 

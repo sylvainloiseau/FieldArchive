@@ -141,6 +141,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   it is changed.
 - **Last import** — what the last import recorded: importer and its version, number of
   triples, date, input, and the *import warnings*. Shown in the detail panel of the source.
+- **Import result** (code: `ImportResult`, `ImportResultDto`) — what one import answers: the
+  number of triples imported and the *import warnings*. (*Last import* is the recorded one;
+  the import result is shown right after an import.)
 - **Import warnings** — the problems reported by a plugin while converting (e.g. a field it
   could not interpret); the import still succeeds. Shown after the import and in *Last
   import*.
@@ -193,7 +196,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **mainProperties** — per type (by local name), the properties to show for every entity of
   that type or of a subtype, even before they have a value: a form template for the type.
   Shown in the entity editor under the name, before the *other properties*.
-- **removeProperty** — the properties (by local name) never offered in the
+- **hiddenPropertyLocalNames** (formerly *removeProperty*) — the properties (by local name) never offered in the
   *PropertySelectorDialog*, typically inverse properties that duplicate another one (e.g.
   `rico:isCreatorOf`, inverse of `rico:hasCreator`).
 - **contextProperty** — the description of RiC-O relation classes (e.g. a participation
@@ -242,9 +245,22 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Range candidates** — the entities offered in the drop-down of an object property: those
   whose type is in the property's *range* (or a subtype of it), grouped by type, loaded once
   per set of ranges.
+- **Entity summary** (code: `EntitySummary`, `EntitySummaryDto`) — one row of the entity list:
+  IRI, name, internal or external, editable, creation and modification dates. What
+  `GET /entities` returns.
+- **Untyped entities** (*Not typed*) — the entities without `rdf:type`; the last entry of the
+  TypeNavigator (`loadUntypedEntitySummaries`).
+- **Preselected type / fixed type** (of a new entity) — the type the *TypeSelectorDialog*
+  receives when it creates an entity: *preselected* when it comes from the type chosen in the
+  TypeNavigator (it can still be removed and others added), *fixed* when it comes from
+  *Create* next to a property (the type chosen among the property's range, not editable).
+- **Value-kind filter** — the filter of the *PropertySelectorDialog*: *a literal*, or *an
+  entity of type X* (the main types first, then the other range types).
+- **Range type** — one of the types in the range of an object property; *Choose a type* asks
+  for one when there are several.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
-  (`GET /ontology/types`), keyed by namespace: parameters, types, properties and *class
-  hierarchy*. It feeds the TypeNavigator and the entity editor. Not to be confused with the
+  (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,
+  properties and *class hierarchy*. It feeds the TypeNavigator and the entity editor. Not to be confused with the
   ontology *labels* (namespace → short name).
 
 ## Data matching
@@ -273,8 +289,10 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   page; the default one is shipped with the application, a modified one is stored in the
   project.
 - **Type group** — a set of equivalent types across ontologies (e.g. `rico:Person` and
-  `foaf:Person`): only entities of the same group are compared.
-- **Concept** — one aspect compared within a type group (name, birth date…), with the
+  `foaf:Person`): only entities of the same group are compared (`typeGroups` in the
+  configuration file, `equivalentGroups` in its format version 1).
+- **Concept** — one aspect compared within a type group (the `concepts` of a type group in the
+  configuration file, `properties` in its format version 1): name, birth date…, with the
   predicates that carry it, a *comparator*, a weight, and whether it is *required* (no
   match without it) or *blocking* (used to pick the candidate pairs, so that not every
   pair of entities has to be compared).
@@ -296,26 +314,37 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   entity, which encoding).
 - **Question history** — the questions run successfully in the project, used for the
   autocomplete of the header field and as examples for the agents.
+- **Question field** — the field of the header where a question is typed (Ctrl/⌘+K), with
+  the recent questions as suggestions.
+- **SPARQL hand-off** (code: `SparqlHandOff`) — a proposal sent from the question dialog to
+  the SPARQL page, run at once (SELECT) or only shown (*Open in SPARQL editor*), with the
+  question it comes from (`QuestionContext`) so that its first run is recorded in the history.
+- **Agent status** (code: `AgentStatus`) — whether an agent can be used now, and why not (no
+  API key, local model not running…); the source of its API key.
 
 ## Pages
 
-- **Projects page** (`gestion-projets`, the home page) — lists the projects; creates,
-  opens, renames, deletes them; imports and exports *backups* and the *internal export*.
-- **Datasources page** (`gestion-sources`) — lists the data sources of the project with
+- **Projects page** (`projects-page`, `/projects`, the home page) — lists the projects;
+  creates, opens, renames, deletes them; imports and exports *backups* and the *internal
+  export*.
+- **Project detail panel** — the right-hand panel of the Projects page, where the selected
+  project is renamed, described, opened, exported or deleted.
+- **Datasources page** (`data-sources-page`, `/data-sources`) — lists the data sources of the project with
   their importer and number of triples; creates, edits, re-synchronises and deletes the
   external data sources; opens the *Data matching* page.
-- **Entities page** (`gestion-ressources`) — the main workspace: the *TypeNavigator* on the
-  left, the list of the entities of the selected type on the right (`liste-entites`), from
+- **Entities page** (`entities-page`, `/entities`) — the main workspace: the *TypeNavigator*
+  on the left, the list of the entities of the selected type on the right (`entity-list`), from
   which entities are created and opened in the *entity editor*.
 - **TypeNavigator** — the collapsible list on the left of the Entities page, grouping types
   by *DefinedOntology* (RiC-O first and expanded) into *mainTypes*, used types and
   *mainTerminologies*, plus *Not typed*. It is meant for browsing the existing entities: it
   shows the types actually used in the project and the configured main types and
   terminologies, not every type of the ontologies.
-- **SPARQL page** — an editor to run SPARQL queries and updates on the project.
-- **Data matching page** — the review of the matching: the *source pairs*, then the links
+- **SPARQL page** (`sparql-page`, editor: `sparql-editor`) — an editor to run SPARQL queries
+  and updates on the project.
+- **Data matching page** (`data-matching-page`, pairs: `source-pair-list`) — the review of the matching: the *source pairs*, then the links
   of the selected pair by status, with their evidence, keyboard review and bulk accept.
-- **Matching settings page** — edits the *matching configuration*: type groups, concepts,
+- **Matching settings page** (`matching-settings-page`, group editor: `type-group-editor`) — edits the *matching configuration*: type groups, concepts,
   coverage of the predicates in the data, a preview of the results, a JSON view, import and
   export.
 - **File viewer** (`/files`, also a dialog) — previews a local image, video, audio file or
@@ -327,16 +356,16 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   and IRI, *Same as*, type chips, then one *ontology tab* per DefinedOntology with the
   *mainProperties* and *other properties*. A value pointing to an entity is chosen in a
   list of the entities of the property's range, or created on the spot (*Create*).
-- **TypeSelectorDialog** (*New entity* / *Edit the types*, `create-entity`) — chooses the
+- **TypeSelectorDialog** (*New entity* / *Edit the types*, `type-selector-dialog`) — chooses the
   types of an entity, an ontology then a type (main types, used types, terminologies,
   others), at most one type per ontology; when creating an entity, also asks its name. It
   offers only the types of the *DefinedOntologies*: types of other ontologies are not
   available.
-- **PropertySelectorDialog** (*Add a property*, `rico-properties`) — offers the properties
+- **PropertySelectorDialog** (*Add a property*, `property-selector-dialog`) — offers the properties
   of the current tab's ontology whose domain is one of the entity's types or their
-  superclasses, minus the properties already present and those in *removeProperty*; it can
-  be filtered by kind of value (text, or entities of a given type).
-- **Choose a type** (`range-selection-dialog`) — asks which type to create when *Create* is
+  superclasses, minus the properties already present and those in *hiddenPropertyLocalNames*;
+  it can be filtered with the *value-kind filter*.
+- **Choose a type** (`range-type-choice-dialog`) — asks which type to create when *Create* is
   used on a property whose range allows several types.
 - **Ask about this project** (`nl-query-dialog`) — the *question* dialog: agent and API
   keys, question, *proposal*, *clarifications*, run or apply, history.
@@ -344,3 +373,16 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   *clusters*, and confirm a link change that has side effects on other links.
 - **Confirm dialog** — the shared confirmation before a deletion or another irreversible
   change.
+
+## Naming in the code
+
+The code is named after the concepts of this glossary (`EntitySummary`, `typeChips`,
+`rangeCandidatesOf`, `SparqlHandOff`…), with long explicit names. The Angular components
+follow the kind of screen they are:
+
+| Kind | Rule | Examples |
+|---|---|---|
+| Page (routed) | ends with `-page` / `PageComponent`, named after the page above | `projects-page`, `DataSourcesPageComponent` |
+| Dialog (opened with `MatDialog`) | ends with `-dialog` / `DialogComponent`, named after the dialog above | `type-selector-dialog`, `PropertySelectorDialogComponent` |
+| Part of a page | no suffix, or one saying what it is (`-list`, `-panel`, `-editor`, `-input`, `-badge`) | `entity-list`, `matching-review-panel`, `type-group-editor` |
+| Both a page and a dialog | no suffix | `file-viewer` |
