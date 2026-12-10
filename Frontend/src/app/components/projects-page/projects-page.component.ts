@@ -94,7 +94,6 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     if (!file || !this.projectAwaitingRdfFileImport) return;
     this.projectAwaitingRdfFileImport = null;
 
-
     this.isProjectRequestRunning = true;
 
     this.projectHttpService.importRdfFileIntoInternalSource(file).subscribe({
@@ -209,7 +208,6 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     }
   }
 
-
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   ngOnInit(): void {
@@ -257,7 +255,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     this.projectHttpService.getProjectsWithDetails()
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isProjectRequestRunning = false)))
       .subscribe({
-        next:  (list) => { this.allProjects = list; console.log("PROJECTS : ", list); this.filterAndSortProjects(); },
+        next:  (list) => { this.allProjects = list; this.filterAndSortProjects(); },
         error: () => {}
       });
 
@@ -288,7 +286,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
         );
       },
       error: (error : any) => {
-        console.log("Error :", error);
+        console.error("Update project failed:", error);
         this.snackBar.open(
           `Failed to update project : "${this.projectEditedInDetailPanel?.name}".`,
           'Close',
@@ -322,7 +320,6 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   private deleteProject(projectName: string): void {
     this.projectHttpService.deleteProject(projectName).subscribe({
       next: (response) => {
-        console.log('Success:', response);
             this.snackBar.open(
             "✅ Project was successfully deleted.",
             'Close',
@@ -376,7 +373,6 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
         error: () => {}
       });
   }
-
 
   // ── Modal ──────────────────────────────────────────────────────────────────
 
@@ -485,6 +481,5 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   copyToClipboard(value: string): void {
     navigator.clipboard.writeText(value);
   }
-
 
 }

@@ -17,19 +17,16 @@ export class DataSourceHttpService {
   public dataSources$ = this.dataSourcesSubject.asObservable();
 
   constructor(private http: HttpClient) {
-    console.log('🌐 DataSourceHttpService initialized');
   }
 
   /**
    * GET /data-sources - Liste toutes les sources
    */
   getAllDataSources(): Observable<DataSource[]> {
-    console.log('📡 GET /data-sources');
 
     return this.http.get<any[]>(this.dataSourcesApiUrl).pipe(
       map(dataSourceDtos => this.toDataSources(dataSourceDtos)),
       tap(dataSources => {
-        console.log('✅ Received sources:', dataSources);
         this.dataSourcesSubject.next(dataSources);
       }),
       catchError(this.toErrorWithBackendMessage)
@@ -40,7 +37,6 @@ export class DataSourceHttpService {
    * POST /data-sources/internal - Crée une source interne (the backend answers it)
    */
   createInternalSource(dataSourceFormValue: DataSourceFormValue): Observable<DataSource> {
-    console.log('📡 POST /data-sources/internal', dataSourceFormValue);
 
     const createInternalDataSourceRequest = {
       shortName: dataSourceFormValue.shortName,
@@ -51,13 +47,11 @@ export class DataSourceHttpService {
     return this.http.post<any>(`${this.dataSourcesApiUrl}/internal`, createInternalDataSourceRequest).pipe(
       map(dataSourceDto => this.toDataSource(dataSourceDto)),
       tap(created => {
-        console.log('✅ Internal source created:', created);
         this.reloadDataSources();
       }),
       catchError(this.toErrorWithBackendMessage)
     );
   }
-
 
   /**
   * POST /data-sources/external - Crée une source externe et l'importe : le fichier envoyé, sinon
@@ -65,7 +59,6 @@ export class DataSourceHttpService {
   * when there was nothing to import.
   */
   createExternalSource(request: CreateExternalDataSourceRequest): Observable<ImportResult | null> {
-    console.log('📡 POST /data-sources/external', request);
 
     const formData = new FormData();
 
@@ -97,7 +90,6 @@ export class DataSourceHttpService {
     ).pipe(
       map(importResult => importResult ?? null),
       tap(created => {
-        console.log('✅ External source created:', created);
         this.reloadDataSources();
       }),
       catchError(this.toErrorWithBackendMessage)
@@ -108,7 +100,6 @@ export class DataSourceHttpService {
    * PUT /data-sources/{shortName} - Modifie les métadonnées (the backend answers the updated source)
    */
   updateDataSource(shortName: string, dataSourceChanges: Partial<DataSource>, importerSettings?: ImporterSettings): Observable<DataSource> {
-    console.log(`📡 PUT /data-sources/${shortName}`, dataSourceChanges);
 
     const updateDataSourceRequest = {
       displayName: dataSourceChanges.displayName,
@@ -116,12 +107,10 @@ export class DataSourceHttpService {
       sourceLocation: dataSourceChanges.sourceLocation,
       ...(importerSettings ?? {})
     };
-    console.log('Payload envoyé:', updateDataSourceRequest);
 
     return this.http.put<any>(`${this.dataSourcesApiUrl}/${shortName}`, updateDataSourceRequest).pipe(
       map(dataSourceDto => this.toDataSource(dataSourceDto)),
       tap(updated => {
-        console.log('✅ Source updated:', updated);
         this.reloadDataSources();
       }),
       catchError(this.toErrorWithBackendMessage)
@@ -132,11 +121,9 @@ export class DataSourceHttpService {
    * DELETE /data-sources/{shortName} - Supprime la source
    */
   deleteDataSource(shortName: string): Observable<void> {
-    console.log(`📡 DELETE /data-sources/${shortName}`);
 
     return this.http.delete<void>(`${this.dataSourcesApiUrl}/${shortName}`).pipe(
       tap(() => {
-        console.log('✅ Source deleted');
         this.reloadDataSources();
       }),
       catchError(this.toErrorWithBackendMessage)
@@ -152,7 +139,6 @@ export class DataSourceHttpService {
    */
   syncExternalSource(shortName: string, uploadedRdfFile?: File, sourceLocation?: string,
                      importerSettings?: ImporterSettings): Observable<ImportResult> {
-    console.log(`📡 POST /data-sources/${shortName}/sync`, uploadedRdfFile?.name ?? '(no file)');
 
     // With a file: its bytes (and its path, to remember). Without: the path for the backend to
     // read, or nothing to re-read the recorded one. The importer settings, when given, are the
@@ -178,7 +164,6 @@ export class DataSourceHttpService {
 
     return this.http.post<ImportResult>(`${this.dataSourcesApiUrl}/${shortName}/sync`, body, { params }).pipe(
       tap(() => {
-        console.log('✅ Source synchronized');
         this.reloadDataSources();
       }),
       catchError(this.toErrorWithBackendMessage)
@@ -193,7 +178,6 @@ export class DataSourceHttpService {
   }
 
   private toDataSource(dataSourceDto: any): DataSource {
-    console.log('🔄 Mapping source from backend:', dataSourceDto);
 
     if (!dataSourceDto) {
       console.error('❌ Source is null or undefined');
@@ -223,14 +207,9 @@ export class DataSourceHttpService {
       defaultImportBaseIri: dataSourceDto.defaultImportBaseIri,
       lastImport: dataSourceDto.lastImport,
       lastSyncDate: dataSourceDto.lastSyncedAt ? new Date(dataSourceDto.lastSyncedAt) : undefined,
-      previousImportDates: dataSourceDto.previousSyncs ?
-        dataSourceDto.previousSyncs.map((importDate: string) => new Date(importDate)) : [],
       createdDate: dataSourceDto.createdAt ? new Date(dataSourceDto.createdAt) : undefined,
-      recordCount: dataSourceDto.recordCount,
       tripleCount: dataSourceDto.tripleCount
     };
-
-    console.log('✅ Mapped to frontend:', dataSource);
 
     return dataSource;
   }

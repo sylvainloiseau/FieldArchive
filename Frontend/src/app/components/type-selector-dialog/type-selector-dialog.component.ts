@@ -134,7 +134,6 @@ export class TypeSelectorDialogComponent implements OnInit {
     }
   }
 
-
   // ─── Ontology helpers ───────────────────────────────────────────────────────
 
   chooseOntology(ontologyCatalogEntryOrNullForCustom : any ){

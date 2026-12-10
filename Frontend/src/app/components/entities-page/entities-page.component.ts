@@ -136,7 +136,6 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
 
     this.ontologyHttpService.getOntologyCatalog().subscribe({
       next: (ontologyCatalog) => {
-        console.log("Ontology catalog ", ontologyCatalog);
         this.ontologyCatalog = this.sortTypeNavigatorSectionsByLocalName(ontologyCatalog);
         this.isOntologyCatalogLoaded = true;
         this.changeDetectorRef.markForCheck();
@@ -146,7 +145,6 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   }
 
   onEntityOpenRequested(entitySummary: EntitySummary) {
-    console.log('Received from child:', entitySummary);
     this.entitySummaryToOpen = { ...entitySummary }; // nouvelle ref
     this.openEntityEditorDialogForEntitySummary();
     this.changeDetectorRef.markForCheck();
@@ -168,7 +166,6 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
 
     this.entityHttpService.getUntypedEntitySummaries().subscribe({
       next: (untypedEntitySummaries) => {
-        console.log("Entities without a type ", " : ", untypedEntitySummaries);
         this.entitySummariesOfSelectedType = untypedEntitySummaries;
         this.areEntitySummariesLoading = false;
         this.changeDetectorRef.markForCheck();
@@ -187,7 +184,6 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     this.isUntypedEntitiesEntrySelected = false;
     this.entityHttpService.getEntitySummariesOfTypes(typeIri).subscribe({
       next: (entitySummaries) => {
-        console.log("Entities for type ", typeIri, " : ", entitySummaries);
         this.entitySummariesOfSelectedType = entitySummaries;
         this.areEntitySummariesLoading = false;
         this.changeDetectorRef.markForCheck();

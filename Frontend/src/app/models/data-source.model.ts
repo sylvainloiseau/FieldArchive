@@ -10,14 +10,12 @@ export interface DataSource {
   sourceType: 'INTERNAL' | 'EXTERNAL';
   createdDate?: Date;
   lastSyncDate?: Date;
-  previousImportDates?: Date[]; // never sent by the backend (see the plan's oddities)
   /** The recorded path or URL that the importer reads (external sources). */
   sourceLocation?: string;
   /** Display label of the importer: the plugin name, "RDF file", or the stored value without plugin. */
   importerLabel?: string;
   graphIRI?: string; // Named graph identifier (e.g. urn:datasource:shortName)
   isEditable?: boolean;
-  recordCount?: number; // never sent by the backend
   tripleCount?: number; // Number of RDF triples in the source's named graph
   // External sources: how they are imported
   importerId?: string; // a plugin name or 'rdf-file'; the stored value when no plugin has it

@@ -44,7 +44,8 @@ import { Router } from '@angular/router';
 export class DataSourcesPageComponent implements OnInit, OnDestroy {
   dataSources: DataSource[] = [];
   dataSourceInDetailPanel: DataSource | null = null;
-  shortNameOfDataSourceWithImportHistoryShown: string | null = null;
+  /** Whether the project has its internal data source (then only external sources can be created). */
+  hasInternalDataSource = false;
   
   isDataSourceFormShown = false;
   isEditingExistingDataSource = false;
@@ -337,7 +338,6 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     if (path) {
       this.dataSourceForm.patchValue({ sourceLocation: path });
     }
-    console.log('Selected file:', file.name, 'path:', path ?? '(unavailable)');
 
     // Editing: the picked file replaces the source's data now (Save only updates the metadata).
     const source = this.editedExternalDataSource();
@@ -370,6 +370,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(sources => {
         this.dataSources = sources;
+        this.hasInternalDataSource = sources.some(dataSource => dataSource.sourceType === 'INTERNAL');
       });
   }
  
@@ -385,6 +386,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (sources) => {
           this.dataSources = sources;
+        this.hasInternalDataSource = sources.some(dataSource => dataSource.sourceType === 'INTERNAL');
         },
         error: (error) => {
           this.showSnackbar('Erreur lors du chargement des sources', 'error');
@@ -401,12 +403,10 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     this.resetImporterPartOfForm();
  
     // Détermine le type par défaut selon la contrainte
-    if (!this.hasNoInternalDataSourceYet()) {
+    if (this.hasInternalDataSource) {
       this.dataSourceForm.reset({ sourceType: 'EXTERNAL', importerId: RDF_FILE_IMPORTER });
-      console.log('⚠️ Source INTERNAL existe → Formulaire en mode EXTERNAL');
     } else {
       this.dataSourceForm.reset({ sourceType: 'INTERNAL', importerId: RDF_FILE_IMPORTER });
-      console.log('✅ Aucune source INTERNAL → Formulaire en mode INTERNAL');
     }
   }
  
@@ -465,7 +465,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       const formValue = this.dataSourceForm.value;
       
       // Vérification contrainte INTERNAL
-      if (formValue.sourceType === 'INTERNAL' && !this.hasNoInternalDataSourceYet() && !this.isEditingExistingDataSource) {
+      if (formValue.sourceType === 'INTERNAL' && this.hasInternalDataSource && !this.isEditingExistingDataSource) {
         this.showSnackbar('An internal data source already exists.', 'error');
         return;
       }
@@ -500,7 +500,6 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       // this.showSnackbar(errorMessage, 'error');
     }
   }
-
 
   createDataSourceFromForm(dataSourceFormValue: DataSourceFormValue): void {
 
@@ -710,9 +709,6 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     this.dataSourceInDetailPanel = null;
   }
  
-  toggleImportHistory(sourceId: string): void {
-    this.shortNameOfDataSourceWithImportHistoryShown = this.shortNameOfDataSourceWithImportHistoryShown === sourceId ? null : sourceId;
-  }
  
   copyToClipboard(text: string | undefined): void {
     if (!text) return;
@@ -757,34 +753,22 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     });
   }
  
-  hasNoInternalDataSourceYet(): boolean {
-    const internalSources = this.dataSources.filter(s => 
-      s.sourceType?.toUpperCase() === 'INTERNAL'
-    );
-    console.log('Sources internes:', internalSources.length);
-    return internalSources.length === 0;
-  }
-
   toggleFilterMenu(): void {
     this.isFilterMenuShown = !this.isFilterMenuShown;
-    console.log('🔽 Menu filtre:', this.isFilterMenuShown ? 'ouvert' : 'fermé');
   }
 
   applyInternalOrExternalFilter(kind: 'ALL' | 'INTERNAL' | 'EXTERNAL'): void {
     this.internalOrExternalFilter = kind;
-    console.log('🔍 Filtre type:', kind);
   }
 
   applyImporterLabelFilter(importerLabel: string): void {
     this.importerLabelFilter = importerLabel;
-    console.log('🔍 Filtre outil:', importerLabel);
   }
 
   resetFilters(): void {
     this.internalOrExternalFilter = 'ALL';
     this.importerLabelFilter = 'ALL';
     this.dataSourceSearchText = '';
-    console.log('🔄 Filtres réinitialisés');
   }
 
   dataSourcesPassingFilters(): DataSource[] {
@@ -845,15 +829,15 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       s.shortName,
       s.displayName,
       s.sourceType,
+      s.importerLabel,
       s.isEditable ? 'Yes' : 'No',
       s.graphIRI
     ]);
     
     // Construction CSV
-    const csv = [
-      headers.join(','),
-      ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
-    ].join('\n');
+    // RFC 4180: every cell quoted, quotes doubled, CRLF line ends
+    const csvCell = (value: unknown) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+    const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     
     // Téléchargement
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
