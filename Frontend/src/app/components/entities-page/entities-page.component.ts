@@ -103,6 +103,15 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     ].filter(typeNavigatorSection => typeNavigatorSection.typeIris?.length);
   }
 
+  /**
+   * typeNavigatorSectionsOf builds new section objects on each change detection: without this,
+   * their buttons are recreated each time, and a type button under an open tooltip (whose
+   * animation runs change detection) is replaced before the click reaches it.
+   */
+  trackTypeNavigatorSectionByName(index: number, typeNavigatorSection: TypeNavigatorSection): string {
+    return typeNavigatorSection.name;
+  }
+
   private readonly typeLocalNameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
   /** Sorts the types of each TypeNavigator section (main / used / terminologies) by their local name, once at load. */

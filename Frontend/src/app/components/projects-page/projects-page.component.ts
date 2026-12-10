@@ -47,7 +47,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
   // ── Recherche / Tri ────────────────────────────────────────────────────────
   projectSearchText = '';
-  projectSortField: 'name' | 'created' | 'lastModified' = 'lastModified';
+  projectSortField: 'name' | 'created' | 'modified' = 'modified';
   isProjectSortAscending   = false;
 
   // ── Pagination ─────────────────────────────────────────────────────────────

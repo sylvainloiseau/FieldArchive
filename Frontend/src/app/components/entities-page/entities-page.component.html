@@ -20,7 +20,7 @@
           </button>
 
           <div *ngIf="isTypeNavigatorNodeExpanded(ontologyCatalogKeyValue.key)" class="ml-3 pl-2 border-l border-gray-200 mb-1">
-            <div *ngFor="let typeNavigatorSection of typeNavigatorSectionsOf(ontologyCatalogKeyValue.value)">
+            <div *ngFor="let typeNavigatorSection of typeNavigatorSectionsOf(ontologyCatalogKeyValue.value); trackBy: trackTypeNavigatorSectionByName">
               <!-- Section: main types, used types, main terminologies -->
               <button type="button"
                       class="w-full flex items-center gap-1 px-1 pt-1.5 pb-0.5 section-label hover:text-gray-700"
