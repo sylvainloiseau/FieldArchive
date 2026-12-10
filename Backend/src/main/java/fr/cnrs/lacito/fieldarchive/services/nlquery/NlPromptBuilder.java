@@ -172,7 +172,7 @@ public class NlPromptBuilder {
                 .append("> holds owl:sameAs links between IRIs of different sources that denote the same entity;"
                         + " use it to merge information across sources, never write to it\n");
         sb.append("- never touch: <").append(RdfContexts.CTX_META).append(">, <")
-                .append(projectService.getMetadataContext(projectName, SimpleValueFactory.getInstance()).stringValue())
+                .append(projectService.projectPropertyGraphCtx(projectName, SimpleValueFactory.getInstance()).stringValue())
                 .append("> (application metadata) and <").append(RdfContexts.CTX_ONTO_RICO).append("> (the RiC-O ontology itself)\n");
 
         sb.append("\n## Prefixes\n").append(Prefixes.declarations(profile.prefixes));

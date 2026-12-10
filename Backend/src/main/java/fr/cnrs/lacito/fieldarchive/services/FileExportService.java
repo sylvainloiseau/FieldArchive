@@ -89,7 +89,7 @@ public class FileExportService {
         String projectName = projectService.readCurrentProject().name;
         IRI ctxInternal = dsService.getGraphIri(projectName + "_internal"); // ✅
         IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
-        IRI ctxProjectMeta = projectService.getMetadataContext(projectName, vf); // ✅ ajouté
+        IRI projectPropertyGraph = projectService.projectPropertyGraphCtx(projectName, vf);
 
         try (RepositoryConnection conn = repo.getConnection()) {
             ZipOutputStream zip = new ZipOutputStream(zipOut);
@@ -101,7 +101,7 @@ public class FileExportService {
             writer.startRDF();
 
             try (RepositoryResult<Statement> statements =
-                         conn.getStatements(null, null, null, false, ctxInternal, ctxMeta, ctxProjectMeta,
+                         conn.getStatements(null, null, null, false, ctxInternal, ctxMeta, projectPropertyGraph,
                                  vf.createIRI(RdfContexts.CTX_MATCHING))) {
                 for (Statement st : statements) {
                     writer.handleStatement(st); // keep context — this is a quad export

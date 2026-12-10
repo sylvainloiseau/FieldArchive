@@ -57,16 +57,18 @@ public class ProjectService {
         this.events = events;
     }
 
-    private IRI projectIri(String projectName, ValueFactory vf) {
+    /** The project as an RDF subject ({@code app:/projects#<name>}), described in its project property graph. */
+    private IRI projectSubjectIri(String projectName, ValueFactory vf) {
         return vf.createIRI(RdfNamespaces.APP + "/projects#" + projectName);
     }
 
-    private IRI metadataCtx(String projectName, ValueFactory vf) {
-        return vf.createIRI(RdfNamespaces.APP + "/projects#" +projectName+"/metadata");
-    }
-
-    public IRI getMetadataContext(String projectName, ValueFactory vf) {
-        return metadataCtx(projectName, vf);
+    /**
+     * The project property graph ({@code app:/projects#<name>/metadata}): the project's name,
+     * description, dates and IRI prefix. Not the metadata graph ({@code RdfContexts.CTX_META}),
+     * which describes the data sources.
+     */
+    public IRI projectPropertyGraphCtx(String projectName, ValueFactory vf) {
+        return vf.createIRI(RdfNamespaces.APP + "/projects#" + projectName + "/metadata");
     }
 
     private final BuiltinOntologyService builtinOntologyService;
@@ -199,8 +201,8 @@ public class ProjectService {
         Repository repo = ProjectContext.getRepository();
         try (RepositoryConnection conn = repo.getConnection()) {
             ValueFactory vf = conn.getValueFactory();
-            IRI project = projectIri(projectName,vf);
-            IRI ctx = metadataCtx(projectName,vf);
+            IRI project = projectSubjectIri(projectName,vf);
+            IRI projectPropertyGraph = projectPropertyGraphCtx(projectName,vf);
 
             String now = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
             String today = LocalDate.now().toString();
@@ -208,29 +210,29 @@ public class ProjectService {
             conn.begin();
 
             // Type + label
-            conn.add(project, RDF.TYPE, TYPE_PROJECT, ctx);
-            conn.remove(project, RDFS.LABEL, null, ctx);
-            conn.add(project, RDFS.LABEL, vf.createLiteral(projectName), ctx);
+            conn.add(project, RDF.TYPE, TYPE_PROJECT, projectPropertyGraph);
+            conn.remove(project, RDFS.LABEL, null, projectPropertyGraph);
+            conn.add(project, RDFS.LABEL, vf.createLiteral(projectName), projectPropertyGraph);
 
             // created : si absent, on le met (on ne l’écrase pas)
-            boolean hasCreated = conn.hasStatement(project, DCTERMS.CREATED, null, false, ctx);
+            boolean hasCreated = conn.hasStatement(project, DCTERMS.CREATED, null, false, projectPropertyGraph);
             if (!hasCreated) {
-                conn.add(project, DCTERMS.CREATED, vf.createLiteral(today), ctx);
+                conn.add(project, DCTERMS.CREATED, vf.createLiteral(today), projectPropertyGraph);
             }
 
             // modified : mis à jour à chaque open
-            conn.remove(project, DCTERMS.MODIFIED, null, ctx);
-            conn.add(project, DCTERMS.MODIFIED, vf.createLiteral(now), ctx);
+            conn.remove(project, DCTERMS.MODIFIED, null, projectPropertyGraph);
+            conn.add(project, DCTERMS.MODIFIED, vf.createLiteral(now), projectPropertyGraph);
 
             // description : optionnel
             if (description != null) {
-                conn.remove(project, DCTERMS.DESCRIPTION, null, ctx);
-                conn.add(project, DCTERMS.DESCRIPTION, vf.createLiteral(description), ctx);
+                conn.remove(project, DCTERMS.DESCRIPTION, null, projectPropertyGraph);
+                conn.add(project, DCTERMS.DESCRIPTION, vf.createLiteral(description), projectPropertyGraph);
             }
 
             if (prefix != null) {
-                conn.remove(project, PROP_PREFIX, null, ctx);
-                conn.add(project, PROP_PREFIX, vf.createLiteral(prefix), ctx);
+                conn.remove(project, PROP_PREFIX, null, projectPropertyGraph);
+                conn.add(project, PROP_PREFIX, vf.createLiteral(prefix), projectPropertyGraph);
             }
 
             conn.commit();
@@ -288,9 +290,9 @@ public class ProjectService {
         try (RepositoryConnection conn = repo.getConnection()) {
             ValueFactory vf = conn.getValueFactory();
 
-            IRI oldProject = projectIri(oldName,vf);
-            IRI newProject = projectIri(newName,vf);
-            IRI ctx = metadataCtx(newName,vf);
+            IRI oldProject = projectSubjectIri(oldName,vf);
+            IRI newProject = projectSubjectIri(newName,vf);
+            IRI projectPropertyGraph = projectPropertyGraphCtx(newName,vf);
 
             conn.begin();
 
@@ -298,33 +300,33 @@ public class ProjectService {
             // 3) Copy ALL triples from old → new
             // ─────────────────────────────────────────────
             if (rename) {
-                try (var st = conn.getStatements(oldProject, null, null, ctx)) {
+                try (var st = conn.getStatements(oldProject, null, null, projectPropertyGraph)) {
                     while (st.hasNext()) {
                         var stmt = st.next();
-                        conn.add(newProject, stmt.getPredicate(), stmt.getObject(), ctx);
+                        conn.add(newProject, stmt.getPredicate(), stmt.getObject(), projectPropertyGraph);
                     }
                 }
 
                 // ─────────────────────────────────────────────
                 // 4) Delete old triples
                 // ─────────────────────────────────────────────
-                conn.remove(oldProject, null, null, ctx);
+                conn.remove(oldProject, null, null, projectPropertyGraph);
 
 
                 // ─────────────────────────────────────────────
                 // 5) Update label + modified
                 // ─────────────────────────────────────────────
-                conn.remove(newProject, RDFS.LABEL, null, ctx);
-                conn.add(newProject, RDFS.LABEL, vf.createLiteral(newName), ctx);
+                conn.remove(newProject, RDFS.LABEL, null, projectPropertyGraph);
+                conn.add(newProject, RDFS.LABEL, vf.createLiteral(newName), projectPropertyGraph);
             }
             String now = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
 
-            conn.remove(newProject, DCTERMS.MODIFIED, null, ctx);
-            conn.add(newProject, DCTERMS.MODIFIED, vf.createLiteral(now), ctx);
+            conn.remove(newProject, DCTERMS.MODIFIED, null, projectPropertyGraph);
+            conn.add(newProject, DCTERMS.MODIFIED, vf.createLiteral(now), projectPropertyGraph);
 
             if (newDescription != null) {
-                conn.remove(newProject, DCTERMS.DESCRIPTION, null, ctx);
-                conn.add(newProject, DCTERMS.DESCRIPTION, vf.createLiteral(newDescription), ctx);
+                conn.remove(newProject, DCTERMS.DESCRIPTION, null, projectPropertyGraph);
+                conn.add(newProject, DCTERMS.DESCRIPTION, vf.createLiteral(newDescription), projectPropertyGraph);
             }
             conn.commit();
         }
@@ -343,23 +345,23 @@ public class ProjectService {
 
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
             ValueFactory vf = conn.getValueFactory();
-            IRI project = projectIri(name,vf);
-            IRI ctx = metadataCtx(name,vf);
+            IRI project = projectSubjectIri(name,vf);
+            IRI projectPropertyGraph = projectPropertyGraphCtx(name,vf);
 
             // read description
-            try (var st = conn.getStatements(project, DCTERMS.DESCRIPTION, null, ctx)) {
+            try (var st = conn.getStatements(project, DCTERMS.DESCRIPTION, null, projectPropertyGraph)) {
                 dto.description = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
 
-            try (var st = conn.getStatements(project, DCTERMS.CREATED, null, ctx)) {
+            try (var st = conn.getStatements(project, DCTERMS.CREATED, null, projectPropertyGraph)) {
                 dto.createdAt = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
 
-            try (var st = conn.getStatements(project, DCTERMS.MODIFIED, null, ctx)) {
+            try (var st = conn.getStatements(project, DCTERMS.MODIFIED, null, projectPropertyGraph)) {
                 dto.modifiedAt = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
 
-            try (var st = conn.getStatements(project, PROP_PREFIX, null, ctx)) {
+            try (var st = conn.getStatements(project, PROP_PREFIX, null, projectPropertyGraph)) {
                 dto.iriPrefix = st.hasNext() ? st.next().getObject().stringValue() : null;
             }
         }
@@ -451,20 +453,20 @@ public class ProjectService {
     private void readMetadataFromRepo(Repository repo, String projectName, ProjectDto info) {
         try (RepositoryConnection conn = repo.getConnection()) {
             ValueFactory vf = conn.getValueFactory();
-            IRI project = projectIri(projectName,vf);   // même helper que upsertProjectMetadata
-            IRI ctx     = metadataCtx(projectName,vf);               // même helper que upsertProjectMetadata
+            IRI project = projectSubjectIri(projectName,vf);
+            IRI projectPropertyGraph = projectPropertyGraphCtx(projectName,vf);
 
-            info.description = getStringValue(conn, project, DCTERMS.DESCRIPTION, ctx);
-            info.createdAt = getStringValue(conn, project, DCTERMS.CREATED, ctx);
-            info.modifiedAt = getStringValue(conn, project, DCTERMS.MODIFIED, ctx);
-            info.iriPrefix = getStringValue(conn, project, PROP_PREFIX, ctx);
+            info.description = getStringValue(conn, project, DCTERMS.DESCRIPTION, projectPropertyGraph);
+            info.createdAt = getStringValue(conn, project, DCTERMS.CREATED, projectPropertyGraph);
+            info.modifiedAt = getStringValue(conn, project, DCTERMS.MODIFIED, projectPropertyGraph);
+            info.iriPrefix = getStringValue(conn, project, PROP_PREFIX, projectPropertyGraph);
 
         }
     }
 
     // ── Utilitaire : lit la valeur d'un triple comme String (null si absent) ────
-    private String getStringValue(RepositoryConnection conn, IRI subject, IRI predicate, IRI ctx) {
-        try (var result = conn.getStatements(subject, predicate, null, ctx)) {
+    private String getStringValue(RepositoryConnection conn, IRI subject, IRI predicate, IRI projectPropertyGraph) {
+        try (var result = conn.getStatements(subject, predicate, null, projectPropertyGraph)) {
             if (result.hasNext()) {
                 return result.next().getObject().stringValue();
             }
