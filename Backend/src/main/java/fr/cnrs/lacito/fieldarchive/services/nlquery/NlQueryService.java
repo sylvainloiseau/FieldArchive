@@ -123,7 +123,7 @@ public class NlQueryService {
         List<QuestionClarificationDto> clarifications = req.clarifications != null ? req.clarifications : List.of();
 
         try {
-            IRI internalGraph = dsService.getGraphIri(ProjectContext.getProjectName() + "_internal");
+            IRI internalGraph = dsService.internalDataSourceGraphIri();
             if (agent instanceof DirectAgent direct) {
                 Guard guard = new Guard(req.translationRequestId, 60, agent.label());
                 DirectAgent.DirectAnswer answer = direct.translate(req.question, clarifications);

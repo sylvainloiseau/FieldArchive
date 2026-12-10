@@ -413,8 +413,7 @@ public class DataSourceService {
         requireProjectOpen();
         validateShortName(shortName);
         // RÈGLE MÉTIER : la source interne ne peut pas être supprimée
-        String internalShortName = projectService.readCurrentProject().name + "_internal";
-        if (internalShortName.equalsIgnoreCase(shortName)) {
+        if (internalDataSourceShortName().equalsIgnoreCase(shortName)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "La source interne ne peut pas être supprimée"
@@ -806,6 +805,39 @@ public class DataSourceService {
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /**
+     * The descriptor (subject in {@code CTX_META}) of the project's internal data source, found by
+     * its kind ({@code app:sourceType "internal"}); null when the project has none yet. Never derive
+     * it from the project name: a renamed project keeps the internal source it was created with.
+     */
+    public static IRI internalDataSourceDescriptor(RepositoryConnection conn) {
+        IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
+        IRI sourceType = vf.createIRI(RdfNamespaces.APP, "sourceType");
+        try (var statements = conn.getStatements(null, sourceType,
+                vf.createLiteral(DataSourceKind.INTERNAL.storedValue()), false, ctxMeta)) {
+            for (Statement statement : statements) {
+                if (statement.getSubject() instanceof IRI descriptor) return descriptor;
+            }
+        }
+        return null;
+    }
+
+    /** The short name of the internal data source (see {@link #internalDataSourceDescriptor}). */
+    public String internalDataSourceShortName() {
+        requireProjectOpen();
+        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+            IRI descriptor = internalDataSourceDescriptor(conn);
+            String shortName = descriptor == null ? null : getLiteral(conn, descriptor, pShortName(), metaCtx());
+            if (shortName == null) throw new NotFoundException("The project has no internal data source.");
+            return shortName;
+        }
+    }
+
+    /** The named graph of the internal data source. */
+    public IRI internalDataSourceGraphIri() {
+        return getGraphIri(internalDataSourceShortName());
     }
 
     public IRI getGraphIri(String shortName) {

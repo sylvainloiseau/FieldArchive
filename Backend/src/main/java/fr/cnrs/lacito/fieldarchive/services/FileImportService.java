@@ -64,7 +64,7 @@ public class FileImportService {
         String projectName = projectService.readCurrentProject().name;
         IRI ctxName;
         if (graphName == null || graphName.isEmpty()) {
-            ctxName = dsService.getGraphIri(projectName + "_internal");
+            ctxName = dsService.internalDataSourceGraphIri();
         } else {
             ctxName = dsService.getGraphIri(graphName);
         }

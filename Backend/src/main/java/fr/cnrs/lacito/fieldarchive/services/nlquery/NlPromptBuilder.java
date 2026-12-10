@@ -161,7 +161,7 @@ public class NlPromptBuilder {
         StringBuilder sb = new StringBuilder("# This project\n");
         sb.append("Project: ").append(projectName).append('\n');
 
-        String internal = dsService.getGraphIri(projectName + "_internal").stringValue();
+        String internal = dsService.internalDataSourceGraphIri().stringValue();
         sb.append("\n## Graphs\n");
         sb.append("- internal graph (the only one you may write to): <").append(internal).append(">\n");
         for (DataSourceDto ds : dsService.listDataSources()) {

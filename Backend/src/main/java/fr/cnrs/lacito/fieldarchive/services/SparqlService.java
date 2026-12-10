@@ -64,7 +64,7 @@ public class SparqlService {
         }
 
         Repository repo = ProjectContext.getRepository();
-        IRI internalCtx = dsService.getGraphIri(ProjectContext.getProjectName() + "_internal");
+        IRI internalCtx = dsService.internalDataSourceGraphIri();
 
         try (RepositoryConnection conn = repo.getConnection()) {
 

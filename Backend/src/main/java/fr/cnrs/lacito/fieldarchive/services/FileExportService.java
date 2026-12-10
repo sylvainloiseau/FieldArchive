@@ -54,7 +54,7 @@ public class FileExportService {
         }
 
         String projectName = projectService.readCurrentProject().name;
-        IRI ctxInternal = dsService.getGraphIri(projectName + "_internal"); // ✅ idem
+        IRI ctxInternal = dsService.internalDataSourceGraphIri();
 
         try (RepositoryConnection conn = repo.getConnection()) {
             RDFWriter writer = Rio.createWriter(RDFFormat.TURTLE, out);
@@ -87,7 +87,7 @@ public class FileExportService {
         }
 
         String projectName = projectService.readCurrentProject().name;
-        IRI ctxInternal = dsService.getGraphIri(projectName + "_internal"); // ✅
+        IRI ctxInternal = dsService.internalDataSourceGraphIri();
         IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
         IRI projectPropertyGraph = projectService.projectPropertyGraphCtx(projectName, vf);
 

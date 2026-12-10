@@ -3,6 +3,7 @@ package fr.cnrs.lacito.fieldarchive.services.nlquery;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceDto;
+import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 import fr.cnrs.lacito.fieldarchive.services.DataSourceService;
 import fr.cnrs.lacito.fieldarchive.services.InternalDataBookkeeping;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
@@ -112,10 +113,9 @@ public class UsageProfileService {
     /** Data graphs: the internal and external data sources, never the metadata or ontology graphs. */
     private Map<String, String> dataGraphs() {
         Map<String, String> graphToSource = new LinkedHashMap<>();
-        String internal = ProjectContext.getProjectName() + "_internal";
         for (DataSourceDto ds : dsService.listDataSources()) {
             if (ds.graphIri == null) continue;
-            graphToSource.put(ds.graphIri, internal.equals(ds.shortName) ? "internal" : ds.shortName);
+            graphToSource.put(ds.graphIri, ds.kind == DataSourceKind.INTERNAL ? "internal" : ds.shortName);
         }
         return graphToSource;
     }

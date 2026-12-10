@@ -100,7 +100,7 @@ public class BuiltinAgent implements DirectAgent {
         final String question;
         final List<QuestionClarificationDto> clarifications;
         final UsageProfileService.Profile profile = usageProfile.profile();
-        final IRI internal = dsService.getGraphIri(ProjectContext.getProjectName() + "_internal");
+        final IRI internal = dsService.internalDataSourceGraphIri();
         final List<String> lookups = new ArrayList<>();
         final Set<String> usedNamespaces = new LinkedHashSet<>();
 

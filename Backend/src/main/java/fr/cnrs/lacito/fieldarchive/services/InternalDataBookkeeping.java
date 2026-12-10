@@ -37,8 +37,8 @@ public class InternalDataBookkeeping {
     /** Refreshes the internal data source's modification date. */
     public void touchInternalDataSource(RepositoryConnection conn) {
         IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
-        String projectName = ProjectContext.getProjectName();
-        IRI ds = vf.createIRI(RdfNamespaces.APP + "/datasource/" + projectName + "_internal");
+        IRI ds = DataSourceService.internalDataSourceDescriptor(conn);
+        if (ds == null) return;
 
         String now = OffsetDateTime.now().toString();
         conn.remove(ds, pModified(), null, ctxMeta);

@@ -61,8 +61,7 @@ public class RdfEntityService {
         this.events = events;
     }
     private IRI internalCtx() {
-        String projectName = projectService.readCurrentProject().name;
-        return dsService.getGraphIri(projectName + "_internal");
+        return dsService.internalDataSourceGraphIri();
     }
 
     private static final Map<String, String> PREFIX = Map.of(
