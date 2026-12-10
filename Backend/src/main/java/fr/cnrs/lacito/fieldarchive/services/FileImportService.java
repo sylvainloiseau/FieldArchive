@@ -153,7 +153,7 @@ public class FileImportService {
         }
 
         // 1) Create a new empty repo (fails if already exists)
-        projectService.initEmptyProjectRepository(projectName, true);
+        projectService.initEmptyProjectRepository(projectName);
 
         Repository repo = ProjectContext.getRepository();
 

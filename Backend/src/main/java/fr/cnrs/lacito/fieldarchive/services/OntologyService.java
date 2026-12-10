@@ -19,6 +19,8 @@ import org.eclipse.rdf4j.repository.RepositoryResult;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.RDFParseException;
 import org.eclipse.rdf4j.rio.Rio;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +33,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class OntologyService {
+
+    private static final Logger log = LoggerFactory.getLogger(OntologyService.class);
 
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
 
@@ -113,12 +117,11 @@ public class OntologyService {
         try (InputStream is = resource.getInputStream()) {
             return Optional.of(Rio.parse(is, "", format));
         } catch (RDFParseException e) {
-            System.err.println("WARNING: ontology file '" + classpathFile + "' could not be parsed as "
-                    + format.getName() + " (line " + e.getLineNumber() + ", column " + e.getColumnNumber() + "): "
-                    + e.getMessage() + owlXmlHint(resource));
+            log.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", classpathFile,
+                    format.getName(), e.getLineNumber(), e.getColumnNumber(), e.getMessage(), owlXmlHint(resource));
             return Optional.empty();
         } catch (Exception e) {
-            System.err.println("WARNING: ontology file '" + classpathFile + "' could not be read: " + e.getMessage());
+            log.warn("Ontology file '{}' could not be read: {}", classpathFile, e.getMessage());
             return Optional.empty();
         }
     }
@@ -237,13 +240,6 @@ public class OntologyService {
                         t -> normalizeNamespace(extractPrefix(t)),
                         Collectors.mapping(Function.identity(), Collectors.toList())
                 ));
-
-        // print
-        grouped.forEach((prefix, list) -> {
-            System.out.println(prefix + " :");
-            list.forEach(v -> System.out.println("   - " + v));
-        });
-
 
         Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
         Map<String, OntologyCatalogEntryDto> ontologyCatalog = new HashMap<>();

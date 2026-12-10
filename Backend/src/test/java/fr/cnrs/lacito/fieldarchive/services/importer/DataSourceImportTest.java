@@ -254,6 +254,26 @@ class DataSourceImportTest {
     }
 
     @Test
+    void editingASourceKeepsItsLastSyncDate() throws Exception {
+        Path ttl = Files.writeString(tmp.resolve("e.ttl"), "<http://ex.org/a> <http://ex.org/p> 1 .");
+        CreateExternalDataSourceRequest req = new CreateExternalDataSourceRequest();
+        req.setShortName("edited");
+        req.setSourceLocation(ttl.toString());
+        service.createExternalDataSource(req, null);
+        String lastSyncedAt = service.getDataSource("edited").lastSyncedAt;
+        assertThat(lastSyncedAt).isNotNull();
+
+        Thread.sleep(5);
+        UpdateDataSourceRequest description = new UpdateDataSourceRequest();
+        description.setDescription("A new description");
+        service.updateDataSource("edited", description);
+
+        DataSourceDto edited = service.getDataSource("edited");
+        assertThat(edited.description).isEqualTo("A new description");
+        assertThat(edited.lastSyncedAt).isEqualTo(lastSyncedAt);
+    }
+
+    @Test
     void storedValuesWithoutPluginAreReportedMissing() throws Exception {
         Path ttl = Files.writeString(tmp.resolve("g.ttl"), "<http://ex.org/a> <http://ex.org/p> 1 .");
         CreateExternalDataSourceRequest req = new CreateExternalDataSourceRequest();

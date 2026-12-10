@@ -235,7 +235,6 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     this.newProjectForm = this.formBuilder.group({
       projectName: ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9_-]+$/)]],
       description: [''],
-      isStoredOnDisk: [true],
       iriPrefix:   ['http://fr.cnrs.lacito.FieldArchive/', [Validators.required, Validators.pattern(/^(https?:\/\/)?([\da-z\.-]+)\.([a-z]{2,6})([\/\w \.-]*)*\/?$/)]]
     });
   }
@@ -338,7 +337,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     if (!project.name || this.isProjectRequestRunning) return;
     this.isProjectRequestRunning = true;
 
-    this.projectHttpService.openProject({ projectName: project.name, isStoredOnDisk: true, iriPrefix: project.iriPrefix })
+    this.projectHttpService.openProject({ projectName: project.name, iriPrefix: project.iriPrefix })
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isProjectRequestRunning = false)))
       .subscribe({
         next:  () => this.router.navigate(['/entities']),
@@ -363,7 +362,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
   openNewProjectModal(): void {
     this.newProjectForm.reset(
-      { isStoredOnDisk: true, projectName: '', description: '', iriPrefix: 'http://fr.cnrs.lacito.FieldArchive/' }
+      { projectName: '', description: '', iriPrefix: 'http://fr.cnrs.lacito.FieldArchive/' }
     );
     this.isNewProjectModalShown = true;
   }
@@ -374,10 +373,10 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
   createProjectFromForm(): void {
     if (!this.newProjectForm.valid || this.isProjectRequestRunning) return;
-    const { projectName, description, isStoredOnDisk, iriPrefix } = this.newProjectForm.value;
+    const { projectName, description, iriPrefix } = this.newProjectForm.value;
     this.isProjectRequestRunning = true;
 
-    this.projectHttpService.createProject({ projectName, description, isStoredOnDisk, iriPrefix })
+    this.projectHttpService.createProject({ projectName, description, iriPrefix })
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isProjectRequestRunning = false)))
       .subscribe({
         next:  () => { this.closeNewProjectModal(); this.reloadProjectsAndActiveProject() },

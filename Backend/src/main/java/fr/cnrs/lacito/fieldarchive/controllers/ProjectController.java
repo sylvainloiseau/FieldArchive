@@ -45,12 +45,12 @@ public class ProjectController {
     /** Creates a project and opens it. */
     @PostMapping
     public ProjectDto createProject(@RequestBody OpenOrCreateProjectRequest request) {
-        return projectService.createProject(request.projectName, request.isStoredOnDisk, request.description, request.iriPrefix);
+        return projectService.createProject(request.projectName, request.description, request.iriPrefix);
     }
 
     @PostMapping("/open")
     public ProjectDto openProject(@RequestBody OpenOrCreateProjectRequest request) {
-        return projectService.openProject(request.projectName, request.isStoredOnDisk, request.description, request.iriPrefix);
+        return projectService.openProject(request.projectName, request.description, request.iriPrefix);
     }
 
     @PostMapping("/close")

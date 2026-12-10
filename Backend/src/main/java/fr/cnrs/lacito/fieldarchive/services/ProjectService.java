@@ -71,7 +71,7 @@ public class ProjectService {
 
     private final BuiltinOntologyService builtinOntologyService;
 
-    public void initEmptyProjectRepository(String name, boolean persistent) {
+    public void initEmptyProjectRepository(String name) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Project's name should not be empty !");
         }
@@ -83,12 +83,12 @@ public class ProjectService {
 
         ProjectContext.close();
 
-        Repository repo = createRepository(name, persistent);
+        Repository repo = createRepository(name);
         repo.init();
         ProjectContext.set(repo, name);
     }
 
-    public ProjectDto createProject(String name, boolean persistent, String description, String prefix) {
+    public ProjectDto createProject(String name, String description, String prefix) {
 
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Project's name should not be empty !");
@@ -98,7 +98,7 @@ public class ProjectService {
         ProjectContext.close();
 
         // 2) Créer / ouvrir le store
-        Repository repo = createRepository(name, persistent);
+        Repository repo = createRepository(name);
         repo.init();
         ProjectContext.set(repo, name);
 
@@ -127,7 +127,7 @@ public class ProjectService {
     /**
      * Ouvre (ou crée) le repository RDF4J du projet et écrit les métadonnées du projet en RDF.
      */
-    public ProjectDto openProject(String name, boolean persistent, String description, String prefix) {
+    public ProjectDto openProject(String name, String description, String prefix) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Project's name should not be empty !");
         }
@@ -136,7 +136,7 @@ public class ProjectService {
         ProjectContext.close();
 
         // 2) Créer / ouvrir le store
-        Repository repo = createRepository(name, persistent);
+        Repository repo = createRepository(name);
         repo.init();
         ProjectContext.set(repo, name);
 
@@ -156,9 +156,9 @@ public class ProjectService {
         }
     }
 
-    private Repository createRepository(String projectName, boolean persistent) {
-        // Ici on persiste sur disque (NativeStore). persistent=false pourrait être MemoryStore,
-        File dir = projectsDirectory.getPublicPath().resolve(projectName).resolve("store").toFile(); // ✅
+    /** The project's NativeStore, in projects/<projectName>/store (a project is a directory with a store/). */
+    private Repository createRepository(String projectName) {
+        File dir = projectsDirectory.getPublicPath().resolve(projectName).resolve("store").toFile();
         dir.mkdirs();
         return new SailRepository(new NativeStore(dir));
     }
@@ -281,7 +281,7 @@ public class ProjectService {
         ProjectContext.close();
 
         String activeName = rename ? newName : oldName;
-        Repository repo = createRepository(activeName, true);
+        Repository repo = createRepository(activeName);
         repo.init();
         ProjectContext.set(repo, newName);
 

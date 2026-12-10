@@ -401,11 +401,7 @@ public class DataSourceService {
                 replaceLiteral(conn, ds, pImportBaseIri(), blankToNull(req.getImportBaseIri()), ctxMeta);
             }
 
-            // Mise à jour automatique de la date de modification
-            String now = OffsetDateTime.now().toString();
-            conn.remove(ds, pLastSync(), null, ctxMeta);
-            conn.add(ds, pLastSync(), vf.createLiteral(now), ctxMeta);
-
+            // app:lastSync is not touched: it is the date of the last import, written only by an import.
             conn.commit();
         }
     }

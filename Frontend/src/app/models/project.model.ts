@@ -17,7 +17,6 @@ export interface ProjectDto {
 /** Body of POST /projects (create) and POST /projects/open. */
 export interface OpenOrCreateProjectRequest {
   projectName: string;
-  isStoredOnDisk?: boolean;
   description?: string;
   iriPrefix: string;
 }

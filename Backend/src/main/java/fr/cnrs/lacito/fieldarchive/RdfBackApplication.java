@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -27,7 +28,7 @@ public class RdfBackApplication {
             throw new IllegalStateException("Cannot create projects directory : " + projectsPath, e);
         }
 
-        System.out.println("Projects directory: " + projectsPath);
+        LoggerFactory.getLogger(RdfBackApplication.class).info("Projects directory: {}", projectsPath);
     }
 
 }
