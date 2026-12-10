@@ -108,8 +108,12 @@ export class DataMatchingPageComponent implements OnInit {
         const sourcePairToSelect = overview.sourcePairs.find(sourcePair =>
           (sourcePair.dataSourceShortNameA === dataSourceShortNameA && sourcePair.dataSourceShortNameB === dataSourceShortNameB)
           || (sourcePair.dataSourceShortNameA === dataSourceShortNameB && sourcePair.dataSourceShortNameB === dataSourceShortNameA));
-        this.selectedSourcePair = sourcePairToSelect ?? this.selectedSourcePair ?? null;
-        if (sourcePairToSelect) this.selectedSourcePair = sourcePairToSelect;
+        // A pair no longer in the overview (a source deleted) is no longer selected.
+        const wasSourcePairSelected = this.selectedSourcePair !== null;
+        this.selectedSourcePair = sourcePairToSelect ?? null;
+        if (wasSourcePairSelected && !sourcePairToSelect) {
+          this.router.navigate([], { queryParams: { a: null, b: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        }
       },
       error: err => {
         this.isLoading = false;

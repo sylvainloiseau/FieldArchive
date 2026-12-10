@@ -260,8 +260,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   for one when there are several.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
   (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,
-  properties and *class hierarchy*. It feeds the TypeNavigator and the entity editor. Not to be confused with the
-  ontology *labels* (namespace → short name).
+  properties and *class hierarchy*. It feeds the TypeNavigator and the entity editor; an ontology's
+  displayed name is its `name` in `configuration.json`.
 
 ## Data matching
 

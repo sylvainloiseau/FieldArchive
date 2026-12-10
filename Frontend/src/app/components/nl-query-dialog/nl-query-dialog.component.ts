@@ -240,10 +240,6 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
     this.areBuiltinAgentExamplesShown = false;
   }
 
-  switchToAgent(agentId: string): void {
-    this.selectAgent(agentId);
-  }
-
   // =========================
   //  Running
   // =========================
