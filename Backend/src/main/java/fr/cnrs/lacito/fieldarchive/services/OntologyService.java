@@ -59,7 +59,7 @@ public class OntologyService {
 //    }
 
     private List<Map<String, String>> loadDefinedTypesFromFile(String classpathFile, String namespacePrefix) {
-        Model model = parseOntologyModel(classpathFile).orElse(null);
+        Model model = parseOntologyModel(classpathFile, namespacePrefix).orElse(null);
         if (model == null) {
             return List.of();
         }
@@ -106,7 +106,11 @@ public class OntologyService {
      * unsupported ontology file never prevents the application from starting or from serving
      * the other, well-formed ontologies.
      */
-    private Optional<Model> parseOntologyModel(String classpathFile) {
+    /**
+     * Parses an ontology file. The namespace is the base IRI: a file using relative IRIs (bio.rdf
+     * has rdf:about="") cannot be parsed against an empty base.
+     */
+    private Optional<Model> parseOntologyModel(String classpathFile, String namespace) {
         ClassPathResource resource = new ClassPathResource(classpathFile);
         if (!resource.exists()) {
             return Optional.empty(); // no local definition shipped for this ontology, nothing to add
@@ -115,7 +119,7 @@ public class OntologyService {
         RDFFormat format = Rio.getParserFormatForFileName(classpathFile).orElse(RDFFormat.RDFXML);
 
         try (InputStream is = resource.getInputStream()) {
-            return Optional.of(Rio.parse(is, "", format));
+            return Optional.of(Rio.parse(is, normalizeNamespace(namespace), format));
         } catch (RDFParseException e) {
             log.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", classpathFile,
                     format.getName(), e.getLineNumber(), e.getColumnNumber(), e.getMessage(), owlXmlHint(resource));
@@ -364,7 +368,7 @@ public class OntologyService {
             String file = (String) ontologyData.get("file");
             if (file == null || file.isBlank()) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            Model model = parseOntologyModel(file).orElse(null);
+            Model model = parseOntologyModel(file, p).orElse(null);
             if (model == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
             return OntologySchemaExtractor.extract(model, normalizeNamespace(p));
