@@ -43,7 +43,7 @@
         (change)="onBackupZipChosen($event)"
       />
       <button
-        (click)="chooseBackupZipToImport($event)"
+        (click)="chooseBackupZipToImport()"
         class="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all text-sm font-medium shadow-sm hover:shadow-md transform hover:scale-105 duration-200">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -480,23 +480,12 @@
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-2">Project name</label>
         <div class="relative w-full">
-          @if (projectEditedInDetailPanel.name === activeProject?.name) {
           <input
             class="w-full p-3 pr-10 bg-gray-50 border border-gray-200 rounded-lg
                   focus:outline-none focus:ring-0 focus:border-gray-200"
             type="text"
-            (ngModelChange)="publishEditedProjectAsActiveProject(projectEditedInDetailPanel)"
             [(ngModel)]="projectEditedInDetailPanel.name"
           />
-          }
-          @else {
-            <input
-              class="w-full p-3 pr-10 bg-gray-50 border border-gray-200 rounded-lg
-                    focus:outline-none focus:ring-0 focus:border-gray-200"
-              type="text"
-              [(ngModel)]="projectEditedInDetailPanel.name"
-            />
-          }
 
           <button
             (click)="copyToClipboard(projectEditedInDetailPanel.name ?? '')"

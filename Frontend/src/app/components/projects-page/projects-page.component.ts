@@ -61,9 +61,9 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   @ViewChild('internalSourceRdfFileInput') internalSourceRdfFileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('backupZipFileInput') backupZipFileInput!: ElementRef<HTMLInputElement>;
 
-  private projectAwaitingRdfFileImport: any | null = null;
+  private projectAwaitingRdfFileImport: ProjectDto | null = null;
 
-  chooseRdfFileToImportIntoInternalSource(project: any): void {
+  chooseRdfFileToImportIntoInternalSource(project: ProjectDto): void {
     if (this.activeProject?.name !== project.name) {
       // Import writes into the currently open repository — enforce that here
       // rather than letting the backend fail with a confusing "no project open" error.
@@ -79,6 +79,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file || !this.projectAwaitingRdfFileImport) return;
+    this.projectAwaitingRdfFileImport = null;
 
 
     this.isProjectRequestRunning = true;
@@ -119,8 +120,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  chooseBackupZipToImport(clickEventPassedAsProject: any): void {
-    this.projectAwaitingRdfFileImport = clickEventPassedAsProject;
+  chooseBackupZipToImport(): void {
     this.backupZipFileInput.nativeElement.value = '';
     this.backupZipFileInput.nativeElement.click();
   }
@@ -256,16 +256,14 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
   // ── Actions projet ─────────────────────────────────────────────────────────
 
-  publishEditedProjectAsActiveProject(project: ProjectDto): void {
-    console.log("CHANGED PROJECT : ", project);
-    this.projectHttpService.publishActiveProject(project);
-    this.projectEditedInDetailPanel = structuredClone(project);
-  }
-
   updateProject(): void {
     if (!this.projectEditedInDetailPanel || !this.projectAsLoadedInDetailPanel || this.isProjectRequestRunning) return;
     this.projectHttpService.updateProjectNameAndDescription(this.projectAsLoadedInDetailPanel.name!, { newProjectName: this.projectEditedInDetailPanel.name!, description: this.projectEditedInDetailPanel.description! }).subscribe({
-      next: () => {
+      next: (updatedProject) => {
+        // The panel now holds the saved project: a second save starts from the new name.
+        this.projectAsLoadedInDetailPanel = structuredClone(updatedProject);
+        this.projectEditedInDetailPanel = structuredClone(updatedProject);
+        this.reloadProjectsAndActiveProject();
         this.snackBar.open(
           "✅ Project was successfully updated.",
           'Close',

@@ -6,6 +6,7 @@ import { ProjectDto, OpenOrCreateProjectRequest, UpdateProjectRequest } from '..
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { ImportResult } from '../models/importer.model';
+import { backendErrorMessageOf } from '../shared/utils/backend-error-message';
 
 @Injectable({
   providedIn: 'root'
@@ -94,15 +95,10 @@ export class ProjectHttpService {
     );
   }
 
-  publishActiveProject(project: ProjectDto | null): void {
-    this.activeProjectSubject.next(project);
-  }
-
   private showErrorAndRethrow(httpError: HttpErrorResponse, fallbackMessage: string): Observable<never> {
-    let errorMessage = fallbackMessage;
-    if (httpError.status === 400) errorMessage = 'Name of project is invalid or already exists';
-    else if (httpError.status === 0) errorMessage = 'Impossible to reach the server.';
-    else if (httpError.error?.detail) errorMessage = httpError.error.detail;
+    const errorMessage = httpError.status === 0
+      ? 'Impossible to reach the server.'
+      : backendErrorMessageOf(httpError, fallbackMessage);
 
     this.snackBar.open(errorMessage, 'Fermer', {
       duration: 5000, panelClass: ['snackbar-error']
