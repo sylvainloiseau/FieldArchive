@@ -2,8 +2,11 @@ name: Release
 
 on:
   push:
+    # Only version tags start a release: vMAJOR.MINOR.PATCH, optionally with a pre-release
+    # suffix (v0.0.6-beta.1). Any other tag (v0.0.3b, v0.O.2…) does not start the workflow.
     tags:
-      - 'v*'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
 
 permissions:
   contents: write
@@ -65,6 +68,13 @@ jobs:
       - name: Install frontend dependencies
         shell: bash
         run: npm ci --prefix Frontend
+
+      # electron-builder names the files and the app after package.json's version: set it to the
+      # tag without its leading "v" (v0.0.5 -> 0.0.5), in this checkout only (no commit, no tag).
+      # The tag filter of `on.push.tags` already guarantees a semver version here.
+      - name: Set the app version from the tag
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
       - name: generate App
         shell: bash
