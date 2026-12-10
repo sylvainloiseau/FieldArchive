@@ -198,8 +198,7 @@ export class EntityEditorDialogComponent implements OnInit {
       width: '600px',
       data: {
         typeChipsToEdit: currentTypeChips,
-        ontologyCatalog: this.ontologyCatalog,
-        isEditingTypesOfExistingEntity: true
+        ontologyCatalog: this.ontologyCatalog
       } as TypeSelectorDialogData
     });
     typeSelectorDialogRef.afterClosed().subscribe((editedTypeChips: TypeChip[] | undefined) => {
@@ -356,7 +355,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   this.matDialog.open(TypeSelectorDialogComponent, {
     width: '600px',
     data: {
-      fixedTypeIriOfNewEntity: rangeTypeIri,
+      typeIriOfNewEntity: rangeTypeIri,
       ontologyCatalog: this.ontologyCatalog
     } as TypeSelectorDialogData
   }).afterClosed().subscribe((createdEntity: any) => {

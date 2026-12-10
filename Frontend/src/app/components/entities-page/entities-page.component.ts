@@ -1,13 +1,14 @@
 import {ChangeDetectionStrategy,ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
-import { CommonModule, KeyValue } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { trigger, transition, style, animate } from '@angular/animations';
 
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { EntitySummary } from '../../models/entity-summary.model';
+import { RICO_NAMESPACE, normalizedNamespace, ricoFirstThenByName, localNameOfIri } from '../../models/type-chip.model';
 
 import { EntityListComponent } from '../entity-list/entity-list.component';
 
@@ -85,7 +86,7 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   isTypeNavigatorNodeExpanded(navigatorKey: string): boolean {
     if (navigatorKey.includes('|')) return !this.typeNavigatorKeysCollapsedByUser.has(navigatorKey);
     return this.typeNavigatorKeysExpandedByUser.has(navigatorKey)
-      || (navigatorKey.startsWith(this.RICO_NAMESPACE_WITHOUT_HASH) && !this.typeNavigatorKeysCollapsedByUser.has(navigatorKey));
+      || (normalizedNamespace(navigatorKey) === RICO_NAMESPACE && !this.typeNavigatorKeysCollapsedByUser.has(navigatorKey));
   }
 
   toggleTypeNavigatorNode(navigatorKey: string): void {
@@ -93,8 +94,6 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     if (isExpanded) { this.typeNavigatorKeysExpandedByUser.delete(navigatorKey); this.typeNavigatorKeysCollapsedByUser.add(navigatorKey); }
     else { this.typeNavigatorKeysCollapsedByUser.delete(navigatorKey); this.typeNavigatorKeysExpandedByUser.add(navigatorKey); }
   }
-
-  private readonly RICO_NAMESPACE_WITHOUT_HASH = 'https://www.ica.org/standards/RiC/ontology';
 
   /** The non-empty sections of an ontology in the TypeNavigator, in display order. */
   typeNavigatorSectionsOf(ontologyCatalogEntry: any): TypeNavigatorSection[] {
@@ -120,30 +119,14 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     return ontologyCatalog;
   }
 
-  localNameOfIri(iri : any ) : string {
-    if (iri === null ) return "" ;
-    if (iri.includes('#')) return iri.substring(iri.lastIndexOf('#') + 1)
-    else if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
-    else return iri;
-  }
+  readonly localNameOfIri = localNameOfIri;
+  readonly ricoFirstThenByName = ricoFirstThenByName;
 
   typeCountInTypeNavigator(ontologyCatalogEntry: any): number {
     return (ontologyCatalogEntry.mainTypeIris?.length ?? 0) +
           (ontologyCatalogEntry.mainTerminologyIris?.length ?? 0) +
           (ontologyCatalogEntry.usedTypeIris?.length ?? 0);
   }
-
-  ricoFirstThenByNameComparator = (
-    firstOntology: KeyValue<string, any>,
-    secondOntology: KeyValue<string, any>
-  ): number => {
-    const ricoNamespaceKey = 'https://www.ica.org/standards/RiC/ontology';
-
-    if (firstOntology.key === ricoNamespaceKey) return -1;
-    if (secondOntology.key === ricoNamespaceKey) return 1;
-
-    return firstOntology.value.name.localeCompare(secondOntology.value.name);
-  };
 
   ngOnInit() {
 

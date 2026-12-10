@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { CommonModule, KeyValue } from '@angular/common';
-import { TypeChip, ontologyNamespaceOfType } from '../../models/type-chip.model';
+import { CommonModule } from '@angular/common';
+import { TypeChip, ontologyNamespaceOfType, ricoFirstThenByName, localNameOfIri } from '../../models/type-chip.model';
 
 import { EntityHttpService } from '../../services/entity-http.service';
 import {MatButtonModule} from '@angular/material/button';
@@ -17,20 +17,19 @@ import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {MatChipsModule} from '@angular/material/chips';
 
 /**
- * The data of the TypeSelectorDialog. It creates an entity (with a preselected type, a fixed
- * type, or types chosen in the dialog) or edits the types of an existing entity.
+ * The data of the TypeSelectorDialog. It creates an entity (with types chosen in the dialog, or
+ * the type given by the caller) or, with typeChipsToEdit, edits the types of an existing entity.
  */
 export interface TypeSelectorDialogData {
   /** The ontology catalog (GET /ontologies/catalog). */
   ontologyCatalog: any;
-  /** Edition of the types of an existing entity: its type chips. */
+  /** Edition of the types of an existing entity: its type chips (nothing is created). */
   typeChipsToEdit?: TypeChip[];
-  /** true when editing the types of an existing entity (nothing is created). */
-  isEditingTypesOfExistingEntity?: boolean;
-  /** Creation from "Create" next to a property: the type chosen among the property's range, not editable. */
-  fixedTypeIriOfNewEntity?: string;
-  /** Creation from the entity list: the type chosen in the TypeNavigator, a removable chip. */
-  preselectedTypeIriOfNewEntity?: string;
+  /**
+   * Creation with a type given by the caller, shown read-only: the type chosen in the
+   * TypeNavigator (entity list), or among a property's range ("Create" in the entity editor).
+   */
+  typeIriOfNewEntity?: string;
 }
 
 @Component({
@@ -59,33 +58,27 @@ export class TypeSelectorDialogComponent implements OnInit {
   chosenOntologyNameOrCustom: string ="";
   chosenOntologyCatalogEntry : any = null;
 
-  /** The fixed or preselected type of the new entity, shown read-only. */
-  givenTypeIrisOfNewEntity: string[] = [];
-
   chosenTypeChips : TypeChip[] = [];
 
-  public injectedDialogData: TypeSelectorDialogData | null = inject(MAT_DIALOG_DATA, { optional: true });
-  private dialogRef: MatDialogRef<TypeSelectorDialogComponent> | null = inject(MatDialogRef, { optional: true });
+  readonly typeSelectorDialogData: TypeSelectorDialogData = inject(MAT_DIALOG_DATA);
+  private dialogRef: MatDialogRef<TypeSelectorDialogComponent> = inject(MatDialogRef);
 
-  public typeSelectorDialogData: any;
+  readonly ricoFirstThenByName = ricoFirstThenByName;
+  readonly localNameOfIri = localNameOfIri;
 
   constructor(
     private formBuilder: FormBuilder,
     private entityHttpService: EntityHttpService,
     private snackBar : MatSnackBar
   ) {
-
-
     this.typeAndNameForm = this.formBuilder.group({
       chosenTypeIri: ['',Validators.required],
       newEntityName: ['',Validators.required]
     });
   }
 
-  localNameOfIri(iri :string ) : string {
-    if (iri.includes('#')) return iri.substring(iri.lastIndexOf('#') + 1)
-    else if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
-    else return iri;
+  get isEditingTypesOfExistingEntity(): boolean {
+    return !!this.typeSelectorDialogData.typeChipsToEdit;
   }
 
   removeTypeChipByLabel(typeChipLabel: string) {
@@ -97,7 +90,7 @@ export class TypeSelectorDialogComponent implements OnInit {
   get canCreateEntity(): boolean {
     const newEntityName = this.typeAndNameForm.get('newEntityName')?.value;
     const hasName = newEntityName != null && String(newEntityName).trim() !== '';
-    return hasName && (!!this.typeSelectorDialogData?.fixedTypeIriOfNewEntity || this.chosenTypeChips.length > 0);
+    return hasName && this.chosenTypeChips.length > 0;
   }
 
   ontologyNameOf(ontologyCatalogKeyValue: any): string {
@@ -108,63 +101,43 @@ export class TypeSelectorDialogComponent implements OnInit {
     return (this.chosenTypeChips.some(typeChip => typeChip.label.startsWith(ontologyName+':')));
   }
 
+  /** A chip for a type given to the new entity, or added to an entity: always in the internal source. */
+  private newInternalTypeChip(typeIri: string, ontologyName: string): TypeChip {
+    return {
+      label: ontologyName + ':' + localNameOfIri(typeIri),
+      iri: typeIri,
+      // without INTERNAL, the entity editor's saveDisplayedEntityToInternalSource()
+      // (which keeps only the internal types) would silently drop the new type
+      dataSourceKind: 'INTERNAL',
+      dataSourceShortName: 'internal',
+      // same rule as the entity editor's own chips (buildTypeChips)
+      ontologyNamespace: ontologyNamespaceOfType(typeIri, this.typeSelectorDialogData.ontologyCatalog)
+    };
+  }
+
   ngOnInit(): void {
-
-    console.log("Ontology catalog received: ", this.injectedDialogData?.ontologyCatalog);
-
-    this.typeAndNameForm.get('chosenTypeIri')?.valueChanges
-    .subscribe(chosenTypeIri => {
-      console.log('Selected type:', chosenTypeIri);
-
-      if (chosenTypeIri && !this.typeAndNameForm.get('chosenTypeIri')?.disabled){
-        this.chosenTypeChips.push(
-          {
-            label: this.chosenOntologyNameOrCustom+':'+this.localNameOfIri(chosenTypeIri),
-            iri: chosenTypeIri,
-            // Newly picked types are always created in the internal source: without this,
-            // entity-editor-dialog's saveDisplayedEntityToInternalSource() (which keeps only dataSourceKind === 'INTERNAL' types)
-            // silently drops the new type when saving.
-            dataSourceKind: 'INTERNAL',
-            dataSourceShortName: 'internal',
-            // same rule as the entity editor's own chips (buildTypeChips)
-            ontologyNamespace: ontologyNamespaceOfType(chosenTypeIri, this.typeSelectorDialogData?.ontologyCatalog)
-          }
-        );
+    // A type chosen in the select becomes a chip; the select is then disabled for that ontology.
+    this.typeAndNameForm.get('chosenTypeIri')?.valueChanges.subscribe(chosenTypeIri => {
+      if (chosenTypeIri && !this.typeAndNameForm.get('chosenTypeIri')?.disabled) {
+        this.chosenTypeChips.push(this.newInternalTypeChip(chosenTypeIri, this.chosenOntologyNameOrCustom));
         this.typeAndNameForm.get('chosenTypeIri')?.disable();
       }
-
     });
 
-
-    if (this.injectedDialogData) {
-
-      this.typeSelectorDialogData = this.injectedDialogData;
-
-      console.log("RECEIVED DATA : ", this.typeSelectorDialogData);
-
-      if(this.typeSelectorDialogData?.typeChipsToEdit){
-        this.chosenTypeChips =  this.typeSelectorDialogData?.typeChipsToEdit
-      }
-      else if (this.typeSelectorDialogData?.preselectedTypeIriOfNewEntity){
-        this.givenTypeIrisOfNewEntity = [this.typeSelectorDialogData.preselectedTypeIriOfNewEntity]
-      }
-      else if (this.typeSelectorDialogData?.fixedTypeIriOfNewEntity){
-        this.givenTypeIrisOfNewEntity = [this.typeSelectorDialogData.fixedTypeIriOfNewEntity]
-      }
-      else this.givenTypeIrisOfNewEntity = [];
+    if (this.typeSelectorDialogData.typeChipsToEdit) {
+      this.chosenTypeChips = [...this.typeSelectorDialogData.typeChipsToEdit];
+    } else if (this.typeSelectorDialogData.typeIriOfNewEntity) {
+      const typeIri = this.typeSelectorDialogData.typeIriOfNewEntity;
+      const ontologyNamespace = ontologyNamespaceOfType(typeIri, this.typeSelectorDialogData.ontologyCatalog);
+      const ontologyName = ontologyNamespace ? this.typeSelectorDialogData.ontologyCatalog[ontologyNamespace]?.name : null;
+      this.chosenTypeChips = [this.newInternalTypeChip(typeIri, ontologyName ?? '')];
     }
-
-    if (this.typeSelectorDialogData) {
-      this.typeAndNameForm.get('chosenTypeIri')?.patchValue(this.typeSelectorDialogData?.preselectedTypeIriOfNewEntity, { emitEvent: true });
-    }
-
   }
 
 
   // ─── Ontology helpers ───────────────────────────────────────────────────────
 
   chooseOntology(ontologyCatalogEntryOrNullForCustom : any ){
-    console.log("Selected ontology" ,ontologyCatalogEntryOrNullForCustom);
     this.chosenOntologyCatalogEntry = ontologyCatalogEntryOrNullForCustom;
     if (ontologyCatalogEntryOrNullForCustom === null ) {
       this.setChosenOntologyNameAndResetTypeControls("custom");
@@ -183,92 +156,41 @@ export class TypeSelectorDialogComponent implements OnInit {
     this.typeAndNameForm.get('chosenTypeIri')?.reset();
   }
 
-  ricoFirstThenByNameComparator = (
-      firstOntology: KeyValue<string, any>,
-      secondOntology: KeyValue<string, any>
-    ): number => {
-      const ricoNamespaceKey = 'https://www.ica.org/standards/RiC/ontology';
-
-      if (firstOntology.key === ricoNamespaceKey) return -1;
-      if (secondOntology.key === ricoNamespaceKey) return 1;
-
-      return firstOntology.value.name.localeCompare(secondOntology.value.name);
-  };
-
   // ─── Form actions ────────────────────────────────────────────────────────────
   cancelAndClose() {
-    this.typeAndNameForm.reset();
-    this.dialogRef?.close();
+    this.dialogRef.close();
   }
 
-  createEntityOrResetFormAfterTypeEdit() {
-
-    let typesOfNewEntity: any[]
-    if (this.typeSelectorDialogData.fixedTypeIriOfNewEntity) {
-      typesOfNewEntity = [
-        {
-          iri: this.typeSelectorDialogData.fixedTypeIriOfNewEntity,
-          dataSourceKind: 'INTERNAL',
-          dataSourceShortName: 'internal'
-        }
-      ];
-    } else {
-      typesOfNewEntity = this.chosenTypeChips.map(typeChip => ({
+  /** Creates the entity in the internal source with the chosen types and its name, then closes with it. */
+  createEntityAndClose() {
+    const newEntityPayload = {
+      types: this.chosenTypeChips.map(typeChip => ({
         iri: typeChip.iri,
         dataSourceKind: 'INTERNAL',
         dataSourceShortName: 'internal'
-      }));
-    }
-
-    const namePropertyOfNewEntity: any = {
-      predicateIri: "https://www.ica.org/standards/RiC/ontology#name",
-      valueKind: 'LITERAL',
-      values: [
-        {
-          value: this.typeAndNameForm.get('newEntityName')?.value,
-          datatype: null,
-          languageTag: null
-        }
-      ]
+      })),
+      properties: [{
+        predicateIri: "https://www.ica.org/standards/RiC/ontology#name",
+        valueKind: 'LITERAL',
+        values: [{ value: this.typeAndNameForm.get('newEntityName')?.value, datatype: null, languageTag: null }]
+      }]
     };
 
-    const newEntityPayload = {
-      types: typesOfNewEntity,
-      properties: [namePropertyOfNewEntity]
-    };
-
-    console.log('Final payload:', newEntityPayload);
-
-    if (!this.typeSelectorDialogData.isEditingTypesOfExistingEntity) {
-      this.entityHttpService.createEntityInInternalSource(newEntityPayload).subscribe({
-        next: (createdEntity) => {
-          console.log('✅ Entity created:', createdEntity);
-
-          this.snackBar.open('Entity created.', 'Close', { duration: 4000 });
-
-          // Only close/reset once the entity is actually created: closing
-          // eagerly (before the request settles) closed the dialog even on
-          // failure, hiding the error snackbar behind an already-dismissed
-          // window and discarding what the user had typed.
-          this.typeAndNameForm.reset();
-          this.dialogRef?.close(createdEntity);
-        },
-        error: () => {
-          this.snackBar.open('Could not create the entity.', 'Close', { duration: 4000 });
-        }
-      });
-    } else {
-      // type edit mode: the caller (closeWithEditedTypeChips()) already closed the dialog
-      // and will read the returned types itself, this just resets the form.
-      this.typeAndNameForm.reset();
-    }
-
+    this.entityHttpService.createEntityInInternalSource(newEntityPayload).subscribe({
+      next: (createdEntity) => {
+        this.snackBar.open('Entity created.', 'Close', { duration: 4000 });
+        // Closed only once the entity is created, so that an error keeps what the user typed.
+        this.dialogRef.close(createdEntity);
+      },
+      error: () => {
+        this.snackBar.open('Could not create the entity.', 'Close', { duration: 4000 });
+      }
+    });
   }
 
+  /** Type edition: closes with the edited chips; the entity editor saves them. */
   closeWithEditedTypeChips() {
-    const editedTypeChips = this.chosenTypeChips;
-    this.dialogRef?.close(editedTypeChips);
-    this.createEntityOrResetFormAfterTypeEdit();
+    this.dialogRef.close(this.chosenTypeChips);
   }
 
 }

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../type-selector-dialog/type-selector-dialog.component';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { EntitySummary } from '../../models/entity-summary.model';
+import { localNameOfIri } from '../../models/type-chip.model';
 
 /** A column of the entity list that can be sorted. */
 export type EntitySortColumn = 'label' | 'createdAt' | 'modifiedAt';
@@ -49,7 +50,7 @@ export class EntityListComponent implements OnChanges {
   openTypeSelectorDialogToCreateEntityOfSelectedType() {
     if (!this.typeIriSelectedInNavigator) return;
     this.openTypeSelectorDialogToCreate({
-      preselectedTypeIriOfNewEntity: this.typeIriSelectedInNavigator,
+      typeIriOfNewEntity: this.typeIriSelectedInNavigator,
       ontologyCatalog: this.ontologyCatalog
     });
   }
@@ -130,10 +131,5 @@ export class EntityListComponent implements OnChanges {
     this.applyEntitySearchAndSort();
   }
 
-  localNameOfIri(iri : any ) : string {
-    if (iri === null ) return "" ;
-    if (iri.includes('#')) return iri.substring(iri.lastIndexOf('#') + 1)
-    else if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
-    else return iri;
-  }
+  readonly localNameOfIri = localNameOfIri;
 }
