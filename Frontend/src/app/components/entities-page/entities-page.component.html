@@ -40,7 +40,7 @@
                           : 'text-gray-700 border-transparent hover:bg-gray-50'"
                         [attr.aria-pressed]="typeIriSelectedInNavigator === typeIri"
                         [matTooltip]="typeIri" matTooltipShowDelay="600" matTooltipPosition="right"
-                        (click)="loadEntitySummariesOfType(ontologyCatalogKeyValue.value.name, typeIri)">
+                        (click)="loadEntitySummariesOfType(typeIri)">
                   {{ localNameOfIri(typeIri) }}
                 </button>
               </ng-container>

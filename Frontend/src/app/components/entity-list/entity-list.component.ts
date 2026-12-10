@@ -1,68 +1,68 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../type-selector-dialog/type-selector-dialog.component';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { EntitySummary } from '../../models/entity-summary.model';
+
+/** A column of the entity list that can be sorted. */
+export type EntitySortColumn = 'label' | 'createdAt' | 'modifiedAt';
 
 /** The list of the entity summaries of the type chosen in the TypeNavigator (part of the Entities page). */
 @Component({
   selector: 'app-entity-list',
   imports: [
     CommonModule,
+    FormsModule,
     MatDialogModule
   ],
   standalone : true,
   templateUrl: './entity-list.component.html',
 })
-export class EntityListComponent {
+export class EntityListComponent implements OnChanges {
 
   @Input() entitySummaries: EntitySummary[] = [];
   @Input() ontologyCatalog: any;
-  @Input() typeIriSelectedInNavigator: string | null = '';
+  /** Chosen in the TypeNavigator; null for the untyped entities. Never written here. */
+  @Input() typeIriSelectedInNavigator: string | null = null;
   @Input() areEntitySummariesLoading: boolean = false;
 
   @Output() entityOpenRequested = new EventEmitter<EntitySummary>();
   @Output() entityCreated = new EventEmitter<any>();
 
-
   entitySearchText: string = '';
 
-  // Sorting
-  entitySortColumn: 'titre' | 'date' | 'source' | null = null;
+  entitySortColumn: EntitySortColumn | null = null;
   isEntitySortAscending: boolean = true;
+
+  /** The entity summaries matching the search text, in the chosen order: what the list shows. */
+  entitySummariesShown: EntitySummary[] = [];
+
+  private readonly labelCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
   constructor(private matDialog: MatDialog) {}
 
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['entitySummaries']) this.applyEntitySearchAndSort();
+  }
+
   openTypeSelectorDialogToCreateEntityOfSelectedType() {
     if (!this.typeIriSelectedInNavigator) return;
-
-    console.log("this.typeIriSelectedInNavigator : ", this.typeIriSelectedInNavigator);
-
-    const typeSelectorDialogData: TypeSelectorDialogData = {
+    this.openTypeSelectorDialogToCreate({
       preselectedTypeIriOfNewEntity: this.typeIriSelectedInNavigator,
       ontologyCatalog: this.ontologyCatalog
-    };
-    const typeSelectorDialogRef = this.matDialog.open(TypeSelectorDialogComponent, {
-      width: '600px',
-      data: typeSelectorDialogData
-    });
-
-    typeSelectorDialogRef.afterClosed().subscribe(createdEntity => {
-      if (createdEntity) {
-        this.entityCreated.emit(createdEntity);
-      }
     });
   }
 
   openTypeSelectorDialogToCreateEntity() {
-    const typeSelectorDialogData: TypeSelectorDialogData = {
-      ontologyCatalog: this.ontologyCatalog
-    };
+    this.openTypeSelectorDialogToCreate({ ontologyCatalog: this.ontologyCatalog });
+  }
+
+  private openTypeSelectorDialogToCreate(typeSelectorDialogData: TypeSelectorDialogData) {
     const typeSelectorDialogRef = this.matDialog.open(TypeSelectorDialogComponent, {
       width: '600px',
       data: typeSelectorDialogData
     });
-
     typeSelectorDialogRef.afterClosed().subscribe(createdEntity => {
       if (createdEntity) {
         this.entityCreated.emit(createdEntity);
@@ -70,27 +70,12 @@ export class EntityListComponent {
     });
   }
 
-  /** Hides the type badge (the list itself keeps the entities of that type). */
-  clearTypeShownInList() {
-    this.typeIriSelectedInNavigator = null;
-    this.applyEntitySearchAndSort();
-  }
-
-  /** Meant to clear the type and the search text; does nothing today. */
-  clearTypeAndSearchFilters() {
-  }
-
-  // TrackBy function for performance (entity summaries have no `id`)
   trackEntitySummary(index: number, entitySummary: EntitySummary): string {
-    return (entitySummary as any).id;
+    return entitySummary.iri;
   }
 
   requestOpeningEntity(entitySummary: EntitySummary) {
     this.entityOpenRequested.emit(entitySummary);
-  }
-
-  onEntitySearchTextChanged() {
-    this.applyEntitySearchAndSort();
   }
 
   clearEntitySearchText() {
@@ -98,12 +83,33 @@ export class EntityListComponent {
     this.applyEntitySearchAndSort();
   }
 
-  /** Meant to filter the list by the search text and sort it; does nothing today. */
+  /** Filters the entity summaries by the search text (in the label, ignoring case and accents), then sorts them. */
   applyEntitySearchAndSort() {
+    const searchedText = this.foldedForSearch(this.entitySearchText.trim());
+    const matching = searchedText
+      ? this.entitySummaries.filter(entitySummary => this.foldedForSearch(entitySummary.label ?? '').includes(searchedText))
+      : [...this.entitySummaries];
 
+    const sortColumn = this.entitySortColumn;
+    if (sortColumn) {
+      const direction = this.isEntitySortAscending ? 1 : -1;
+      matching.sort((first, second) => {
+        if (sortColumn === 'label') return direction * this.labelCollator.compare(first.label ?? '', second.label ?? '');
+        const firstDate = first[sortColumn];
+        const secondDate = second[sortColumn];
+        // Entities without the date come last, whatever the direction.
+        if (!firstDate || !secondDate) return firstDate ? -1 : secondDate ? 1 : 0;
+        return direction * firstDate.localeCompare(secondDate);
+      });
+    }
+    this.entitySummariesShown = matching;
   }
 
-  sortEntitySummariesBy(column: 'titre' | 'date' | 'source') {
+  private foldedForSearch(text: string): string {
+    return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  }
+
+  sortEntitySummariesBy(column: EntitySortColumn) {
     if (this.entitySortColumn === column) {
       this.isEntitySortAscending = !this.isEntitySortAscending;
     } else {
@@ -113,11 +119,15 @@ export class EntityListComponent {
     this.applyEntitySearchAndSort();
   }
 
+  /** The sort-order button: reverses the order, sorting by label when no column was chosen. */
   toggleEntitySortOrder() {
-    this.isEntitySortAscending = !this.isEntitySortAscending;
-    if (this.entitySortColumn) {
-      this.applyEntitySearchAndSort();
+    if (!this.entitySortColumn) {
+      this.entitySortColumn = 'label';
+      this.isEntitySortAscending = true;
+    } else {
+      this.isEntitySortAscending = !this.isEntitySortAscending;
     }
+    this.applyEntitySearchAndSort();
   }
 
   localNameOfIri(iri : any ) : string {

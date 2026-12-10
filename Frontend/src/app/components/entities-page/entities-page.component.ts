@@ -59,7 +59,6 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   entitySummaryToOpen: EntitySummary | null = null;
 
   typeIriSelectedInNavigator: string | null = null;
-  ontologyNameOfSelectedType : string | null = null;
 
   areEntitySummariesLoading : boolean = false;
 
@@ -150,7 +149,7 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
 
     // An update run from a question (header field / question dialog) changed the data: reload the list.
     this.sparqlUpdateAppliedSubscription = this.sparqlHttpService.sparqlUpdateApplied$.subscribe(() => {
-      if (this.typeIriSelectedInNavigator !== null || this.entitySummariesOfSelectedType.length > 0) this.reloadEntitySummariesOfCurrentSelection();
+      this.reloadEntitySummariesOfCurrentSelection();
     });
 
     this.ontologyHttpService.getOntologyCatalog().subscribe({
@@ -171,10 +170,11 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     this.changeDetectorRef.markForCheck();
   }
 
+  /** Reloads the list of the type (or of the untyped entities) chosen in the TypeNavigator; nothing when none is. */
   reloadEntitySummariesOfCurrentSelection(): void {
     if (this.typeIriSelectedInNavigator) {
-      this.loadEntitySummariesOfType(this.ontologyNameOfSelectedType ?? '', this.typeIriSelectedInNavigator);
-    } else {
+      this.loadEntitySummariesOfType(this.typeIriSelectedInNavigator);
+    } else if (this.isUntypedEntitiesEntrySelected) {
       this.loadUntypedEntitySummaries();
     }
   }
@@ -199,12 +199,10 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  loadEntitySummariesOfType(ontologyName : string, typeIri: string) : void {
+  loadEntitySummariesOfType(typeIri: string) : void {
     this.areEntitySummariesLoading = true;
     this.typeIriSelectedInNavigator = typeIri;
     this.isUntypedEntitiesEntrySelected = false;
-    console.log("Searching for Entity Type :", typeIri);
-    this.ontologyNameOfSelectedType = ontologyName;
     this.entityHttpService.getEntitySummariesOfTypes(typeIri).subscribe({
       next: (entitySummaries) => {
         console.log("Entities for type ", typeIri, " : ", entitySummaries);
