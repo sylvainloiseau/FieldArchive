@@ -3,17 +3,12 @@
 
 /* Animations, declared once as Tailwind theme variables: each gives an animate-<name> utility. */
 @theme {
-  --animate-projects-page-fade-in: projects-page-fade-in 0.25s ease-in-out;
-  --animate-data-sources-page-fade-in: data-sources-page-fade-in 0.3s ease-in-out;
+  --animate-page-fade-in: page-fade-in 0.25s ease-in-out;
   --animate-detail-panel-slide-in: detail-panel-slide-in 0.3s ease-out;
   --animate-modal-slide-up: modal-slide-up 0.25s ease-out;
   --animate-entity-list-fade-in-down: entity-list-fade-in-down 0.3s ease-out;
 
-  @keyframes projects-page-fade-in {
-    from { opacity: 0; }
-    to   { opacity: 1; }
-  }
-  @keyframes data-sources-page-fade-in {
+  @keyframes page-fade-in {
     from { opacity: 0; }
     to   { opacity: 1; }
   }
@@ -35,18 +30,13 @@ html, body { height: 100%; }
 body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 
 
-/* Snackbar styles must be global (MatSnackBar renders outside component scope) */
-/* Add these to your global styles.scss instead if they don't apply */
-
-.snackbar-success .mdc-snackbar__surface {
-    background-color: #16a34a !important; /* green-600 */
-    color: white !important;
-}
-
-.snackbar-error .mdc-snackbar__surface {
-    background-color: #dc2626 !important; /* red-600 */
-    color: white !important;
-}
+/* Snackbar colours, the only definition: give MatSnackBar panelClass ['snackbar-success'],
+   ['snackbar-error'] or ['snackbar-info'] (the snackbar is rendered outside any component). */
+.snackbar-success .mdc-snackbar__surface { background-color: #16a34a !important; }
+.snackbar-error   .mdc-snackbar__surface { background-color: #dc2626 !important; }
+.snackbar-info    .mdc-snackbar__surface { background-color: #2563eb !important; }
+:is(.snackbar-success, .snackbar-error, .snackbar-info) .mdc-snackbar__label { color: white !important; }
+:is(.snackbar-success, .snackbar-error, .snackbar-info) .mat-mdc-snack-bar-action { color: white !important; }
 
 /* Routed page hosts default to display:inline; make them fill the <main> under the shared header */
 app-root main > router-outlet + * { display: block; height: 100%; }

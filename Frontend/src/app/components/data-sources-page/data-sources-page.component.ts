@@ -1,8 +1,8 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { Observable, Subject } from 'rxjs';
+import { map, takeUntil } from 'rxjs/operators';
  
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 import { DataSource, DataSourceFormValue, CreateExternalDataSourceRequest, ImporterSettings } from '../../models/data-source.model';
@@ -15,7 +15,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
-import { MatDialogModule } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/ui/confirm-dialog.component';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -38,8 +39,7 @@ import { Router } from '@angular/router';
     MatChipsModule,
     MatTooltipModule
   ],
-  templateUrl: './data-sources-page.component.html',
-  styleUrl: './data-sources-page.component.scss'
+  templateUrl: './data-sources-page.component.html'
 })
 export class DataSourcesPageComponent implements OnInit, OnDestroy {
   dataSources: DataSource[] = [];
@@ -90,6 +90,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     private importerHttpService: ImporterHttpService,
     private formBuilder: FormBuilder,
     private snackBar: MatSnackBar,
+    private matDialog: MatDialog,
     public router:Router
   ) {
     // Création du formulaire
@@ -281,8 +282,10 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     if (!path) return;
     this.dataSourceForm.patchValue({ sourceLocation: path });
     const source = this.editedExternalDataSource();
-    if (source && confirm(`Re-import "${source.displayName}" from ${path}? Its current data will be replaced.`)) {
-      this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
+    if (source) {
+      this.confirmReimport(source, path).subscribe(isConfirmed => {
+        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
+      });
     }
   }
 
@@ -296,9 +299,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     const source = this.editedExternalDataSource();
     const path = (this.dataSourceForm.get('sourceLocation')?.value || '').trim();
     if (source && path) {
-      if (confirm(`Re-import "${source.displayName}" from ${path}? Its current data will be replaced.`)) {
-        this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
-      }
+      this.confirmReimport(source, path).subscribe(isConfirmed => {
+        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
+      });
       return;
     }
     if (this.isPluginChosenInForm()) {
@@ -339,9 +342,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     // Editing: the picked file replaces the source's data now (Save only updates the metadata).
     const source = this.editedExternalDataSource();
     if (source) {
-      if (confirm(`Re-import "${source.displayName}" from ${file.name}? Its current data will be replaced.`)) {
-        this.synchronizeExternalDataSource(source, file, path, this.importerSettingsFromForm());
-      }
+      this.confirmReimport(source, file.name).subscribe(isConfirmed => {
+        if (isConfirmed) this.synchronizeExternalDataSource(source, file, path, this.importerSettingsFromForm());
+      });
     }
   }
 
@@ -577,9 +580,17 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   }
  
   confirmAndDeleteDataSource(dataSource: DataSource): void {
-    const message = `Delete "${dataSource.displayName}" and its named graph?`;
-    
-    if (confirm(message)) {
+    this.confirmWithDialog({
+      title: 'Delete the data source?',
+      message: 'Its named graph and all its data are deleted.',
+      details: [
+        { label: 'Name', value: dataSource.displayName },
+        { label: 'Graph', value: dataSource.graphIRI, mono: true }
+      ],
+      confirmLabel: 'Delete',
+      warn: true
+    }).subscribe(isConfirmed => {
+      if (!isConfirmed) return;
       this.dataSourceHttpService.deleteDataSource(dataSource.shortName)
         .pipe(takeUntil(this.destroy$))
         .subscribe({
@@ -596,7 +607,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
             );
           }
         });
-    }
+    });
   }
  
   reimportDataSourceFromList(dataSource: DataSource): void {
@@ -606,9 +617,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       return;
     }
     if (dataSource.sourceLocation) {
-      if (confirm(`Re-import "${dataSource.displayName}" from ${dataSource.sourceLocation}?`)) {
-        this.synchronizeExternalDataSource(dataSource);
-      }
+      this.confirmReimport(dataSource, dataSource.sourceLocation).subscribe(isConfirmed => {
+        if (isConfirmed) this.synchronizeExternalDataSource(dataSource);
+      });
       return;
     }
 
@@ -620,9 +631,13 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     }
 
     // Nothing recorded to read back from: ask for the file and upload its bytes.
-    if (confirm(`No file path is recorded for "${dataSource.displayName}". Select the RDF file to re-import?`)) {
-      this.chooseRdfFileToReimport(dataSource);
-    }
+    this.confirmWithDialog({
+      title: 'Select the RDF file?',
+      message: `No file path is recorded for "${dataSource.displayName}". Select the RDF file to re-import.`,
+      confirmLabel: 'Select the file'
+    }).subscribe(isConfirmed => {
+      if (isConfirmed) this.chooseRdfFileToReimport(dataSource);
+    });
   }
 
   /**
@@ -644,10 +659,15 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
           // The recorded path is unusable — offer the picker rather than dead-ending (RDF files only).
           const rdfFile = (settings?.importerId ?? dataSource.importerId ?? RDF_FILE_IMPORTER) === RDF_FILE_IMPORTER;
           if (!file && rdfFile && this.isUnusableSourceLocationError(error)) {
-            if (confirm(`${error.message}\n\nSelect the RDF file to re-import now?`)) {
-              this.chooseRdfFileToReimport(dataSource);
-              return;
-            }
+            this.confirmWithDialog({
+              title: 'Select the RDF file?',
+              message: `${error.message} Select the RDF file to re-import now.`,
+              confirmLabel: 'Select the file'
+            }).subscribe(isConfirmed => {
+              if (isConfirmed) this.chooseRdfFileToReimport(dataSource);
+              else this.showSnackbar(`Error: ${error.message}`, 'error');
+            });
+            return;
           }
           this.showSnackbar(`Error: ${error.message}`, 'error');
         }
@@ -709,12 +729,31 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     return this.dataSourceForm.get('sourceType')?.value === 'EXTERNAL';
   }
  
-  private showSnackbar(message: string, type: 'success' | 'error' | 'warning' | 'info'): void {
-    this.snackBar.open(message, 'Fermer', {
+  private showSnackbar(message: string, type: 'success' | 'error' | 'info'): void {
+    this.snackBar.open(message, 'Close', {
       duration: type === 'error' ? 5000 : 3000,
       horizontalPosition: 'end',
       verticalPosition: 'top',
-      panelClass: `snackbar-${type}`
+      panelClass: [`snackbar-${type}`]
+    });
+  }
+
+  /** Opens the shared confirmation dialog; emits true when confirmed. */
+  private confirmWithDialog(confirmDialogData: ConfirmDialogData): Observable<boolean> {
+    return this.matDialog.open(ConfirmDialogComponent, { width: '460px', data: confirmDialogData })
+      .afterClosed().pipe(map(isConfirmed => isConfirmed === true));
+  }
+
+  /** Confirmation of a re-import, which replaces the source's data. */
+  private confirmReimport(dataSource: DataSource, readFrom: string): Observable<boolean> {
+    return this.confirmWithDialog({
+      title: 'Re-import the data source?',
+      message: 'Its current data will be replaced.',
+      details: [
+        { label: 'Data source', value: dataSource.displayName },
+        { label: 'Read from', value: readFrom, mono: true }
+      ],
+      confirmLabel: 'Re-import'
     });
   }
  

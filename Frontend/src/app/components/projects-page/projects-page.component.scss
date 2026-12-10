@@ -1,22 +1,6 @@
 // src/app/components/projects-page/projects-page.component.scss
 // Layout and look are Tailwind utilities in the template; the animations are in styles.css.
 
-// ── Snackbar colours ─────────────────────────────────────────────────────────
-// Kept as they were (a top-level ::ng-deep is global once the page has been shown, and
-// styles.css defines these classes too): to be unified later, see the plan's oddities.
-::ng-deep {
-  .snackbar-success { background: #10b981 !important; color: white !important; }
-  .snackbar-error   { background: #ef4444 !important; color: white !important; }
-  .snackbar-warning { background: #f59e0b !important; color: white !important; }
-  .snackbar-info    { background: #3b82f6 !important; color: white !important; }
-}
-
-// ── Scrollbars of the page's own scrollable elements ─────────────────────────
-::-webkit-scrollbar       { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: #f1f5f9; }
-::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
 // ── The open project's row ───────────────────────────────────────────────────
 tr.projects-page__active-project-row {
   border-left: 4px solid #22c55e;

@@ -9,6 +9,8 @@ import { ProjectHttpService } from '../../services/project-http.service';
 import { ProjectDto }     from '../../models/project.model';
 
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/ui/confirm-dialog.component';
 
 @Component({
   selector:    'app-projects-page',
@@ -17,7 +19,8 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
     CommonModule,         // @if, @for, DatePipe, AsyncPipe…
     FormsModule,          // [(ngModel)]
     ReactiveFormsModule,  // [formGroup], formControlName
-    MatSnackBarModule
+    MatSnackBarModule,
+    MatDialogModule
   ],
   providers:   [DatePipe],
   templateUrl: './projects-page.component.html',
@@ -55,8 +58,18 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     private formBuilder:             FormBuilder,
     private projectHttpService: ProjectHttpService,
     private router:         Router,
-    private snackBar : MatSnackBar
+    private snackBar : MatSnackBar,
+    private matDialog: MatDialog
   ) {}
+
+  private showSnackbar(message: string, type: 'success' | 'error'): void {
+    this.snackBar.open(message, 'Close', {
+      duration: 5000,
+      horizontalPosition: 'center',
+      verticalPosition: 'top',
+      panelClass: [`snackbar-${type}`]
+    });
+  }
 
   @ViewChild('internalSourceRdfFileInput') internalSourceRdfFileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('backupZipFileInput') backupZipFileInput!: ElementRef<HTMLInputElement>;
@@ -67,7 +80,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     if (this.activeProject?.name !== project.name) {
       // Import writes into the currently open repository — enforce that here
       // rather than letting the backend fail with a confusing "no project open" error.
-      alert(`Open "${project.name}" first before importing into it.`);
+      this.showSnackbar(`Open "${project.name}" first before importing into it.`, 'error');
       return;
     }
     this.projectAwaitingRdfFileImport = project;
@@ -85,17 +98,16 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     this.isProjectRequestRunning = true;
 
     this.projectHttpService.importRdfFileIntoInternalSource(file).subscribe({
-      next: (result) => {
+      next: (importResult) => {
         this.isProjectRequestRunning = false;
-        //alert(`Imported ${result.tripleCount} triples into source .`);
-        alert(`Imported triples into internal datasource .`);
+        this.showSnackbar(`${importResult.importedTripleCount.toLocaleString()} statements imported into the internal data source.`, 'success');
       },
       error: (err) => {
         this.isProjectRequestRunning = false;
         const detail = err.error?.lineNumber
           ? `Line ${err.error.lineNumber}, column ${err.error.columnNumber}: ${err.error.message}`
           : err.error?.detail ?? 'Import failed.';
-        alert(detail);
+        this.showSnackbar(detail, 'error');
       }
     });
   }
@@ -110,12 +122,12 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     this.projectHttpService.importProjectBackupZip(file).subscribe({
       next: () => {
         this.isProjectRequestRunning = false;
-        alert('Project is successfully restored !');
+        this.showSnackbar('Project restored.', 'success');
         this.reloadProjectsAndActiveProject();      
       },
       error: (err) => {
         this.isProjectRequestRunning = false;
-        alert("Error: " + (err.error?.detail ?? 'Import failed.'));
+        this.showSnackbar('Error: ' + (err.error?.detail ?? 'Import failed.'), 'error');
       }
     });
   }
@@ -294,10 +306,20 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   confirmAndDeleteProject(projectName: string | null): void {
     if (!projectName || this.isProjectRequestRunning) return;
 
-    const confirmed = confirm(`Are you sure you want to delete "${projectName}"?`);
+    const confirmDialogData: ConfirmDialogData = {
+      title: 'Delete the project?',
+      message: 'The project and all its data sources are deleted from the disk.',
+      details: [{ label: 'Project', value: projectName }],
+      confirmLabel: 'Delete',
+      warn: true
+    };
+    this.matDialog.open(ConfirmDialogComponent, { width: '460px', data: confirmDialogData })
+      .afterClosed().subscribe(isConfirmed => {
+        if (isConfirmed) this.deleteProject(projectName);
+      });
+  }
 
-    if (!confirmed) return;
-
+  private deleteProject(projectName: string): void {
     this.projectHttpService.deleteProject(projectName).subscribe({
       next: (response) => {
         console.log('Success:', response);
@@ -318,7 +340,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       error: (error) => {
         console.error('Error:', error);
         this.snackBar.open(
-        `Failed to delete project : "${this.projectEditedInDetailPanel?.name}".`,
+        `Failed to delete project : "${projectName}".`,
         'Close',
         {
           duration: 5000,

@@ -32,7 +32,6 @@ interface TypeNavigatorSection {
     MatTooltipModule,
     EntityListComponent],
   templateUrl: './entities-page.component.html',
-  styleUrl: './entities-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [
     trigger('slideIn', [
