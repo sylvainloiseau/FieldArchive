@@ -192,7 +192,7 @@ public class AgentPromptBuilder {
     @SuppressWarnings("unchecked")
     private String configuration(Map<String, String> prefixes) {
         StringBuilder sb = new StringBuilder();
-        ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
             String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
             boolean rico = namespace.equals(RdfNamespaces.RICO_NAMESPACE);
             List<String> mainTypes = configuredList(data.get("mainTypes"), namespace, rico, prefixes);
@@ -216,7 +216,7 @@ public class AgentPromptBuilder {
 
     /** Values of a configuration list, expanded with the ontology's namespace; RiC-O entries that don't exist are left out. */
     private List<String> configuredList(Object section, String namespace, boolean rico, Map<String, String> prefixes) {
-        List<String> raw = OntologyService.configuredValues(section);
+        List<String> raw = OntologyService.configuredSectionValues(section);
         List<String> out = new ArrayList<>();
         for (Object o : raw) {
             String s = String.valueOf(o);
@@ -233,9 +233,9 @@ public class AgentPromptBuilder {
     @SuppressWarnings("unchecked")
     private String samples(UsageProfileService.UsageProfile profile) {
         Set<String> mainTypes = new LinkedHashSet<>();
-        ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
             String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            for (String o : OntologyService.configuredValues(data.get("mainTypes"))) {
+            for (String o : OntologyService.configuredSectionValues(data.get("mainTypes"))) {
                 mainTypes.add(o.contains("://") ? o : namespace + o);
             }
         });

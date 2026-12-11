@@ -35,14 +35,14 @@ public class InternalDataBookkeeping {
     private IRI pModified() { return VALUE_FACTORY.createIRI(DCTERMS_MODIFIED); }
 
     /** Refreshes the internal data source's modification date. */
-    public void touchInternalDataSource(RepositoryConnection conn) {
-        IRI ctxMeta = VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
-        IRI ds = DataSourceService.internalDataSourceDescriptor(conn);
-        if (ds == null) return;
+    public void refreshInternalDataSourceModifiedDate(RepositoryConnection conn) {
+        IRI metadataGraph = VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
+        IRI internalDataSourceDescriptor = DataSourceService.internalDataSourceDescriptor(conn);
+        if (internalDataSourceDescriptor == null) return;
 
         String now = OffsetDateTime.now().toString();
-        conn.remove(ds, pModified(), null, ctxMeta);
-        conn.add(ds, pModified(), VALUE_FACTORY.createLiteral(now), ctxMeta);
+        conn.remove(internalDataSourceDescriptor, pModified(), null, metadataGraph);
+        conn.add(internalDataSourceDescriptor, pModified(), VALUE_FACTORY.createLiteral(now), metadataGraph);
     }
 
     /**
@@ -53,26 +53,26 @@ public class InternalDataBookkeeping {
      *                        graph before the update (read on a separate connection, which does
      *                        not see the uncommitted update)
      */
-    public void afterUpdate(RepositoryConnection conn, IRI internalCtx,
-                            Set<Resource> changedSubjects, Set<Resource> existedBefore) {
+    public void writeBookkeepingTriplesAfterSparqlUpdate(RepositoryConnection conn, IRI internalGraph,
+                            Set<Resource> changedSubjects, Set<Resource> subjectsInInternalGraphBeforeUpdate) {
         if (changedSubjects.isEmpty()) return;
 
-        Literal now = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
-        for (Resource s : changedSubjects) {
-            if (!(s instanceof IRI subject)) continue;
-            boolean existsNow = conn.hasStatement(subject, null, null, false, internalCtx);
-            if (!existsNow) continue; // deleted: nothing to date
+        Literal nowDateTime = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
+        for (Resource changedSubject : changedSubjects) {
+            if (!(changedSubject instanceof IRI changedEntity)) continue;
+            boolean isStillInInternalGraph = conn.hasStatement(changedEntity, null, null, false, internalGraph);
+            if (!isStillInInternalGraph) continue; // deleted: nothing to date
 
-            if (!existedBefore.contains(subject)) {
-                if (conn.hasStatement(subject, RDF.TYPE, null, false, internalCtx)
-                        && !conn.hasStatement(subject, pCreated(), null, false, internalCtx)) {
-                    conn.add(subject, pCreated(), now, internalCtx);
+            if (!subjectsInInternalGraphBeforeUpdate.contains(changedEntity)) {
+                if (conn.hasStatement(changedEntity, RDF.TYPE, null, false, internalGraph)
+                        && !conn.hasStatement(changedEntity, pCreated(), null, false, internalGraph)) {
+                    conn.add(changedEntity, pCreated(), nowDateTime, internalGraph);
                 }
             } else {
-                conn.remove(subject, pModified(), null, internalCtx);
-                conn.add(subject, pModified(), now, internalCtx);
+                conn.remove(changedEntity, pModified(), null, internalGraph);
+                conn.add(changedEntity, pModified(), nowDateTime, internalGraph);
             }
         }
-        touchInternalDataSource(conn);
+        refreshInternalDataSourceModifiedDate(conn);
     }
 }

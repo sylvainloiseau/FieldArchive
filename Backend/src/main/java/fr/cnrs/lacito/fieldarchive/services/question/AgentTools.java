@@ -149,11 +149,11 @@ public class AgentTools {
     }
 
     private ToolCallOutcome runSelect(String query, int maxChars) {
-        if (!(SparqlService.parse(query) instanceof ParsedTupleQuery)) {
+        if (!(SparqlService.parseSparqlOperation(query) instanceof ParsedTupleQuery)) {
             return new ToolCallOutcome("run_select only runs SELECT queries.", true, "run_select → rejected (not a SELECT)");
         }
         String q = HAS_LIMIT.matcher(query).find() ? query : query + "\nLIMIT 50";
-        List<Map<String, String>> rows = sparqlService.select(q, 10);
+        List<Map<String, String>> rows = sparqlService.runSparqlSelect(q, 10);
         StringBuilder sb = new StringBuilder();
         if (rows.isEmpty()) sb.append("No results.");
         else sb.append(String.join("\t", rows.get(0).keySet())).append('\n');

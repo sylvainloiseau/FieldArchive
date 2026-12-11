@@ -38,7 +38,7 @@ public final class SparqlGuard {
     public static CheckedSparql check(String sparql, String queryType, IRI internalGraph, Predicate<String> exists) {
         ParsedOperation op;
         try {
-            op = SparqlService.parse(sparql);
+            op = SparqlService.parseSparqlOperation(sparql);
         } catch (BadRequestException e) {
             throw new SparqlGuardException(e.getMessage());
         }

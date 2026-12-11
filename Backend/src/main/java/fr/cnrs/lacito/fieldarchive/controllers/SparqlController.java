@@ -24,7 +24,7 @@ public class SparqlController {
     /** {@code questionContext} is present only when the SPARQL comes from a question: the run is then recorded in the history. */
     @PostMapping("/select")
     public List<Map<String, String>> runSparqlSelect(@RequestBody SparqlRunRequest request) {
-        List<Map<String, String>> resultRows = sparqlService.select(request.sparql);
+        List<Map<String, String>> resultRows = sparqlService.runSparqlSelect(request.sparql);
         if (request.questionContext != null) questionHistoryService.record(request.questionContext, request.sparql, "SELECT", resultRows.size());
         return resultRows;
     }
@@ -33,7 +33,7 @@ public class SparqlController {
     public ResponseEntity<Void> runSparqlUpdate(@RequestBody SparqlRunRequest request) {
         // Entity names as they were when the question was asked (a rename changes them).
         var mentionedEntitiesBeforeUpdate = request.questionContext != null ? questionHistoryService.entitiesIn(request.sparql) : null;
-        sparqlService.update(request.sparql);
+        sparqlService.runSparqlUpdate(request.sparql);
         if (request.questionContext != null) questionHistoryService.record(request.questionContext, request.sparql, "UPDATE", null, mentionedEntitiesBeforeUpdate);
         return ResponseEntity.noContent().build();
     }

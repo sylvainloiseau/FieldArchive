@@ -24,7 +24,7 @@ public class NamespacePrefixes {
         base.put("xsd", "http://www.w3.org/2001/XMLSchema#");
         base.put("owl", "http://www.w3.org/2002/07/owl#");
         base.put("dcterms", "http://purl.org/dc/terms/");
-        ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
             Object name = data.get("name");
             if (name == null) return;
             String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";

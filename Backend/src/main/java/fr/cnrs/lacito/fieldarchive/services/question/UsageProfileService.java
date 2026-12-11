@@ -263,9 +263,9 @@ public class UsageProfileService {
     private Set<String> vocabularyTypes() {
         Set<String> out = new LinkedHashSet<>(ricoDigest.typeSubclasses());
         out.add("http://www.w3.org/2004/02/skos/core#Concept");
-        ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
             String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            for (String s : OntologyService.configuredValues(data.get("mainTerminologies"))) {
+            for (String s : OntologyService.configuredSectionValues(data.get("mainTerminologies"))) {
                 out.add(s.contains("://") ? s : namespace + s);
             }
         });

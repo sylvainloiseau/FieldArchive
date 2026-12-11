@@ -30,21 +30,21 @@ import java.util.*;
 public class SparqlService {
 
     /** Execution limit, in seconds, of a SELECT sent from the SPARQL page. */
-    private static final int DEFAULT_SELECT_SECONDS = 60;
+    private static final int SPARQL_PAGE_SELECT_TIME_LIMIT_SECONDS = 60;
 
     private final DataSourceService dataSourceService;
-    private final InternalDataBookkeeping bookkeeping;
+    private final InternalDataBookkeeping internalDataBookkeeping;
     private final ApplicationEventPublisher applicationEventPublisher;
 
-    public SparqlService(@Lazy DataSourceService dataSourceService, InternalDataBookkeeping bookkeeping,
+    public SparqlService(@Lazy DataSourceService dataSourceService, InternalDataBookkeeping internalDataBookkeeping,
                          ApplicationEventPublisher applicationEventPublisher) {
         this.dataSourceService = dataSourceService;
-        this.bookkeeping = bookkeeping;
+        this.internalDataBookkeeping = internalDataBookkeeping;
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
-    /** Parses a SPARQL query or update; throws a readable 400 on a syntax error. */
-    public static ParsedOperation parse(String sparql) {
+    /** Parses a SPARQL query or runSparqlUpdate; throws a readable 400 on a syntax error. */
+    public static ParsedOperation parseSparqlOperation(String sparql) {
         if (sparql == null || sparql.isBlank()) {
             throw new BadRequestException("The query is empty.");
         }
@@ -55,54 +55,54 @@ public class SparqlService {
         }
     }
 
-    public void update(String sparql) {
+    public void runSparqlUpdate(String sparql) {
 
         requireProjectOpen();
 
-        if (!(parse(sparql) instanceof ParsedUpdate)) {
+        if (!(parseSparqlOperation(sparql) instanceof ParsedUpdate)) {
             throw new BadRequestException("This endpoint only accepts SPARQL UPDATE requests (INSERT, DELETE…).");
         }
 
-        Repository repo = ProjectContext.getOpenProjectRepository();
-        IRI internalCtx = dataSourceService.internalDataSourceGraphIri();
+        Repository repository = ProjectContext.getOpenProjectRepository();
+        IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
 
-        try (RepositoryConnection conn = repo.getConnection()) {
+        try (RepositoryConnection conn = repository.getConnection()) {
 
-            // Collect the subjects the update touches in the internal graph, for the bookkeeping triples.
+            // Collect the subjects the runSparqlUpdate touches in the internal graph, for the internalDataBookkeeping triples.
             Set<Resource> changedSubjects = new LinkedHashSet<>();
-            SailConnectionListener listener = new SailConnectionListener() {
+            SailConnectionListener changedSubjectCollector = new SailConnectionListener() {
                 @Override public void statementAdded(Statement st) { collect(st); }
                 @Override public void statementRemoved(Statement st) { collect(st); }
-                private void collect(Statement st) {
-                    if (internalCtx.equals(st.getContext())) changedSubjects.add(st.getSubject());
+                private void collect(Statement statement) {
+                    if (internalGraph.equals(statement.getContext())) changedSubjects.add(statement.getSubject());
                 }
             };
-            NotifyingSailConnection notifying =
-                    conn instanceof SailRepositoryConnection src && src.getSailConnection() instanceof NotifyingSailConnection nsc
-                            ? nsc : null;
-            if (notifying != null) notifying.addConnectionListener(listener);
+            NotifyingSailConnection notifyingSailConnection =
+                    conn instanceof SailRepositoryConnection sailRepositoryConnection && sailRepositoryConnection.getSailConnection() instanceof NotifyingSailConnection sailConnection
+                            ? sailConnection : null;
+            if (notifyingSailConnection != null) notifyingSailConnection.addConnectionListener(changedSubjectCollector);
 
             conn.begin();
             try {
-                Update updateQuery = conn.prepareUpdate(QueryLanguage.SPARQL, sparql);
-                updateQuery.execute();
+                Update sparqlUpdate = conn.prepareUpdate(QueryLanguage.SPARQL, sparql);
+                sparqlUpdate.execute();
 
-                // What existed before is read on a separate connection, which doesn't see this uncommitted update.
-                // Snapshot first: the bookkeeping writes below are themselves reported to the listener.
-                Set<Resource> touched = new LinkedHashSet<>(changedSubjects);
+                // What existed before is read on a separate connection, which doesn't see this uncommitted runSparqlUpdate.
+                // Snapshot first: the internalDataBookkeeping writes below are themselves reported to the listener.
+                Set<Resource> changedSubjectsSnapshot = new LinkedHashSet<>(changedSubjects);
                 Set<Resource> existedBefore = new HashSet<>();
-                try (RepositoryConnection before = repo.getConnection()) {
-                    for (Resource s : touched) {
-                        if (before.hasStatement(s, null, null, false, internalCtx)) existedBefore.add(s);
+                try (RepositoryConnection connectionNotSeeingUpdate = repository.getConnection()) {
+                    for (Resource changedSubject : changedSubjectsSnapshot) {
+                        if (connectionNotSeeingUpdate.hasStatement(changedSubject, null, null, false, internalGraph)) existedBefore.add(changedSubject);
                     }
                 }
-                bookkeeping.afterUpdate(conn, internalCtx, touched, existedBefore);
+                internalDataBookkeeping.writeBookkeepingTriplesAfterSparqlUpdate(conn, internalGraph, changedSubjectsSnapshot, existedBefore);
                 conn.commit();
             } catch (RuntimeException e) {
                 if (conn.isActive()) conn.rollback();
                 throw new BadRequestException("Error while executing the UPDATE: " + e.getMessage());
             } finally {
-                if (notifying != null) notifying.removeConnectionListener(listener);
+                if (notifyingSailConnection != null) notifyingSailConnection.removeConnectionListener(changedSubjectCollector);
             }
         }
         applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
@@ -112,32 +112,32 @@ public class SparqlService {
         if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
     }
 
-    public List<Map<String, String>> select(String sparql) {
-        return select(sparql, DEFAULT_SELECT_SECONDS);
+    public List<Map<String, String>> runSparqlSelect(String sparql) {
+        return runSparqlSelect(sparql, SPARQL_PAGE_SELECT_TIME_LIMIT_SECONDS);
     }
 
-    public List<Map<String, String>> select(String sparql, int maxExecutionSeconds) {
+    public List<Map<String, String>> runSparqlSelect(String sparql, int maxExecutionSeconds) {
         requireProjectOpen();
 
-        if (!(parse(sparql) instanceof ParsedTupleQuery)) {
+        if (!(parseSparqlOperation(sparql) instanceof ParsedTupleQuery)) {
             throw new BadRequestException("This endpoint only accepts SELECT queries.");
         }
 
         try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             TupleQuery query = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
             query.setMaxExecutionTime(maxExecutionSeconds);
-            try (TupleQueryResult res = query.evaluate()) {
-                List<String> vars = res.getBindingNames();
-                List<Map<String, String>> out = new ArrayList<>();
-                while (res.hasNext()) {
-                    var b = res.next();
+            try (TupleQueryResult queryResult = query.evaluate()) {
+                List<String> bindingNames = queryResult.getBindingNames();
+                List<Map<String, String>> resultRows = new ArrayList<>();
+                while (queryResult.hasNext()) {
+                    var bindingSet = queryResult.next();
                     Map<String, String> row = new LinkedHashMap<>();
-                    for (String v : vars) {
-                        row.put(v, b.hasBinding(v) ? b.getValue(v).stringValue() : null);
+                    for (String bindingName : bindingNames) {
+                        row.put(bindingName, bindingSet.hasBinding(bindingName) ? bindingSet.getValue(bindingName).stringValue() : null);
                     }
-                    out.add(row);
+                    resultRows.add(row);
                 }
-                return out;
+                return resultRows;
             }
         } catch (BadRequestException e) {
             throw e;

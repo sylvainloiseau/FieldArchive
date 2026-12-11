@@ -157,7 +157,7 @@ public class MatchingVocabularyService {
     /** IRI → [label, ontology namespace] of every class of the DefinedOntologies. */
     private Map<String, String[]> definedTypes() {
         Map<String, String[]> out = new LinkedHashMap<>();
-        for (String ns : ontologyService.getConfiguredOntologies().keySet()) {
+        for (String ns : ontologyService.getOntologyParametersByNamespaceKey().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
             if (schema == null || schema.getTypes() == null) continue;
             for (OntologyTypeDto c : schema.getTypes()) {
@@ -218,7 +218,7 @@ public class MatchingVocabularyService {
 
         // properties declared on these types (or their superclasses) by the DefinedOntologies
         Set<String> domains = withAncestors(types);
-        for (String ns : ontologyService.getConfiguredOntologies().keySet()) {
+        for (String ns : ontologyService.getOntologyParametersByNamespaceKey().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
             if (schema == null || schema.getPropertyDefinitions() == null) continue;
             for (OntologyPropertyDto p : schema.getPropertyDefinitions()) {
@@ -326,7 +326,7 @@ public class MatchingVocabularyService {
         for (String t : typeIris) {
             String iri = MatchingConfigurationLoader.expand(t, prefixes);
             if (!MatchingConfigurationLoader.isAbsoluteIri(iri)) continue;
-            if (subclasses) out.addAll(ontologyService.expandWithSubtypes(iri));
+            if (subclasses) out.addAll(ontologyService.typeIriAndSubtypeIris(iri));
             else out.add(iri);
         }
         return out;
@@ -335,7 +335,7 @@ public class MatchingVocabularyService {
     /** The types and every superclass known from the DefinedOntologies. */
     private Set<String> withAncestors(Set<String> types) {
         Map<String, List<String>> supers = new HashMap<>();
-        for (String ns : ontologyService.getConfiguredOntologies().keySet()) {
+        for (String ns : ontologyService.getOntologyParametersByNamespaceKey().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
             if (schema != null && schema.getSuperclassIrisByClassIri() != null) {
                 schema.getSuperclassIrisByClassIri().forEach((c, s) -> supers.computeIfAbsent(c, k -> new ArrayList<>()).addAll(s));

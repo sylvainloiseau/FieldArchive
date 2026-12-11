@@ -81,7 +81,7 @@ public class MatchingPreviewService {
             EntityProfiles second = EntityProfileLoader.loadProfiles(connection, pair.second(), graphs.get(pair.second()), configuration);
             long identicalInPair = identical.values().stream()
                     .filter(s -> s.contains(pair.first()) && s.contains(pair.second())).count();
-            MatchingEngine engine = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values);
+            MatchingEngine engine = new MatchingEngine(configuration, ontologyService::typeIriAndSubtypeIris, values);
             MatchingEngine.MatchingEngineResult result = engine.run(pair, first, second, file.links, clusters, (int) identicalInPair);
             out.summary = result.summary();
             for (PairScore s : result.scores()) {

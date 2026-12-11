@@ -250,7 +250,7 @@ public class MatchingService {
             second = profiles(connection, pair.second(), graphs, configuration);
             long identicalInPair = identical.values().stream()
                     .filter(s -> s.contains(pair.first()) && s.contains(pair.second())).count();
-            result = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values)
+            result = new MatchingEngine(configuration, ontologyService::typeIriAndSubtypeIris, values)
                     .run(pair, first, second, file.links, clusters, (int) identicalInPair);
         }
         if (!project.equals(ProjectContext.getOpenProjectName())) {
@@ -654,7 +654,7 @@ public class MatchingService {
 
             if (!dataSourceA.equals(dataSourceB)) {
                 ValueResolver values = new ValueResolver(lookup);
-                MatchingEngine engine = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values);
+                MatchingEngine engine = new MatchingEngine(configuration, ontologyService::typeIriAndSubtypeIris, values);
                 Optional<TypeGroup> group = engine.types().sharedGroup(pa.types(), pb.types());
                 if (group.isPresent()) {
                     boolean aFirst = dataSourceA.compareTo(dataSourceB) < 0;
@@ -742,7 +742,7 @@ public class MatchingService {
             Map<String, String> prefixes = new LinkedHashMap<>(MatchingConfigurationLoader.IMPLICIT_PREFIXES);
             prefixes.putAll(configuration.source().prefixes);
             MatchClusters clusters = clusters(store.read(project));
-            TypeGroupResolver types = new TypeGroupResolver(configuration, ontologyService::expandWithSubtypes);
+            TypeGroupResolver types = new TypeGroupResolver(configuration, ontologyService::typeIriAndSubtypeIris);
             Optional<TypeGroup> group = typeGroupId == null || typeGroupId.isBlank() ? Optional.empty() : configuration.group(typeGroupId);
             String needle = q == null || q.isBlank() ? null : TextNormalizer.fold(q.trim());
             List<MatchableEntityDto> out = new ArrayList<>();
@@ -905,7 +905,7 @@ public class MatchingService {
 
     private TypeGroupResolver typeResolverOrNull() {
         try {
-            return new TypeGroupResolver(configurationService.effectiveConfiguration(), ontologyService::expandWithSubtypes);
+            return new TypeGroupResolver(configurationService.effectiveConfiguration(), ontologyService::typeIriAndSubtypeIris);
         } catch (RuntimeException e) {
             return null;
         }

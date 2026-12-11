@@ -49,22 +49,22 @@ public class OntologyService {
      * Parses an ontology file. The namespace is the base IRI: a file using relative IRIs (bio.rdf
      * has rdf:about="") cannot be parsed against an empty base.
      */
-    private Optional<Model> parseOntologyModel(String classpathFile, String namespace) {
-        ClassPathResource resource = new ClassPathResource(classpathFile);
-        if (!resource.exists()) {
+    private Optional<Model> parseOntologyModel(String ontologyClasspathFile, String namespace) {
+        ClassPathResource ontologyResource = new ClassPathResource(ontologyClasspathFile);
+        if (!ontologyResource.exists()) {
             return Optional.empty(); // no local definition shipped for this ontology, nothing to add
         }
 
-        RDFFormat format = Rio.getParserFormatForFileName(classpathFile).orElse(RDFFormat.RDFXML);
+        RDFFormat format = Rio.getParserFormatForFileName(ontologyClasspathFile).orElse(RDFFormat.RDFXML);
 
-        try (InputStream is = resource.getInputStream()) {
-            return Optional.of(Rio.parse(is, normalizeNamespace(namespace), format));
+        try (InputStream ontologyStream = ontologyResource.getInputStream()) {
+            return Optional.of(Rio.parse(ontologyStream, normalizedNamespace(namespace), format));
         } catch (RDFParseException e) {
-            LOGGER.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", classpathFile,
-                    format.getName(), e.getLineNumber(), e.getColumnNumber(), e.getMessage(), owlXmlHint(resource));
+            LOGGER.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", ontologyClasspathFile,
+                    format.getName(), e.getLineNumber(), e.getColumnNumber(), e.getMessage(), owlXmlHint(ontologyResource));
             return Optional.empty();
         } catch (Exception e) {
-            LOGGER.warn("Ontology file '{}' could not be read: {}", classpathFile, e.getMessage());
+            LOGGER.warn("Ontology file '{}' could not be read: {}", ontologyClasspathFile, e.getMessage());
             return Optional.empty();
         }
     }
@@ -78,9 +78,9 @@ public class OntologyService {
      * (RDF4J ships no OWL/XML parser to switch to) is the only fix.
      */
     private String owlXmlHint(ClassPathResource resource) {
-        try (InputStream is = resource.getInputStream()) {
-            String head = new String(is.readNBytes(2048), StandardCharsets.UTF_8);
-            if (head.contains("<Ontology ") && head.contains("www.w3.org/2002/07/owl#")) {
+        try (InputStream ontologyStream = resource.getInputStream()) {
+            String fileStart = new String(ontologyStream.readNBytes(2048), StandardCharsets.UTF_8);
+            if (fileStart.contains("<Ontology ") && fileStart.contains("www.w3.org/2002/07/owl#")) {
                 return " -- this file looks like OWL/XML (Functional-Style XML) syntax, which RDF4J cannot parse;"
                         + " re-export it as RDF/XML to fix this.";
             }
@@ -92,37 +92,37 @@ public class OntologyService {
 
 
     public OntologyService() {
-        loadConfig();
-        preloadSchemas();
-        buildDescendantsIndex();
+        loadOntologiesParameters();
+        preloadOntologySchemas();
+        buildDirectSubclassIndex();
     }
 
 
-    private Map<String, Object> ontologyConfig;
+    private Map<String, Object> ontologiesParameters;
 
-    private static String extractPrefix(String uri) {
-        if (uri.contains("#")) {
-            return uri.substring(0, uri.indexOf("#"));
+    private static String normalizedNamespaceOf(String iri) {
+        if (iri.contains("#")) {
+            return iri.substring(0, iri.indexOf("#"));
         } else {
-            int lastSlash = uri.lastIndexOf("/");
-            return (lastSlash != -1) ? uri.substring(0, lastSlash) : uri;
+            int lastSlash = iri.lastIndexOf("/");
+            return (lastSlash != -1) ? iri.substring(0, lastSlash) : iri;
         }
     }
-    private static String extractType(String uri) {
-        if (uri.contains("#")) {
-            return uri.substring(uri.indexOf("#") +1);
+    private static String localNameOf(String iri) {
+        if (iri.contains("#")) {
+            return iri.substring(iri.indexOf("#") +1);
         } else {
-            int lastSlash = uri.lastIndexOf("/");
-            return (lastSlash != -1) ? uri.substring(lastSlash+1) : uri;
+            int lastSlash = iri.lastIndexOf("/");
+            return (lastSlash != -1) ? iri.substring(lastSlash+1) : iri;
         }
     }
 
-    private void loadConfig() {
+    private void loadOntologiesParameters() {
         try {
-            ObjectMapper mapper = new ObjectMapper();
-            InputStream is = new ClassPathResource("ontologies/configuration.json").getInputStream();
+            ObjectMapper jsonMapper = new ObjectMapper();
+            InputStream parametersStream = new ClassPathResource("ontologies/configuration.json").getInputStream();
 
-            ontologyConfig = mapper.readValue(is, Map.class);
+            ontologiesParameters = jsonMapper.readValue(parametersStream, Map.class);
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -137,17 +137,17 @@ public class OntologyService {
     // =============================
     // ALL USED TYPES GROUPED BY ONTOLOGY
     // =============================
-    private static String normalizeNamespace(String ns) {
-        if (ns != null && (ns.endsWith("#") || ns.endsWith("/"))) {
-            return ns.substring(0, ns.length() - 1);
+    private static String normalizedNamespace(String namespaceKey) {
+        if (namespaceKey != null && (namespaceKey.endsWith("#") || namespaceKey.endsWith("/"))) {
+            return namespaceKey.substring(0, namespaceKey.length() - 1);
         }
-        return ns;
+        return namespaceKey;
     }
 
     /** The ontology catalog, keyed by namespace (as written in configuration.json). */
     public Map<String, OntologyCatalogEntryDto> getOntologyCatalog() {
 
-        String query = """
+        String usedTypesQuery = """
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
         SELECT DISTINCT ?type WHERE {
@@ -155,95 +155,95 @@ public class OntologyService {
         }
         """;
 
-        List<String> types = new ArrayList<>();
+        List<String> usedTypeIris = new ArrayList<>();
 
         try (RepositoryConnection connection =
                      ProjectContext.getOpenProjectRepository().getConnection()) {
 
-            TupleQuery tupleQuery = connection.prepareTupleQuery(query);
+            TupleQuery tupleQuery = connection.prepareTupleQuery(usedTypesQuery);
 
             try (TupleQueryResult result = tupleQuery.evaluate()) {
 
                 while (result.hasNext()) {
-                    BindingSet binding = result.next();
-                    Value type = binding.getValue("type");
-                    types.add(type.stringValue());
+                    BindingSet bindingSet = result.next();
+                    Value usedType = bindingSet.getValue("type");
+                    usedTypeIris.add(usedType.stringValue());
                 }
             }
         }
 
-        Map<String, List<String>> grouped = types.stream()
+        Map<String, List<String>> usedTypeIrisByNormalizedNamespace = usedTypeIris.stream()
                 .collect(Collectors.groupingBy(
-                        t -> normalizeNamespace(extractPrefix(t)),
+                        typeIri -> normalizedNamespace(normalizedNamespaceOf(typeIri)),
                         Collectors.mapping(Function.identity(), Collectors.toList())
                 ));
 
-        Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
+        Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
         Map<String, OntologyCatalogEntryDto> ontologyCatalog = new HashMap<>();
 
-        ontologies.forEach((namespace, rawOntologyConfiguration) -> {
-            String normalizedNamespace = normalizeNamespace(namespace);
-            Map<String, Object> ontologyConfiguration = (Map<String, Object>) rawOntologyConfiguration;
+        ontologyParametersByNamespaceKey.forEach((namespaceKey, rawOntologyParameters) -> {
+            String normalizedNamespace = normalizedNamespace(namespaceKey);
+            Map<String, Object> ontologyParameters = (Map<String, Object>) rawOntologyParameters;
 
-            List<String> usedTypeIrisOfOntology = grouped.getOrDefault(normalizedNamespace, List.of());
+            List<String> usedTypeIrisOfOntology = usedTypeIrisByNormalizedNamespace.getOrDefault(normalizedNamespace, List.of());
 
             // Types already offered under "Main Types" or "Main Terminologies" are not repeated under "Used Types".
-            Set<String> configuredIris = new HashSet<>(extractConfiguredIris(ontologyConfiguration, "mainTypes"));
-            configuredIris.addAll(extractConfiguredIris(ontologyConfiguration, "mainTerminologies"));
+            Set<String> mainTypeAndTerminologyIris = new HashSet<>(configuredIrisOf(ontologyParameters, "mainTypes"));
+            mainTypeAndTerminologyIris.addAll(configuredIrisOf(ontologyParameters, "mainTerminologies"));
             List<String> usedTypeIrisNotConfigured = usedTypeIrisOfOntology.stream()
-                    .filter(t -> !configuredIris.contains(t))
+                    .filter(typeIri -> !mainTypeAndTerminologyIris.contains(typeIri))
                     .collect(Collectors.toList());
 
             Set<String> alreadyCoveredLocalNames = new HashSet<>();
-            usedTypeIrisOfOntology.forEach(u -> alreadyCoveredLocalNames.add(extractType(u)));
-            alreadyCoveredLocalNames.addAll(extractConfiguredNames(ontologyConfiguration, "mainTypes"));
-            alreadyCoveredLocalNames.addAll(extractConfiguredNames(ontologyConfiguration, "mainTerminologies"));
+            usedTypeIrisOfOntology.forEach(usedTypeIri -> alreadyCoveredLocalNames.add(localNameOf(usedTypeIri)));
+            alreadyCoveredLocalNames.addAll(configuredLocalNamesOf(ontologyParameters, "mainTypes"));
+            alreadyCoveredLocalNames.addAll(configuredLocalNamesOf(ontologyParameters, "mainTerminologies"));
 
-            OntologySchemaDto ontologySchemaDto = this.getOntologySchema(namespace);
+            OntologySchemaDto ontologySchemaDto = this.getOntologySchema(namespaceKey);
 
             List<OntologyTypeDto> otherDefinedTypes = ontologySchemaDto.getTypes().stream()
-                    .filter(t -> !alreadyCoveredLocalNames.contains(t.getLocalName()))
+                    .filter(typeIri -> !alreadyCoveredLocalNames.contains(typeIri.getLocalName()))
                     .collect(Collectors.toList());
 
             Map<String, List<String>> superclassIrisByClassIri = ontologySchemaDto.getSuperclassIrisByClassIri();
 
-            ontologyCatalog.put(namespace, new OntologyCatalogEntryDto(
-                    (String) ontologyConfiguration.get("name"),
-                    (String) ontologyConfiguration.get("url"),
-                    (String) ontologyConfiguration.get("description"),
-                    configuredValuesOrNullWhenAbsent(ontologyConfiguration, "mainTypes"),
-                    configuredValuesOrNullWhenAbsent(ontologyConfiguration, "mainTerminologies"),
-                    (Map<String, List<String>>) ontologyConfiguration.get("mainProperties"),
+            ontologyCatalog.put(namespaceKey, new OntologyCatalogEntryDto(
+                    (String) ontologyParameters.get("name"),
+                    (String) ontologyParameters.get("url"),
+                    (String) ontologyParameters.get("description"),
+                    configuredValuesOrNullWhenAbsent(ontologyParameters, "mainTypes"),
+                    configuredValuesOrNullWhenAbsent(ontologyParameters, "mainTerminologies"),
+                    (Map<String, List<String>>) ontologyParameters.get("mainProperties"),
                     usedTypeIrisNotConfigured,
                     otherDefinedTypes,
                     ontologySchemaDto.getPropertyDefinitions(),
                     superclassIrisByClassIri != null ? superclassIrisByClassIri : Map.of(),
-                    configuredValuesOrNullWhenAbsent(ontologyConfiguration, "hiddenPropertyLocalNames")));
+                    configuredValuesOrNullWhenAbsent(ontologyParameters, "hiddenPropertyLocalNames")));
         });
 
         return ontologyCatalog;
     }
 
     /** The values of a configuration list; null when the ontology's configuration has no such section. */
-    private static List<String> configuredValuesOrNullWhenAbsent(Map<String, Object> ontologyConfiguration, String sectionKey) {
-        return ontologyConfiguration.get(sectionKey) == null ? null : configuredValues(ontologyConfiguration.get(sectionKey));
+    private static List<String> configuredValuesOrNullWhenAbsent(Map<String, Object> ontologyParameters, String sectionKey) {
+        return ontologyParameters.get(sectionKey) == null ? null : configuredSectionValues(ontologyParameters.get(sectionKey));
     }
 
     /** The values of a configuration list (a JSON array of IRIs or local names); empty when absent. */
-    public static List<String> configuredValues(Object configurationSection) {
+    public static List<String> configuredSectionValues(Object configurationSection) {
         if (!(configurationSection instanceof List<?> rawValues)) return List.of();
         return rawValues.stream().map(String::valueOf).collect(Collectors.toList());
     }
 
-    private Set<String> extractConfiguredNames(Map<String, Object> ontologyData, String sectionKey) {
-        return extractConfiguredIris(ontologyData, sectionKey).stream()
-                .map(OntologyService::extractType)
+    private Set<String> configuredLocalNamesOf(Map<String, Object> ontologyParameters, String sectionKey) {
+        return configuredIrisOf(ontologyParameters, sectionKey).stream()
+                .map(OntologyService::localNameOf)
                 .collect(Collectors.toSet());
     }
 
     /** The IRIs listed in a configuration section. */
-    private Set<String> extractConfiguredIris(Map<String, Object> ontologyData, String sectionKey) {
-        return new HashSet<>(configuredValues(ontologyData.get(sectionKey)));
+    private Set<String> configuredIrisOf(Map<String, Object> ontologyParameters, String sectionKey) {
+        return new HashSet<>(configuredSectionValues(ontologyParameters.get(sectionKey)));
     }
 
 
@@ -257,25 +257,27 @@ public class OntologyService {
      * (name, mainTypes, mainTerminologies, mainProperties…), read-only.
      */
     @SuppressWarnings("unchecked")
-    public Map<String, Map<String, Object>> getConfiguredOntologies() {
-        if (ontologyConfig == null) return Map.of();
-        Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
-        if (ontologies == null) return Map.of();
-        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
-        ontologies.forEach((ns, data) -> out.put(ns, Collections.unmodifiableMap((Map<String, Object>) data)));
-        return Collections.unmodifiableMap(out);
+    public Map<String, Map<String, Object>> getOntologyParametersByNamespaceKey() {
+        if (ontologiesParameters == null) return Map.of();
+        Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
+        if (ontologyParametersByNamespaceKey == null) return Map.of();
+        Map<String, Map<String, Object>> parametersByNamespaceKey = new LinkedHashMap<>();
+        ontologyParametersByNamespaceKey.forEach((namespaceKey, ontologyParameters) -> parametersByNamespaceKey.put(namespaceKey, Collections.unmodifiableMap((Map<String, Object>) ontologyParameters)));
+        return Collections.unmodifiableMap(parametersByNamespaceKey);
     }
 
-    public OntologyPropertyDto getPropertyDefinitionByIri(String propertyUri) {
-        if (propertyUri == null || propertyUri.isBlank()) return null;
+    public OntologyPropertyDto getPropertyDefinition(String propertyIri) {
+        if (propertyIri == null || propertyIri.isBlank()) return null;
 
-        String namespace = normalizeNamespace(extractPrefix(propertyUri));
+        String normalizedNamespace = normalizedNamespace(normalizedNamespaceOf(propertyIri));
 
-        OntologySchemaDto schema = getOntologySchema(namespace);
-        if (schema == null || schema.getPropertyDefinitions() == null) return null;
+        // Known oddity, kept by the renaming: a normalized namespace is looked up as a namespace key, which
+        // fails for every key of configuration.json written with its trailing separator (all but RiC-O).
+        OntologySchemaDto ontologySchema = getOntologySchema(normalizedNamespace);
+        if (ontologySchema == null || ontologySchema.getPropertyDefinitions() == null) return null;
 
-        return schema.getPropertyDefinitions().stream()
-                .filter(p -> propertyUri.equals(p.getIri()))
+        return ontologySchema.getPropertyDefinitions().stream()
+                .filter(propertyDefinition -> propertyIri.equals(propertyDefinition.getIri()))
                 .findFirst()
                 .orElse(null);
     }
@@ -283,58 +285,58 @@ public class OntologyService {
 
 
     @SuppressWarnings("unchecked")
-    private void preloadSchemas() {
-        if (ontologyConfig == null) return;
-        Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
-        if (ontologies == null) return;
-        ontologies.keySet().forEach(this::getOntologySchema);
+    private void preloadOntologySchemas() {
+        if (ontologiesParameters == null) return;
+        Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
+        if (ontologyParametersByNamespaceKey == null) return;
+        ontologyParametersByNamespaceKey.keySet().forEach(this::getOntologySchema);
     }
-    private final Map<String, OntologySchemaDto> schemaCache = new ConcurrentHashMap<>();
+    private final Map<String, OntologySchemaDto> ontologySchemaByNamespaceKey = new ConcurrentHashMap<>();
 
     @SuppressWarnings("unchecked")
-    public OntologySchemaDto getOntologySchema(String namespacePrefix) {
-        return schemaCache.computeIfAbsent(namespacePrefix, p -> {
-            Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
-            Map<String, Object> ontologyData = ontologies != null ? (Map<String, Object>) ontologies.get(p) : null;
-            if (ontologyData == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
+    public OntologySchemaDto getOntologySchema(String namespaceKey) {
+        return ontologySchemaByNamespaceKey.computeIfAbsent(namespaceKey, uncachedNamespaceKey -> {
+            Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
+            Map<String, Object> ontologyParameters = ontologyParametersByNamespaceKey != null ? (Map<String, Object>) ontologyParametersByNamespaceKey.get(uncachedNamespaceKey) : null;
+            if (ontologyParameters == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            String file = (String) ontologyData.get("file");
-            if (file == null || file.isBlank()) return new OntologySchemaDto(List.of(), List.of(), Map.of());
+            String ontologyFile = (String) ontologyParameters.get("file");
+            if (ontologyFile == null || ontologyFile.isBlank()) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            Model model = parseOntologyModel(file, p).orElse(null);
-            if (model == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
+            Model ontologyModel = parseOntologyModel(ontologyFile, uncachedNamespaceKey).orElse(null);
+            if (ontologyModel == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            return OntologySchemaExtractor.extract(model, normalizeNamespace(p));
+            return OntologySchemaExtractor.extractOntologySchema(ontologyModel, normalizedNamespace(uncachedNamespaceKey));
         });
     }
 
-    private Map<String, Set<String>> descendantsIndex; // superclass URI -> direct subclass URIs
+    private Map<String, Set<String>> directSubclassIrisBySuperclassIri; // superclass URI -> direct subclass URIs
 
     @SuppressWarnings("unchecked")
-    private void buildDescendantsIndex() {
-        descendantsIndex = new HashMap<>();
-        Map<String, Object> ontologies = (Map<String, Object>) ontologyConfig.get("ontologies");
-        if (ontologies == null) return;
-        for (String prefix : ontologies.keySet()) {
-            Map<String, List<String>> hierarchy = getOntologySchema(prefix).getSuperclassIrisByClassIri();
-            if (hierarchy == null) continue;
-            hierarchy.forEach((child, supers) -> supers.forEach(sup ->
-                    descendantsIndex.computeIfAbsent(sup, k -> new LinkedHashSet<>()).add(child)));
+    private void buildDirectSubclassIndex() {
+        directSubclassIrisBySuperclassIri = new HashMap<>();
+        Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
+        if (ontologyParametersByNamespaceKey == null) return;
+        for (String namespaceKey : ontologyParametersByNamespaceKey.keySet()) {
+            Map<String, List<String>> superclassIrisByClassIri = getOntologySchema(namespaceKey).getSuperclassIrisByClassIri();
+            if (superclassIrisByClassIri == null) continue;
+            superclassIrisByClassIri.forEach((classIri, superclassIris) -> superclassIris.forEach(superclassIri ->
+                    directSubclassIrisBySuperclassIri.computeIfAbsent(superclassIri, absentSuperclassIri -> new LinkedHashSet<>()).add(classIri)));
         }
     }
 
     /** Returns typeIri plus every transitive subclass known from the loaded ontology schemas. */
-    public Set<String> expandWithSubtypes(String typeIri) {
-        Set<String> result = new LinkedHashSet<>();
+    public Set<String> typeIriAndSubtypeIris(String typeIri) {
+        Set<String> typeIriAndSubtypeIris = new LinkedHashSet<>();
         Deque<String> toVisit = new ArrayDeque<>();
-        result.add(typeIri);
+        typeIriAndSubtypeIris.add(typeIri);
         toVisit.push(typeIri);
         while (!toVisit.isEmpty()) {
-            for (String child : descendantsIndex.getOrDefault(toVisit.pop(), Set.of())) {
-                if (result.add(child)) toVisit.push(child);
+            for (String subtypeIri : directSubclassIrisBySuperclassIri.getOrDefault(toVisit.pop(), Set.of())) {
+                if (typeIriAndSubtypeIris.add(subtypeIri)) toVisit.push(subtypeIri);
             }
         }
-        return result;
+        return typeIriAndSubtypeIris;
     }
 
 }

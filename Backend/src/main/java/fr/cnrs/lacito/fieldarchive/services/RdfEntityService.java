@@ -218,7 +218,7 @@ public class RdfEntityService {
                     addPropertyValues(connection, entity, property);
                 }
             }
-            internalDataBookkeeping.touchInternalDataSource(connection);
+            internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);
             connection.commit();
         }
         applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
@@ -293,7 +293,7 @@ public class RdfEntityService {
         for (String typeIriOrCurie : typeIrisOrCuries) {
             String requestedTypeIri = expandCurieToIri(typeIriOrCurie);
             Set<String> typeIriWithSubtypes = includeSubtypes
-                    ? ontologyService.expandWithSubtypes(requestedTypeIri)
+                    ? ontologyService.typeIriAndSubtypeIris(requestedTypeIri)
                     : Set.of(requestedTypeIri);
             for (String typeIriText : typeIriWithSubtypes) typeIrisToList.add(VALUE_FACTORY.createIRI(typeIriText));
         }
@@ -473,7 +473,7 @@ public class RdfEntityService {
                     EntityPropertyDto property = propertyByPredicateIri.computeIfAbsent(predicateIri, absentKey -> {
                         EntityPropertyDto newProperty = new EntityPropertyDto();
                         newProperty.predicateIri = predicateIri;
-                        newProperty.propertyDefinition = ontologyService.getPropertyDefinitionByIri(predicateIri);
+                        newProperty.propertyDefinition = ontologyService.getPropertyDefinition(predicateIri);
                         return newProperty;
                     });
 
@@ -588,7 +588,7 @@ public class RdfEntityService {
             Literal modifiedAt = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
             connection.add(entity, dctermsModified, modifiedAt, internalGraph);
 
-            internalDataBookkeeping.touchInternalDataSource(connection);
+            internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);
 
             connection.commit();
         }
@@ -636,7 +636,7 @@ public class RdfEntityService {
             connection.remove((Resource) null, null, entity, internalGraph);
 
             // 4 Mettre à jour lastSync
-            internalDataBookkeeping.touchInternalDataSource(connection);
+            internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);
 
             connection.commit();
         }
@@ -689,7 +689,7 @@ public class RdfEntityService {
         String typeFilter = "";
         if (typeIriOrCurie != null && !typeIriOrCurie.isBlank()) {
             StringBuilder typeIrisValuesClause = new StringBuilder();
-            for (String typeIri : ontologyService.expandWithSubtypes(expandCurieToIri(typeIriOrCurie))) typeIrisValuesClause.append('<').append(typeIri).append("> ");
+            for (String typeIri : ontologyService.typeIriAndSubtypeIris(expandCurieToIri(typeIriOrCurie))) typeIrisValuesClause.append('<').append(typeIri).append("> ");
             typeFilter = "?s a ?t . VALUES ?t { " + typeIrisValuesClause + "}";
         }
         String sparql = "SELECT ?s ?label WHERE { VALUES ?p { " + namePredicatesValuesClause + "} "
