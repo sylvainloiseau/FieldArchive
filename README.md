@@ -135,7 +135,7 @@ mvnw.cmd spring-boot:run
 The backend starts on `http://localhost:8080`. Wait for the following message:
 
 ```
-Started RdfBackApplication in X seconds
+Started FieldArchiveApplication in X seconds
 ```
 
 #### Run the Angular frontend in a browser
