@@ -28,161 +28,161 @@ import java.util.regex.Pattern;
 public class AgentTools {
 
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
-    private static final Pattern HAS_LIMIT = Pattern.compile("(?i)\\blimit\\s+\\d+");
+    private static final Pattern LIMIT_CLAUSE_PATTERN = Pattern.compile("(?i)\\blimit\\s+\\d+");
 
     private final RdfEntityService rdfEntityService;
     private final SparqlService sparqlService;
-    private final RicoDigestService ricoDigest;
-    private final UsageProfileService usageProfile;
-    private final QuestionHistoryService history;
+    private final RicoDigestService ricoDigestService;
+    private final UsageProfileService usageProfileService;
+    private final QuestionHistoryService questionHistoryService;
 
-    private final List<ToolSpec> specs = new ArrayList<>();
-    private final Map<String, JsonNode> schemaByName = new HashMap<>();
+    private final List<ToolSpec> toolSpecs = new ArrayList<>();
+    private final Map<String, JsonNode> parametersSchemaByToolName = new HashMap<>();
     private final JsonNode outputSchema;
 
-    public AgentTools(RdfEntityService rdfEntityService, SparqlService sparqlService, RicoDigestService ricoDigest,
-                        UsageProfileService usageProfile, QuestionHistoryService history) {
+    public AgentTools(RdfEntityService rdfEntityService, SparqlService sparqlService, RicoDigestService ricoDigestService,
+                        UsageProfileService usageProfileService, QuestionHistoryService questionHistoryService) {
         this.rdfEntityService = rdfEntityService;
         this.sparqlService = sparqlService;
-        this.ricoDigest = ricoDigest;
-        this.usageProfile = usageProfile;
-        this.history = history;
-        try (InputStream tools = new ClassPathResource("nlquery/tools.json").getInputStream();
-             InputStream output = new ClassPathResource("nlquery/output-schema.json").getInputStream()) {
-            for (JsonNode t : JSON_MAPPER.readTree(tools)) {
-                ToolSpec spec = new ToolSpec(t.get("name").asText(), t.get("description").asText(), t.get("parameters"));
-                specs.add(spec);
-                schemaByName.put(spec.name(), spec.parametersSchema());
+        this.ricoDigestService = ricoDigestService;
+        this.usageProfileService = usageProfileService;
+        this.questionHistoryService = questionHistoryService;
+        try (InputStream toolsStream = new ClassPathResource("nlquery/tools.json").getInputStream();
+             InputStream outputSchemaStream = new ClassPathResource("nlquery/output-schema.json").getInputStream()) {
+            for (JsonNode toolDefinition : JSON_MAPPER.readTree(toolsStream)) {
+                ToolSpec toolSpec = new ToolSpec(toolDefinition.get("name").asText(), toolDefinition.get("description").asText(), toolDefinition.get("parameters"));
+                toolSpecs.add(toolSpec);
+                parametersSchemaByToolName.put(toolSpec.name(), toolSpec.parametersSchema());
             }
-            outputSchema = JSON_MAPPER.readTree(output);
+            outputSchema = JSON_MAPPER.readTree(outputSchemaStream);
         } catch (Exception e) {
             throw new IllegalStateException("Cannot read nlquery/tools.json or output-schema.json", e);
         }
     }
 
-    public List<ToolSpec> specs() { return specs; }
+    public List<ToolSpec> toolSpecs() { return toolSpecs; }
 
     public JsonNode outputSchema() { return outputSchema; }
 
     /** Result of one tool call: the text for the model, a one-line trace for the user. */
-    public record ToolCallOutcome(String content, boolean isError, String trace) {}
+    public record ToolCallOutcome(String contentForAgent, boolean isError, String traceForUser) {}
 
-    public ToolCallOutcome run(String name, String argumentsJson, int maxChars, Map<String, String> prefixes) {
-        JsonNode schema = schemaByName.get(name);
-        if (schema == null) return new ToolCallOutcome("Unknown tool: " + name, true, name + " → unknown tool");
-        JsonNode args;
+    public ToolCallOutcome runTool(String toolName, String argumentsJson, int maxCharacters, Map<String, String> namespaceByPrefix) {
+        JsonNode parametersSchema = parametersSchemaByToolName.get(toolName);
+        if (parametersSchema == null) return new ToolCallOutcome("Unknown tool: " + toolName, true, toolName + " → unknown tool");
+        JsonNode arguments;
         try {
-            args = JSON_MAPPER.readTree(argumentsJson == null || argumentsJson.isBlank() ? "{}" : argumentsJson);
+            arguments = JSON_MAPPER.readTree(argumentsJson == null || argumentsJson.isBlank() ? "{}" : argumentsJson);
         } catch (Exception e) {
-            return new ToolCallOutcome("Invalid JSON arguments: " + e.getMessage(), true, name + " → invalid arguments");
+            return new ToolCallOutcome("Invalid JSON arguments: " + e.getMessage(), true, toolName + " → invalid arguments");
         }
-        List<String> problems = JsonSchemaSubsetValidator.validate(args, schema);
-        if (!problems.isEmpty()) {
-            return new ToolCallOutcome("Invalid arguments: " + String.join("; ", problems), true, name + " → invalid arguments");
+        List<String> argumentProblems = JsonSchemaSubsetValidator.validate(arguments, parametersSchema);
+        if (!argumentProblems.isEmpty()) {
+            return new ToolCallOutcome("Invalid arguments: " + String.join("; ", argumentProblems), true, toolName + " → invalid arguments");
         }
         try {
-            return switch (name) {
-                case "search_entities" -> searchEntities(args.get("text").asText(), args.get("type").asText(), maxChars, prefixes);
-                case "describe_entity" -> describeEntity(args.get("iri").asText(), maxChars, prefixes);
-                case "run_select" -> runSelect(args.get("query").asText(), maxChars);
-                case "search_ontology" -> searchOntology(args.get("text").asText(), maxChars);
-                case "find_usage" -> findUsage(args.get("text_or_property").asText(), args.get("type").asText(), maxChars);
-                case "search_history" -> searchHistory(args.get("text").asText(), maxChars);
-                default -> new ToolCallOutcome("Unknown tool: " + name, true, name + " → unknown tool");
+            return switch (toolName) {
+                case "search_entities" -> searchEntities(arguments.get("text").asText(), arguments.get("type").asText(), maxCharacters, namespaceByPrefix);
+                case "describe_entity" -> describeEntity(arguments.get("iri").asText(), maxCharacters, namespaceByPrefix);
+                case "run_select" -> runSelect(arguments.get("query").asText(), maxCharacters);
+                case "search_ontology" -> searchOntology(arguments.get("text").asText(), maxCharacters);
+                case "find_usage" -> findUsage(arguments.get("text_or_property").asText(), arguments.get("type").asText(), maxCharacters);
+                case "search_history" -> searchHistory(arguments.get("text").asText(), maxCharacters);
+                default -> new ToolCallOutcome("Unknown tool: " + toolName, true, toolName + " → unknown tool");
             };
         } catch (BadRequestException e) {
-            return new ToolCallOutcome(e.getMessage(), true, name + " → error: " + e.getMessage());
+            return new ToolCallOutcome(e.getMessage(), true, toolName + " → error: " + e.getMessage());
         } catch (RuntimeException e) {
-            return new ToolCallOutcome("Tool failed: " + e.getMessage(), true, name + " → error");
+            return new ToolCallOutcome("Tool failed: " + e.getMessage(), true, toolName + " → error");
         }
     }
 
-    private static String trim(String s, int maxChars) {
-        return s.length() <= maxChars ? s : s.substring(0, maxChars) + "\n… (truncated)";
+    private static String truncateToMaxCharacters(String text, int maxCharacters) {
+        return text.length() <= maxCharacters ? text : text.substring(0, maxCharacters) + "\n… (truncated)";
     }
 
-    private static String quote(String s) {
-        return "\"" + (s.length() > 60 ? s.substring(0, 60) + "…" : s) + "\"";
+    private static String quoteShortened(String text) {
+        return "\"" + (text.length() > 60 ? text.substring(0, 60) + "…" : text) + "\"";
     }
 
-    private ToolCallOutcome searchEntities(String text, String type, int maxChars, Map<String, String> prefixes) {
-        String typeIri = type == null || type.isBlank() ? null : NamespacePrefixes.expand(type, prefixes);
-        List<CandidateEntityDto> matches = rdfEntityService.searchEntitiesByName(text, typeIri, 20);
-        StringBuilder sb = new StringBuilder();
-        if (matches.isEmpty()) sb.append("No entity matches ").append(quote(text)).append('.');
-        for (CandidateEntityDto m : matches) {
-            List<String> types = new ArrayList<>();
-            for (String t : m.typeIris) types.add(NamespacePrefixes.curie(t, prefixes));
-            sb.append('<').append(m.iri).append(">  \"").append(m.label).append("\"  types: ").append(String.join(", ", types))
-                    .append("  source: ").append(m.dataSourceKind == DataSourceKind.INTERNAL ? "internal (editable)"
-                            : "external" + (m.dataSourceShortName != null ? " (" + m.dataSourceShortName + ", read-only)" : " (read-only)"))
-                    .append("  score: ").append(m.labelMatchScore).append('\n');
+    private ToolCallOutcome searchEntities(String text, String typeIriOrCurie, int maxCharacters, Map<String, String> namespaceByPrefix) {
+        String typeIri = typeIriOrCurie == null || typeIriOrCurie.isBlank() ? null : NamespacePrefixes.expandCurie(typeIriOrCurie, namespaceByPrefix);
+        List<CandidateEntityDto> candidateEntities = rdfEntityService.searchEntitiesByName(text, typeIri, 20);
+        StringBuilder toolOutput = new StringBuilder();
+        if (candidateEntities.isEmpty()) toolOutput.append("No entity matches ").append(quoteShortened(text)).append('.');
+        for (CandidateEntityDto candidateEntity : candidateEntities) {
+            List<String> typeCuries = new ArrayList<>();
+            for (String candidateTypeIri : candidateEntity.typeIris) typeCuries.add(NamespacePrefixes.toCurieOrBracketedIri(candidateTypeIri, namespaceByPrefix));
+            toolOutput.append('<').append(candidateEntity.iri).append(">  \"").append(candidateEntity.label).append("\"  types: ").append(String.join(", ", typeCuries))
+                    .append("  source: ").append(candidateEntity.dataSourceKind == DataSourceKind.INTERNAL ? "internal (editable)"
+                            : "external" + (candidateEntity.dataSourceShortName != null ? " (" + candidateEntity.dataSourceShortName + ", read-only)" : " (read-only)"))
+                    .append("  score: ").append(candidateEntity.labelMatchScore).append('\n');
         }
-        String trace = "search_entities(" + quote(text) + (typeIri != null ? ", " + NamespacePrefixes.curie(typeIri, prefixes) : "") + ") → "
-                + matches.size() + (matches.size() == 1 ? " match" : " matches");
-        return new ToolCallOutcome(trim(sb.toString(), maxChars), false, trace);
+        String trace = "search_entities(" + quoteShortened(text) + (typeIri != null ? ", " + NamespacePrefixes.toCurieOrBracketedIri(typeIri, namespaceByPrefix) : "") + ") → "
+                + candidateEntities.size() + (candidateEntities.size() == 1 ? " match" : " matches");
+        return new ToolCallOutcome(truncateToMaxCharacters(toolOutput.toString(), maxCharacters), false, trace);
     }
 
-    private ToolCallOutcome describeEntity(String iri, int maxChars, Map<String, String> prefixes) {
-        EntityDto e;
+    private ToolCallOutcome describeEntity(String iri, int maxCharacters, Map<String, String> namespaceByPrefix) {
+        EntityDto entity;
         try {
-            e = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(NamespacePrefixes.expand(iri, prefixes)));
-        } catch (RuntimeException ex) {
+            entity = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(NamespacePrefixes.expandCurie(iri, namespaceByPrefix)));
+        } catch (RuntimeException failure) {
             return new ToolCallOutcome("No entity <" + iri + ">.", true, "describe_entity(<" + iri + ">) → not found");
         }
-        StringBuilder sb = new StringBuilder("<").append(e.iri).append(">  (").append(e.dataSourceKind).append(")\n");
-        for (EntityTypeDto t : e.types) {
-            sb.append("  rdf:type ").append(NamespacePrefixes.curie(t.iri, prefixes)).append("  [").append(t.dataSourceShortName).append("]\n");
+        StringBuilder toolOutput = new StringBuilder("<").append(entity.iri).append(">  (").append(entity.dataSourceKind).append(")\n");
+        for (EntityTypeDto entityType : entity.types) {
+            toolOutput.append("  rdf:type ").append(NamespacePrefixes.toCurieOrBracketedIri(entityType.iri, namespaceByPrefix)).append("  [").append(entityType.dataSourceShortName).append("]\n");
         }
-        for (EntityPropertyDto p : e.properties) {
-            for (EntityPropertyValueDto v : p.values) {
-                String value = v.valueKind == ValueKind.IRI
-                        ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
-                        : "\"" + (v.value.length() > 200 ? v.value.substring(0, 200) + "…" : v.value) + "\""
-                          + (v.languageTag != null ? "@" + v.languageTag : v.datatype != null && !v.datatype.endsWith("#string") ? "^^" + NamespacePrefixes.curie(v.datatype, prefixes) : "");
-                sb.append("  ").append(NamespacePrefixes.curie(p.predicateIri, prefixes)).append(' ').append(value)
-                        .append("  [").append(v.dataSourceShortName).append("]\n");
+        for (EntityPropertyDto property : entity.properties) {
+            for (EntityPropertyValueDto propertyValue : property.values) {
+                String renderedValue = propertyValue.valueKind == ValueKind.IRI
+                        ? "<" + propertyValue.value + ">" + (propertyValue.linkedEntityName != null && !propertyValue.linkedEntityName.isBlank() ? " (\"" + propertyValue.linkedEntityName + "\")" : "")
+                        : "\"" + (propertyValue.value.length() > 200 ? propertyValue.value.substring(0, 200) + "…" : propertyValue.value) + "\""
+                          + (propertyValue.languageTag != null ? "@" + propertyValue.languageTag : propertyValue.datatype != null && !propertyValue.datatype.endsWith("#string") ? "^^" + NamespacePrefixes.toCurieOrBracketedIri(propertyValue.datatype, namespaceByPrefix) : "");
+                toolOutput.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(property.predicateIri, namespaceByPrefix)).append(' ').append(renderedValue)
+                        .append("  [").append(propertyValue.dataSourceShortName).append("]\n");
             }
         }
-        String label = rdfEntityService.displayNameOfExistingEntity(SimpleValueFactory.getInstance().createIRI(e.iri));
-        return new ToolCallOutcome(trim(sb.toString(), maxChars), false, "describe_entity(" + (label != null ? quote(label) : "<" + e.iri + ">") + ")");
+        String name = rdfEntityService.displayNameOfExistingEntity(SimpleValueFactory.getInstance().createIRI(entity.iri));
+        return new ToolCallOutcome(truncateToMaxCharacters(toolOutput.toString(), maxCharacters), false, "describe_entity(" + (name != null ? quoteShortened(name) : "<" + entity.iri + ">") + ")");
     }
 
-    private ToolCallOutcome runSelect(String query, int maxChars) {
-        if (!(SparqlService.parseSparqlOperation(query) instanceof ParsedTupleQuery)) {
+    private ToolCallOutcome runSelect(String selectQuery, int maxCharacters) {
+        if (!(SparqlService.parseSparqlOperation(selectQuery) instanceof ParsedTupleQuery)) {
             return new ToolCallOutcome("run_select only runs SELECT queries.", true, "run_select → rejected (not a SELECT)");
         }
-        String q = HAS_LIMIT.matcher(query).find() ? query : query + "\nLIMIT 50";
-        List<Map<String, String>> rows = sparqlService.runSparqlSelect(q, 10);
-        StringBuilder sb = new StringBuilder();
-        if (rows.isEmpty()) sb.append("No results.");
-        else sb.append(String.join("\t", rows.get(0).keySet())).append('\n');
-        for (Map<String, String> row : rows.subList(0, Math.min(50, rows.size()))) {
+        String selectWithLimit = LIMIT_CLAUSE_PATTERN.matcher(selectQuery).find() ? selectQuery : selectQuery + "\nLIMIT 50";
+        List<Map<String, String>> resultRows = sparqlService.runSparqlSelect(selectWithLimit, 10);
+        StringBuilder toolOutput = new StringBuilder();
+        if (resultRows.isEmpty()) toolOutput.append("No results.");
+        else toolOutput.append(String.join("\t", resultRows.get(0).keySet())).append('\n');
+        for (Map<String, String> resultRow : resultRows.subList(0, Math.min(50, resultRows.size()))) {
             List<String> cells = new ArrayList<>();
-            for (String v : row.values()) cells.add(v == null ? "" : v.length() > 150 ? v.substring(0, 150) + "…" : v);
-            sb.append(String.join("\t", cells)).append('\n');
+            for (String cell : resultRow.values()) cells.add(cell == null ? "" : cell.length() > 150 ? cell.substring(0, 150) + "…" : cell);
+            toolOutput.append(String.join("\t", cells)).append('\n');
         }
-        return new ToolCallOutcome(trim(sb.toString(), maxChars), false, "run_select → " + rows.size() + (rows.size() == 1 ? " row" : " rows"));
+        return new ToolCallOutcome(truncateToMaxCharacters(toolOutput.toString(), maxCharacters), false, "run_select → " + resultRows.size() + (resultRows.size() == 1 ? " row" : " rows"));
     }
 
-    private ToolCallOutcome searchOntology(String text, int maxChars) {
-        List<RicoDigestService.RicoTermEntry> entries = ricoDigest.search(text, 15);
-        StringBuilder sb = new StringBuilder();
-        if (entries.isEmpty()) sb.append("Nothing in RiC-O matches ").append(quote(text)).append('.');
-        for (RicoDigestService.RicoTermEntry e : entries) sb.append(e.text);
-        String first = entries.isEmpty() ? "" : " (" + entries.get(0).curie + (entries.size() > 1 ? ", …" : "") + ")";
-        return new ToolCallOutcome(trim(sb.toString(), maxChars), false,
-                "search_ontology(" + quote(text) + ") → " + entries.size() + " RiC-O terms" + first);
+    private ToolCallOutcome searchOntology(String text, int maxCharacters) {
+        List<RicoDigestService.RicoTermEntry> ricoTermEntries = ricoDigestService.search(text, 15);
+        StringBuilder toolOutput = new StringBuilder();
+        if (ricoTermEntries.isEmpty()) toolOutput.append("Nothing in RiC-O matches ").append(quoteShortened(text)).append('.');
+        for (RicoDigestService.RicoTermEntry ricoTermEntry : ricoTermEntries) toolOutput.append(ricoTermEntry.text);
+        String firstCurie = ricoTermEntries.isEmpty() ? "" : " (" + ricoTermEntries.get(0).curie + (ricoTermEntries.size() > 1 ? ", …" : "") + ")";
+        return new ToolCallOutcome(truncateToMaxCharacters(toolOutput.toString(), maxCharacters), false,
+                "search_ontology(" + quoteShortened(text) + ") → " + ricoTermEntries.size() + " RiC-O terms" + firstCurie);
     }
 
-    private ToolCallOutcome findUsage(String textOrProperty, String type, int maxChars) {
-        String out = usageProfile.findUsage(textOrProperty, type);
-        return new ToolCallOutcome(trim(out, maxChars), false, "find_usage(" + quote(textOrProperty) + ")");
+    private ToolCallOutcome findUsage(String textOrProperty, String typeIriOrCurie, int maxCharacters) {
+        String toolOutput = usageProfileService.findUsage(textOrProperty, typeIriOrCurie);
+        return new ToolCallOutcome(truncateToMaxCharacters(toolOutput, maxCharacters), false, "find_usage(" + quoteShortened(textOrProperty) + ")");
     }
 
-    private ToolCallOutcome searchHistory(String text, int maxChars) {
-        List<QuestionHistoryEntryDto> entries = history.search(text, 10);
-        String out = entries.isEmpty() ? "No history entry matches " + quote(text) + "." : history.render(entries);
-        return new ToolCallOutcome(trim(out, maxChars), false, "search_history(" + quote(text) + ") → " + entries.size() + " entries");
+    private ToolCallOutcome searchHistory(String text, int maxCharacters) {
+        List<QuestionHistoryEntryDto> historyEntries = questionHistoryService.searchEntries(text, 10);
+        String toolOutput = historyEntries.isEmpty() ? "No history entry matches " + quoteShortened(text) + "." : questionHistoryService.renderForPrompt(historyEntries);
+        return new ToolCallOutcome(truncateToMaxCharacters(toolOutput, maxCharacters), false, "search_history(" + quoteShortened(text) + ") → " + historyEntries.size() + " entries");
     }
 }

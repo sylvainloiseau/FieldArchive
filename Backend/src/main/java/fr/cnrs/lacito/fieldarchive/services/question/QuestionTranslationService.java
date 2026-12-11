@@ -32,30 +32,32 @@ public class QuestionTranslationService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(QuestionTranslationService.class);
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-    private static final List<String> AGENT_ORDER = List.of("claude", "openai", "local", "builtin");
+    /** Agents write {@code <urn:fieldarchive:new:N>} for an entity to create; it is replaced by a minted IRI. */
+    public static final String NEW_ENTITY_PLACEHOLDER_PREFIX = "urn:fieldarchive:new:";
+    private static final List<String> AGENT_IDS_IN_DISPLAY_ORDER = List.of("claude", "openai", "local", "builtin");
 
-    private final Map<String, Agent> agents = new LinkedHashMap<>();
-    private final AgentPromptBuilder promptBuilder;
-    private final AgentTools tools;
+    private final Map<String, Agent> agentById = new LinkedHashMap<>();
+    private final AgentPromptBuilder agentPromptBuilder;
+    private final AgentTools agentTools;
     private final RdfEntityService rdfEntityService;
     private final DataSourceService dataSourceService;
-    private final ApiKeyStore keys;
-    private final int maxTurns;
+    private final ApiKeyStore apiKeyStore;
+    private final int maxAgentTurns;
 
-    private final Map<String, Boolean> cancelled = new ConcurrentHashMap<>();
+    private final Set<String> cancelledTranslationRequestIds = ConcurrentHashMap.newKeySet();
 
-    public QuestionTranslationService(List<Agent> agentBeans, AgentPromptBuilder promptBuilder, AgentTools tools,
-                          RdfEntityService rdfEntityService, DataSourceService dataSourceService, ApiKeyStore keys,
-                          @Value("${fieldarchive.nlquery.max-turns:8}") int maxTurns) {
-        Map<String, Agent> byId = new HashMap<>();
-        for (Agent a : agentBeans) byId.put(a.id(), a);
-        for (String id : AGENT_ORDER) if (byId.containsKey(id)) agents.put(id, byId.get(id));
-        this.promptBuilder = promptBuilder;
-        this.tools = tools;
+    public QuestionTranslationService(List<Agent> agents, AgentPromptBuilder agentPromptBuilder, AgentTools agentTools,
+                          RdfEntityService rdfEntityService, DataSourceService dataSourceService, ApiKeyStore apiKeyStore,
+                          @Value("${fieldarchive.nlquery.max-turns:8}") int maxAgentTurns) {
+        Map<String, Agent> agentByIdUnordered = new HashMap<>();
+        for (Agent agent : agents) agentByIdUnordered.put(agent.id(), agent);
+        for (String agentId : AGENT_IDS_IN_DISPLAY_ORDER) if (agentByIdUnordered.containsKey(agentId)) this.agentById.put(agentId, agentByIdUnordered.get(agentId));
+        this.agentPromptBuilder = agentPromptBuilder;
+        this.agentTools = agentTools;
         this.rdfEntityService = rdfEntityService;
         this.dataSourceService = dataSourceService;
-        this.keys = keys;
-        this.maxTurns = maxTurns;
+        this.apiKeyStore = apiKeyStore;
+        this.maxAgentTurns = maxAgentTurns;
     }
 
     // =========================
@@ -64,26 +66,26 @@ public class QuestionTranslationService {
 
     public List<AgentStatusDto> getAgentStatuses() {
         List<AgentStatusDto> agentStatuses = new ArrayList<>();
-        for (Agent a : agents.values()) agentStatuses.add(a.status());
+        for (Agent agent : agentById.values()) agentStatuses.add(agent.status());
         return agentStatuses;
     }
 
-    public void saveKey(SaveApiKeyRequest req) {
-        if (req == null || req.apiKey == null || req.apiKey.isBlank()) throw new BadRequestException("The API key is empty.");
-        if (!(agents.get(req.agentId) instanceof LlmAgent p) || !List.of("claude", "openai").contains(req.agentId)) {
-            throw new BadRequestException("No API key is used by agent: " + req.agentId);
+    public void saveApiKey(SaveApiKeyRequest request) {
+        if (request == null || request.apiKey == null || request.apiKey.isBlank()) throw new BadRequestException("The API key is empty.");
+        if (!(agentById.get(request.agentId) instanceof LlmAgent llmAgent) || !List.of("claude", "openai").contains(request.agentId)) {
+            throw new BadRequestException("No API key is used by agent: " + request.agentId);
         }
-        p.validateKey(req.apiKey.trim());   // throws a readable error when refused; nothing is written then
-        keys.save(req.agentId, req.apiKey.trim());
+        llmAgent.validateKey(request.apiKey.trim());   // throws a readable error when refused; nothing is written then
+        apiKeyStore.saveApiKey(request.agentId, request.apiKey.trim());
     }
 
-    public void deleteKey(String provider) {
-        if (!List.of("claude", "openai").contains(provider)) throw new BadRequestException("No API key is used by agent: " + provider);
-        keys.delete(provider);
+    public void deleteSavedApiKey(String agentId) {
+        if (!List.of("claude", "openai").contains(agentId)) throw new BadRequestException("No API key is used by agent: " + agentId);
+        apiKeyStore.deleteSavedApiKey(agentId);
     }
 
-    public void cancel(String requestId) {
-        if (requestId != null) cancelled.put(requestId, true);
+    public void cancelTranslation(String translationRequestId) {
+        if (translationRequestId != null) cancelledTranslationRequestIds.add(translationRequestId);
     }
 
     // =========================
@@ -92,225 +94,225 @@ public class QuestionTranslationService {
 
     /** Everything a translation must re-check before each step: cancel, deadline, same project. */
     private final class TranslationInterruptionCheck {
-        final String requestId;
-        final long deadline;
-        final Repository repo;
-        final String agentName;
+        final String translationRequestId;
+        final long deadlineMillis;
+        final Repository repositoryWhenStarted;
+        final String agentLabel;
 
-        TranslationInterruptionCheck(String requestId, int timeoutSeconds, String agentName) {
-            this.requestId = requestId;
-            this.deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
-            this.repo = ProjectContext.getOpenProjectRepository();
-            this.agentName = agentName;
+        TranslationInterruptionCheck(String translationRequestId, int timeoutSeconds, String agentLabel) {
+            this.translationRequestId = translationRequestId;
+            this.deadlineMillis = System.currentTimeMillis() + timeoutSeconds * 1000L;
+            this.repositoryWhenStarted = ProjectContext.getOpenProjectRepository();
+            this.agentLabel = agentLabel;
         }
 
-        void check() {
-            if (requestId != null && cancelled.containsKey(requestId)) throw new BadRequestException("Cancelled.");
-            if (System.currentTimeMillis() > deadline) throw new BadRequestException(agentName + ": timed out.");
-            if (ProjectContext.getOpenProjectRepository() != repo) {
+        void throwIfCancelledTimedOutOrProjectChanged() {
+            if (translationRequestId != null && cancelledTranslationRequestIds.contains(translationRequestId)) throw new BadRequestException("Cancelled.");
+            if (System.currentTimeMillis() > deadlineMillis) throw new BadRequestException(agentLabel + ": timed out.");
+            if (ProjectContext.getOpenProjectRepository() != repositoryWhenStarted) {
                 throw new BadRequestException("The project changed during the translation: nothing was done.");
             }
         }
     }
 
-    public QuestionProposalDto translate(QuestionTranslationRequest req) {
+    public QuestionProposalDto translateQuestion(QuestionTranslationRequest request) {
         if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
-        if (req == null || req.question == null || req.question.isBlank()) throw new BadRequestException("The question is empty.");
-        Agent agent = agents.get(req.agentId);
-        if (agent == null) throw new BadRequestException("Unknown agent: " + req.agentId);
-        AgentStatusDto st = agent.status();
-        if (!st.isAvailable) throw new BadRequestException(agent.label() + " is not available: " + st.unavailabilityReason);
-        List<QuestionClarificationDto> clarifications = req.clarifications != null ? req.clarifications : List.of();
+        if (request == null || request.question == null || request.question.isBlank()) throw new BadRequestException("The question is empty.");
+        Agent agent = agentById.get(request.agentId);
+        if (agent == null) throw new BadRequestException("Unknown agent: " + request.agentId);
+        AgentStatusDto agentStatus = agent.status();
+        if (!agentStatus.isAvailable) throw new BadRequestException(agent.label() + " is not available: " + agentStatus.unavailabilityReason);
+        List<QuestionClarificationDto> clarifications = request.clarifications != null ? request.clarifications : List.of();
 
         try {
             IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
-            if (agent instanceof DirectAgent direct) {
-                TranslationInterruptionCheck guard = new TranslationInterruptionCheck(req.translationRequestId, 60, agent.label());
-                DirectAgent.DirectAgentAnswer answer = direct.translate(req.question, clarifications);
-                guard.check();
-                QuestionProposalDto dto = new QuestionProposalDto();
-                dto.lookups.addAll(answer.lookups());
-                dto.exampleQuestions.addAll(answer.examples());
-                if ("UNSUPPORTED".equals(answer.output().queryType)) {
-                    dto.proposalKind = "UNSUPPORTED";
-                    dto.explanation = answer.output().explanation;
-                    return withAgent(dto, agent);
+            if (agent instanceof DirectAgent directAgent) {
+                TranslationInterruptionCheck interruptionCheck = new TranslationInterruptionCheck(request.translationRequestId, 60, agent.label());
+                DirectAgent.DirectAgentAnswer directAgentAnswer = directAgent.translate(request.question, clarifications);
+                interruptionCheck.throwIfCancelledTimedOutOrProjectChanged();
+                QuestionProposalDto proposal = new QuestionProposalDto();
+                proposal.lookups.addAll(directAgentAnswer.lookups());
+                proposal.exampleQuestions.addAll(directAgentAnswer.examples());
+                if ("UNSUPPORTED".equals(directAgentAnswer.output().queryType)) {
+                    proposal.proposalKind = "UNSUPPORTED";
+                    proposal.explanation = directAgentAnswer.output().explanation;
+                    return withAgentIdAndModel(proposal, agent);
                 }
-                SparqlGuard.CheckedSparql checked = validate(answer.output(), internalGraph); // no retry: a failure is a bug in a pattern
-                return withAgent(finish(answer.output(), checked, dto), agent);
+                SparqlGuard.CheckedSparql checkedSparql = validateAgentAnswer(directAgentAnswer.output(), internalGraph); // no retry: a failure is a bug in a pattern
+                return withAgentIdAndModel(toProposalWithMintedIris(directAgentAnswer.output(), checkedSparql, proposal), agent);
             }
-            LlmAgent provider = (LlmAgent) agent;
-            return withAgent(runLoop(provider, req, clarifications, internalGraph), agent);
+            LlmAgent llmAgent = (LlmAgent) agent;
+            return withAgentIdAndModel(runAgentLoop(llmAgent, request, clarifications, internalGraph), agent);
         } finally {
-            if (req.translationRequestId != null) cancelled.remove(req.translationRequestId);
+            if (request.translationRequestId != null) cancelledTranslationRequestIds.remove(request.translationRequestId);
         }
     }
 
-    private static QuestionProposalDto withAgent(QuestionProposalDto dto, Agent agent) {
-        dto.agentId = agent.id();
-        dto.model = agent.model();
-        return dto;
+    private static QuestionProposalDto withAgentIdAndModel(QuestionProposalDto proposal, Agent agent) {
+        proposal.agentId = agent.id();
+        proposal.model = agent.model();
+        return proposal;
     }
 
-    private QuestionProposalDto runLoop(LlmAgent provider, QuestionTranslationRequest req, List<QuestionClarificationDto> clarifications, IRI internalGraph) {
-        TranslationInterruptionCheck guard = new TranslationInterruptionCheck(req.translationRequestId, provider.totalTimeoutSeconds(), provider.label());
-        boolean compact = provider.contextBudget() == ContextBudget.COMPACT;
-        int toolChars = compact ? 1000 : 4000;
+    private QuestionProposalDto runAgentLoop(LlmAgent llmAgent, QuestionTranslationRequest request, List<QuestionClarificationDto> clarifications, IRI internalGraph) {
+        TranslationInterruptionCheck interruptionCheck = new TranslationInterruptionCheck(request.translationRequestId, llmAgent.totalTimeoutSeconds(), llmAgent.label());
+        boolean isCompactContext = llmAgent.contextBudget() == ContextBudget.COMPACT;
+        int maxToolResultCharacters = isCompactContext ? 1000 : 4000;
 
-        AgentPromptBuilder.AgentPrompt prompt = promptBuilder.build(req.question, clarifications, provider.contextBudget());
+        AgentPromptBuilder.AgentPrompt agentPrompt = agentPromptBuilder.buildPrompt(request.question, clarifications, llmAgent.contextBudget());
         LOGGER.debug("NL query [{}] prompt: static={} chars, project={} chars, {} history examples",
-                provider.id(), prompt.staticSystem().length(), prompt.projectSystem().length(), prompt.examples().size());
-        LOGGER.debug("NL query user message:\n{}", prompt.userMessage());
-        LOGGER.trace("NL query project part:\n{}", prompt.projectSystem());
+                llmAgent.id(), agentPrompt.staticSystemPart().length(), agentPrompt.projectSystemPart().length(), agentPrompt.historyExamples().size());
+        LOGGER.debug("NL query user message:\n{}", agentPrompt.userMessage());
+        LOGGER.trace("NL query project part:\n{}", agentPrompt.projectSystemPart());
 
-        AgentSession session = provider.start(new AgentRequest(prompt.staticSystem(), prompt.projectSystem(), prompt.userMessage(),
-                tools.specs(), tools.outputSchema(), ProjectContext.getOpenProjectName()));
+        AgentSession agentSession = llmAgent.start(new AgentRequest(agentPrompt.staticSystemPart(), agentPrompt.projectSystemPart(), agentPrompt.userMessage(),
+                agentTools.toolSpecs(), agentTools.outputSchema(), ProjectContext.getOpenProjectName()));
 
-        QuestionProposalDto dto = new QuestionProposalDto();
+        QuestionProposalDto proposal = new QuestionProposalDto();
         int validationFailures = 0;
-        String lastSparql = null;
-        for (int turn = 0; turn < maxTurns; turn++) {
-            guard.check();
-            AgentTurn t = session.next();
-            LOGGER.debug("NL query [{}] turn {}: {} {}", provider.id(), turn + 1, t.kind(), t.usage());
-            switch (t.kind()) {
-                case REFUSED -> throw new BadRequestException(provider.label() + " declined this request.");
-                case TRUNCATED -> throw new BadRequestException(provider.label() + " ran out of output space before finishing. Try a simpler question.");
+        String lastRejectedSparql = null;
+        for (int turnIndex = 0; turnIndex < maxAgentTurns; turnIndex++) {
+            interruptionCheck.throwIfCancelledTimedOutOrProjectChanged();
+            AgentTurn agentTurn = agentSession.next();
+            LOGGER.debug("NL query [{}] turn {}: {} {}", llmAgent.id(), turnIndex + 1, agentTurn.kind(), agentTurn.usage());
+            switch (agentTurn.kind()) {
+                case REFUSED -> throw new BadRequestException(llmAgent.label() + " declined this request.");
+                case TRUNCATED -> throw new BadRequestException(llmAgent.label() + " ran out of output space before finishing. Try a simpler question.");
                 case TOOL_CALLS -> {
-                    List<ToolResult> results = new ArrayList<>();
-                    for (ToolCall call : t.toolCalls()) {
-                        guard.check();
-                        AgentTools.ToolCallOutcome o = tools.run(call.name(), call.argumentsJson(), toolChars, prompt.prefixes());
-                        dto.lookups.add(o.trace());
-                        results.add(new ToolResult(call.id(), o.content(), o.isError()));
+                    List<ToolResult> toolResults = new ArrayList<>();
+                    for (ToolCall toolCall : agentTurn.toolCalls()) {
+                        interruptionCheck.throwIfCancelledTimedOutOrProjectChanged();
+                        AgentTools.ToolCallOutcome toolCallOutcome = agentTools.runTool(toolCall.name(), toolCall.argumentsJson(), maxToolResultCharacters, agentPrompt.namespaceByPrefix());
+                        proposal.lookups.add(toolCallOutcome.traceForUser());
+                        toolResults.add(new ToolResult(toolCall.id(), toolCallOutcome.contentForAgent(), toolCallOutcome.isError()));
                     }
-                    session.addToolResults(results);
+                    agentSession.addToolResults(toolResults);
                 }
                 case FINAL -> {
-                    AgentAnswer output;
-                    SparqlGuard.CheckedSparql checked;
+                    AgentAnswer agentAnswer;
+                    SparqlGuard.CheckedSparql checkedSparql;
                     try {
-                        output = parseOutput(t.finalJson());
-                        lastSparql = output.sparql;
-                        checked = validate(output, internalGraph);
+                        agentAnswer = parseAgentAnswer(agentTurn.finalJson());
+                        lastRejectedSparql = agentAnswer.sparql;
+                        checkedSparql = validateAgentAnswer(agentAnswer, internalGraph);
                     } catch (SparqlGuard.SparqlGuardException e) {
                         validationFailures++;
-                        LOGGER.debug("NL query [{}] answer rejected: {}", provider.id(), e.getMessage());
+                        LOGGER.debug("NL query [{}] answer rejected: {}", llmAgent.id(), e.getMessage());
                         if (validationFailures >= 2) {
-                            throw new BadRequestException(provider.label() + " could not produce a valid query: " + e.getMessage()
-                                    + (lastSparql != null && !lastSparql.isBlank() ? "\nLast query:\n" + lastSparql : ""));
+                            throw new BadRequestException(llmAgent.label() + " could not produce a valid query: " + e.getMessage()
+                                    + (lastRejectedSparql != null && !lastRejectedSparql.isBlank() ? "\nLast query:\n" + lastRejectedSparql : ""));
                         }
-                        session.addUserText("Your answer was rejected: " + e.getMessage() + "\nFix it and give your final answer again.");
+                        agentSession.addUserText("Your answer was rejected: " + e.getMessage() + "\nFix it and give your final answer again.");
                         continue;
                     }
-                    return finish(output, checked, dto);
+                    return toProposalWithMintedIris(agentAnswer, checkedSparql, proposal);
                 }
             }
         }
-        throw new BadRequestException(provider.label() + " did not finish within " + maxTurns + " steps. Try a more specific question.");
+        throw new BadRequestException(llmAgent.label() + " did not finish within " + maxAgentTurns + " steps. Try a more specific question.");
     }
 
-    private AgentAnswer parseOutput(String json) {
-        JsonNode node;
+    private AgentAnswer parseAgentAnswer(String answerJson) {
+        JsonNode answerNode;
         try {
-            String s = json == null ? "" : json.trim();
+            String trimmedJson = answerJson == null ? "" : answerJson.trim();
             // tolerate a fenced block from a local model
-            if (s.startsWith("```")) s = s.replaceAll("^```(json)?\\s*", "").replaceAll("\\s*```$", "");
-            node = JSON_MAPPER.readTree(s);
+            if (trimmedJson.startsWith("```")) trimmedJson = trimmedJson.replaceAll("^```(json)?\\s*", "").replaceAll("\\s*```$", "");
+            answerNode = JSON_MAPPER.readTree(trimmedJson);
         } catch (Exception e) {
             throw new SparqlGuard.SparqlGuardException("The final answer is not valid JSON: " + e.getMessage());
         }
-        List<String> problems = JsonSchemaSubsetValidator.validate(node, tools.outputSchema());
-        if (!problems.isEmpty()) throw new SparqlGuard.SparqlGuardException("The final answer does not follow the schema: " + String.join("; ", problems));
-        return JSON_MAPPER.convertValue(node, AgentAnswer.class);
+        List<String> schemaProblems = JsonSchemaSubsetValidator.validate(answerNode, agentTools.outputSchema());
+        if (!schemaProblems.isEmpty()) throw new SparqlGuard.SparqlGuardException("The final answer does not follow the schema: " + String.join("; ", schemaProblems));
+        return JSON_MAPPER.convertValue(answerNode, AgentAnswer.class);
     }
 
-    private boolean exists(String iri) {
+    private boolean entityExists(String entityIri) {
         try {
-            return rdfEntityService.entityExists(SimpleValueFactory.getInstance().createIRI(iri));
+            return rdfEntityService.entityExists(SimpleValueFactory.getInstance().createIRI(entityIri));
         } catch (IllegalArgumentException e) {
             return false;
         }
     }
 
     /** Checks an answer before it is shown; throws a GuardException the model can act upon. */
-    private SparqlGuard.CheckedSparql validate(AgentAnswer o, IRI internalGraph) {
-        if ("CLARIFY".equals(o.queryType)) {
-            if ("ENTITY".equals(o.clarifyKind)) {
-                for (String iri : o.candidateIris) {
-                    if (!exists(iri)) throw new SparqlGuard.SparqlGuardException("Candidate <" + iri + "> does not exist: give only IRIs found with search_entities.");
+    private SparqlGuard.CheckedSparql validateAgentAnswer(AgentAnswer agentAnswer, IRI internalGraph) {
+        if ("CLARIFY".equals(agentAnswer.queryType)) {
+            if ("ENTITY".equals(agentAnswer.clarifyKind)) {
+                for (String iri : agentAnswer.candidateIris) {
+                    if (!entityExists(iri)) throw new SparqlGuard.SparqlGuardException("Candidate <" + iri + "> does not exist: give only IRIs found with search_entities.");
                 }
-            } else if ("ENCODING".equals(o.clarifyKind)) {
-                if (o.encodingOptions.isEmpty()) throw new SparqlGuard.SparqlGuardException("An ENCODING clarify needs at least one option.");
+            } else if ("ENCODING".equals(agentAnswer.clarifyKind)) {
+                if (agentAnswer.encodingOptions.isEmpty()) throw new SparqlGuard.SparqlGuardException("An ENCODING clarify needs at least one option.");
             } else {
                 throw new SparqlGuard.SparqlGuardException("A CLARIFY answer needs clarifyKind ENTITY or ENCODING.");
             }
             return new SparqlGuard.CheckedSparql();
         }
-        if (o.sparql == null || o.sparql.isBlank()) throw new SparqlGuard.SparqlGuardException("The query is empty.");
-        SparqlGuard.CheckedSparql r = SparqlGuard.check(o.sparql, o.queryType, internalGraph, this::exists);
+        if (agentAnswer.sparql == null || agentAnswer.sparql.isBlank()) throw new SparqlGuard.SparqlGuardException("The query is empty.");
+        SparqlGuard.CheckedSparql checkedSparql = SparqlGuard.check(agentAnswer.sparql, agentAnswer.queryType, internalGraph, this::entityExists);
 
-        Set<String> declared = new LinkedHashSet<>();
-        for (AgentAnswer.NewEntity ne : o.newEntities) {
-            if (ne.typeIri == null || ne.typeIri.isBlank()) throw new SparqlGuard.SparqlGuardException("newEntities: " + ne.placeholder + " has no typeIri.");
-            declared.add(ne.placeholder);
+        Set<String> declaredPlaceholders = new LinkedHashSet<>();
+        for (AgentAnswer.NewEntity newEntity : agentAnswer.newEntities) {
+            if (newEntity.typeIri == null || newEntity.typeIri.isBlank()) throw new SparqlGuard.SparqlGuardException("newEntities: " + newEntity.placeholder + " has no typeIri.");
+            declaredPlaceholders.add(newEntity.placeholder);
         }
-        for (String used : r.placeholdersUsed) {
-            if (!declared.contains(used)) throw new SparqlGuard.SparqlGuardException("<" + used + "> is used in the query but not listed in newEntities.");
+        for (String usedPlaceholder : checkedSparql.newEntityPlaceholdersUsed) {
+            if (!declaredPlaceholders.contains(usedPlaceholder)) throw new SparqlGuard.SparqlGuardException("<" + usedPlaceholder + "> is used in the query but not listed in newEntities.");
         }
-        for (String d : declared) {
-            if (!r.placeholdersUsed.contains(d)) throw new SparqlGuard.SparqlGuardException(d + " is listed in newEntities but not used in the query.");
+        for (String declaredPlaceholder : declaredPlaceholders) {
+            if (!checkedSparql.newEntityPlaceholdersUsed.contains(declaredPlaceholder)) throw new SparqlGuard.SparqlGuardException(declaredPlaceholder + " is listed in newEntities but not used in the query.");
         }
-        return r;
+        return checkedSparql;
     }
 
     /** Mints the IRIs of new entities and builds the answer. */
-    private QuestionProposalDto finish(AgentAnswer o, SparqlGuard.CheckedSparql checked, QuestionProposalDto dto) {
-        dto.proposalKind = o.queryType;
-        dto.explanation = o.explanation;
+    private QuestionProposalDto toProposalWithMintedIris(AgentAnswer agentAnswer, SparqlGuard.CheckedSparql checkedSparql, QuestionProposalDto proposal) {
+        proposal.proposalKind = agentAnswer.queryType;
+        proposal.explanation = agentAnswer.explanation;
 
-        if ("CLARIFY".equals(o.queryType)) {
-            dto.clarificationKind = o.clarifyKind;
-            for (String iri : o.candidateIris) {
-                CandidateEntityDto m = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(iri));
-                if (m != null) dto.candidateEntities.add(m);
+        if ("CLARIFY".equals(agentAnswer.queryType)) {
+            proposal.clarificationKind = agentAnswer.clarifyKind;
+            for (String iri : agentAnswer.candidateIris) {
+                CandidateEntityDto candidateEntity = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(iri));
+                if (candidateEntity != null) proposal.candidateEntities.add(candidateEntity);
             }
-            for (AgentAnswer.EncodingOption opt : o.encodingOptions) {
-                EncodingOptionDto e = new EncodingOptionDto();
-                e.id = opt.id;
-                e.label = opt.label;
-                e.description = opt.description;
-                e.basis = opt.basis;
-                e.exampleTriple = opt.exampleTriple;
-                e.statement = opt.statement;
-                dto.encodingOptions.add(e);
+            for (AgentAnswer.EncodingOption encodingOption : agentAnswer.encodingOptions) {
+                EncodingOptionDto encodingOptionDto = new EncodingOptionDto();
+                encodingOptionDto.id = encodingOption.id;
+                encodingOptionDto.label = encodingOption.label;
+                encodingOptionDto.description = encodingOption.description;
+                encodingOptionDto.basis = encodingOption.basis;
+                encodingOptionDto.exampleTriple = encodingOption.exampleTriple;
+                encodingOptionDto.statement = encodingOption.statement;
+                proposal.encodingOptions.add(encodingOptionDto);
             }
-            return dto;
+            return proposal;
         }
 
-        String sparql = o.sparql;
-        Map<String, String> minted = new LinkedHashMap<>();
-        for (AgentAnswer.NewEntity ne : o.newEntities) {
-            String iri = rdfEntityService.mintNewEntityIri(ne.typeIri).stringValue();
-            minted.put(ne.placeholder, iri);
-            sparql = sparql.replace("<" + ne.placeholder + ">", "<" + iri + ">");
-            dto.createdEntityIris.add(iri);
+        String sparql = agentAnswer.sparql;
+        Map<String, String> mintedIriByPlaceholder = new LinkedHashMap<>();
+        for (AgentAnswer.NewEntity newEntity : agentAnswer.newEntities) {
+            String iri = rdfEntityService.mintNewEntityIri(newEntity.typeIri).stringValue();
+            mintedIriByPlaceholder.put(newEntity.placeholder, iri);
+            sparql = sparql.replace("<" + newEntity.placeholder + ">", "<" + iri + ">");
+            proposal.createdEntityIris.add(iri);
         }
-        dto.sparql = sparql;
+        proposal.sparql = sparql;
 
-        String target = o.targetEntityIri == null ? "" : o.targetEntityIri.trim();
-        if (minted.containsKey(target)) target = minted.get(target);
-        if ("UPDATE".equals(o.queryType)) {
-            boolean written = checked.writtenSubjects.contains(o.targetEntityIri) || minted.containsValue(target);
-            if (!written) {
+        String targetEntityIri = agentAnswer.targetEntityIri == null ? "" : agentAnswer.targetEntityIri.trim();
+        if (mintedIriByPlaceholder.containsKey(targetEntityIri)) targetEntityIri = mintedIriByPlaceholder.get(targetEntityIri);
+        if ("UPDATE".equals(agentAnswer.queryType)) {
+            boolean isTargetWrittenByUpdate = checkedSparql.writtenSubjectIris.contains(agentAnswer.targetEntityIri) || mintedIriByPlaceholder.containsValue(targetEntityIri);
+            if (!isTargetWrittenByUpdate) {
                 // the target must be something the update actually writes
-                target = !dto.createdEntityIris.isEmpty() ? dto.createdEntityIris.get(0)
-                        : checked.writtenSubjects.stream().filter(s -> !s.startsWith(QuestionHistoryService.PLACEHOLDER_PREFIX)).findFirst().orElse("");
+                targetEntityIri = !proposal.createdEntityIris.isEmpty() ? proposal.createdEntityIris.get(0)
+                        : checkedSparql.writtenSubjectIris.stream().filter(writtenSubjectIri -> !writtenSubjectIri.startsWith(QuestionTranslationService.NEW_ENTITY_PLACEHOLDER_PREFIX)).findFirst().orElse("");
             }
-        } else if (!target.isEmpty() && !exists(target)) {
-            target = "";
+        } else if (!targetEntityIri.isEmpty() && !entityExists(targetEntityIri)) {
+            targetEntityIri = "";
         }
-        dto.targetEntityIri = target.isEmpty() ? null : target;
-        return dto;
+        proposal.targetEntityIri = targetEntityIri.isEmpty() ? null : targetEntityIri;
+        return proposal;
     }
 }

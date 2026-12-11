@@ -56,14 +56,14 @@ public class ClaudeAgent implements LlmAgent {
         s.label = label();
         s.model = model;
         s.isFree = false;
-        s.apiKeySource = keys.keySource(id());
+        s.apiKeySource = keys.apiKeySourceOf(id());
         s.isAvailable = s.apiKeySource != null;
         s.unavailabilityReason = s.isAvailable ? null : "No Anthropic API key";
         return s;
     }
 
     private synchronized AnthropicClient client() {
-        String key = keys.key(id()).orElseThrow(() -> new BadRequestException("Claude: no Anthropic API key is set."));
+        String key = keys.apiKeyOf(id()).orElseThrow(() -> new BadRequestException("Claude: no Anthropic API key is set."));
         if (client == null || !key.equals(clientKey)) {
             client = build(key);
             clientKey = key;

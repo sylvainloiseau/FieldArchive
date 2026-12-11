@@ -144,7 +144,7 @@ public final class ImporterPluginScanner {
             return List.of();
         }
 
-        String pluginVersionOf = pluginVersionOf(jarPaths);
+        String pluginVersion = pluginVersionOf(jarPaths);
         List<PluginImporter> plugins = new ArrayList<>();
         try {
             Iterator<RdfConverterProvider> providerIterator = ServiceLoader.load(RdfConverterProvider.class, pluginClassLoader).iterator();
@@ -160,7 +160,7 @@ public final class ImporterPluginScanner {
                 // ServiceLoader also sees the providers of the parent class loader: keep this plugin's own.
                 if (provider.getClass().getClassLoader() != pluginClassLoader) continue;
                 try {
-                    PluginImporter plugin = new PluginImporter(provider, pluginClassLoader, origin, pluginVersionOf, pluginUnit);
+                    PluginImporter plugin = new PluginImporter(provider, pluginClassLoader, origin, pluginVersion, pluginUnit);
                     if (plugin.id() == null || plugin.id().isBlank()) {
                         pluginProblems.add(new PluginProblem(pluginUnit.toString(), provider.getClass().getName()
                                 + " has no name.", true));

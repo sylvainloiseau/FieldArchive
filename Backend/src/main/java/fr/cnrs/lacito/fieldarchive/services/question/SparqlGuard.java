@@ -31,110 +31,110 @@ public final class SparqlGuard {
     private SparqlGuard() {}
 
     public static final class CheckedSparql {
-        public final Set<String> writtenSubjects = new LinkedHashSet<>();
-        public final Set<String> placeholdersUsed = new LinkedHashSet<>();
+        public final Set<String> writtenSubjectIris = new LinkedHashSet<>();
+        public final Set<String> newEntityPlaceholdersUsed = new LinkedHashSet<>();
     }
 
-    public static CheckedSparql check(String sparql, String queryType, IRI internalGraph, Predicate<String> exists) {
-        ParsedOperation op;
+    public static CheckedSparql check(String sparql, String proposalKind, IRI internalGraph, Predicate<String> entityExists) {
+        ParsedOperation parsedOperation;
         try {
-            op = SparqlService.parseSparqlOperation(sparql);
+            parsedOperation = SparqlService.parseSparqlOperation(sparql);
         } catch (BadRequestException e) {
             throw new SparqlGuardException(e.getMessage());
         }
-        CheckedSparql result = new CheckedSparql();
-        collectPlaceholders(sparql, result);
+        CheckedSparql checkedSparql = new CheckedSparql();
+        collectNewEntityPlaceholders(sparql, checkedSparql);
 
-        if ("SELECT".equals(queryType)) {
-            if (!(op instanceof ParsedTupleQuery)) {
+        if ("SELECT".equals(proposalKind)) {
+            if (!(parsedOperation instanceof ParsedTupleQuery)) {
                 throw new SparqlGuardException("queryType is SELECT but the query is not a SELECT (ASK, CONSTRUCT and DESCRIBE are not supported).");
             }
-            return result;
+            return checkedSparql;
         }
-        if (!(op instanceof ParsedUpdate update)) {
+        if (!(parsedOperation instanceof ParsedUpdate update)) {
             throw new SparqlGuardException("queryType is UPDATE but the query is not a SPARQL UPDATE.");
         }
 
-        for (UpdateExpr expr : update.getUpdateExprs()) {
-            if (expr instanceof Load || expr instanceof Clear || expr instanceof Create
-                    || expr instanceof Copy || expr instanceof Move || expr instanceof Add) {
-                throw new SparqlGuardException(expr.getClass().getSimpleName().toUpperCase(Locale.ROOT)
+        for (UpdateExpr updateExpression : update.getUpdateExprs()) {
+            if (updateExpression instanceof Load || updateExpression instanceof Clear || updateExpression instanceof Create
+                    || updateExpression instanceof Copy || updateExpression instanceof Move || updateExpression instanceof Add) {
+                throw new SparqlGuardException(updateExpression.getClass().getSimpleName().toUpperCase(Locale.ROOT)
                         + " is not allowed. Use INSERT / DELETE on the internal graph only.");
             }
-            Dataset ds = update.getDatasetMapping().get(expr);
-            if (ds != null && (ds.getDefaultInsertGraph() != null || !ds.getDefaultRemoveGraphs().isEmpty())) {
+            Dataset datasetOfExpression = update.getDatasetMapping().get(updateExpression);
+            if (datasetOfExpression != null && (datasetOfExpression.getDefaultInsertGraph() != null || !datasetOfExpression.getDefaultRemoveGraphs().isEmpty())) {
                 throw new SparqlGuardException("WITH is not allowed: write GRAPH <" + internalGraph + "> { … } explicitly in the INSERT and DELETE templates.");
             }
-            if (expr instanceof Modify m) {
-                for (TupleExpr template : Arrays.asList(m.getDeleteExpr(), m.getInsertExpr())) {
+            if (updateExpression instanceof Modify modify) {
+                for (TupleExpr template : Arrays.asList(modify.getDeleteExpr(), modify.getInsertExpr())) {
                     if (template == null) continue;
-                    for (StatementPattern sp : StatementPatternCollector.process(template)) {
-                        checkQuad(sp.getSubjectVar(), sp.getPredicateVar(), sp.getContextVar(), internalGraph, result);
+                    for (StatementPattern statementPattern : StatementPatternCollector.process(template)) {
+                        checkWrittenPattern(statementPattern.getSubjectVar(), statementPattern.getPredicateVar(), statementPattern.getContextVar(), internalGraph, checkedSparql);
                     }
                 }
-            } else if (expr instanceof InsertData d) {
-                checkDataBlock(d.getDataBlock(), internalGraph, result);
-            } else if (expr instanceof DeleteData d) {
-                checkDataBlock(d.getDataBlock(), internalGraph, result);
+            } else if (updateExpression instanceof InsertData dataBlockUpdate) {
+                checkDataBlock(dataBlockUpdate.getDataBlock(), internalGraph, checkedSparql);
+            } else if (updateExpression instanceof DeleteData dataBlockUpdate) {
+                checkDataBlock(dataBlockUpdate.getDataBlock(), internalGraph, checkedSparql);
             }
         }
 
-        for (String s : result.writtenSubjects) {
-            if (s.startsWith(QuestionHistoryService.PLACEHOLDER_PREFIX)) continue;
-            if (!exists.test(s)) {
-                throw new SparqlGuardException("<" + s + "> does not exist in the project. Look entities up with search_entities instead of writing IRIs, and use <"
-                        + QuestionHistoryService.PLACEHOLDER_PREFIX + "N> placeholders for new entities.");
+        for (String writtenSubjectIri : checkedSparql.writtenSubjectIris) {
+            if (writtenSubjectIri.startsWith(QuestionTranslationService.NEW_ENTITY_PLACEHOLDER_PREFIX)) continue;
+            if (!entityExists.test(writtenSubjectIri)) {
+                throw new SparqlGuardException("<" + writtenSubjectIri + "> does not exist in the project. Look entities up with search_entities instead of writing IRIs, and use <"
+                        + QuestionTranslationService.NEW_ENTITY_PLACEHOLDER_PREFIX + "N> placeholders for new entities.");
             }
         }
-        return result;
+        return checkedSparql;
     }
 
-    private static void checkQuad(Var subject, Var predicate, Var context, IRI internalGraph, CheckedSparql result) {
-        if (context == null || !context.hasValue()) {
+    private static void checkWrittenPattern(Var subjectVariable, Var predicateVariable, Var graphVariable, IRI internalGraph, CheckedSparql checkedSparql) {
+        if (graphVariable == null || !graphVariable.hasValue()) {
             throw new SparqlGuardException("Every INSERT / DELETE template must be inside GRAPH <" + internalGraph
                     + "> { … }: writes are allowed only in the project's internal graph.");
         }
-        if (!internalGraph.equals(context.getValue())) {
-            throw new SparqlGuardException("Writing into <" + context.getValue().stringValue() + "> is not allowed: only the internal graph <"
+        if (!internalGraph.equals(graphVariable.getValue())) {
+            throw new SparqlGuardException("Writing into <" + graphVariable.getValue().stringValue() + "> is not allowed: only the internal graph <"
                     + internalGraph + "> can be changed (external data sources are read-only).");
         }
-        checkPredicate(predicate.hasValue() ? predicate.getValue().stringValue() : null);
-        if (subject.hasValue() && subject.getValue() instanceof IRI s) result.writtenSubjects.add(s.stringValue());
+        rejectBookkeepingPredicate(predicateVariable.hasValue() ? predicateVariable.getValue().stringValue() : null);
+        if (subjectVariable.hasValue() && subjectVariable.getValue() instanceof IRI writtenSubject) checkedSparql.writtenSubjectIris.add(writtenSubject.stringValue());
     }
 
-    private static void checkPredicate(String predicate) {
-        if (InternalDataBookkeeping.DCTERMS_CREATED.equals(predicate) || InternalDataBookkeeping.DCTERMS_MODIFIED.equals(predicate)) {
+    private static void rejectBookkeepingPredicate(String predicateIri) {
+        if (InternalDataBookkeeping.DCTERMS_CREATED.equals(predicateIri) || InternalDataBookkeeping.DCTERMS_MODIFIED.equals(predicateIri)) {
             throw new SparqlGuardException("Do not write dcterms:created or dcterms:modified: the application maintains them.");
         }
     }
 
-    private static void checkDataBlock(String block, IRI internalGraph, CheckedSparql result) {
+    private static void checkDataBlock(String dataBlock, IRI internalGraph, CheckedSparql checkedSparql) {
         SPARQLUpdateDataBlockParser parser = new SPARQLUpdateDataBlockParser(SimpleValueFactory.getInstance());
         StatementCollector collector = new StatementCollector();
         parser.setRDFHandler(collector);
         try {
-            parser.parse(new StringReader(block), "");
+            parser.parse(new StringReader(dataBlock), "");
         } catch (Exception e) {
             throw new SparqlGuardException("Cannot read the INSERT DATA / DELETE DATA block: " + e.getMessage());
         }
-        for (Statement st : collector.getStatements()) {
-            Resource ctx = st.getContext();
-            if (ctx == null) {
+        for (Statement statement : collector.getStatements()) {
+            Resource graph = statement.getContext();
+            if (graph == null) {
                 throw new SparqlGuardException("INSERT DATA / DELETE DATA must be inside GRAPH <" + internalGraph + "> { … }.");
             }
-            if (!internalGraph.equals(ctx)) {
-                throw new SparqlGuardException("Writing into <" + ctx.stringValue() + "> is not allowed: only the internal graph <"
+            if (!internalGraph.equals(graph)) {
+                throw new SparqlGuardException("Writing into <" + graph.stringValue() + "> is not allowed: only the internal graph <"
                         + internalGraph + "> can be changed.");
             }
-            checkPredicate(st.getPredicate().stringValue());
-            if (st.getSubject() instanceof IRI s) result.writtenSubjects.add(s.stringValue());
+            rejectBookkeepingPredicate(statement.getPredicate().stringValue());
+            if (statement.getSubject() instanceof IRI writtenSubject) checkedSparql.writtenSubjectIris.add(writtenSubject.stringValue());
         }
     }
 
-    private static void collectPlaceholders(String sparql, CheckedSparql result) {
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("<(" + java.util.regex.Pattern.quote(QuestionHistoryService.PLACEHOLDER_PREFIX) + "\\d+)>").matcher(sparql);
-        while (m.find()) result.placeholdersUsed.add(m.group(1));
+    private static void collectNewEntityPlaceholders(String sparql, CheckedSparql checkedSparql) {
+        java.util.regex.Matcher placeholderMatcher = java.util.regex.Pattern
+                .compile("<(" + java.util.regex.Pattern.quote(QuestionTranslationService.NEW_ENTITY_PLACEHOLDER_PREFIX) + "\\d+)>").matcher(sparql);
+        while (placeholderMatcher.find()) checkedSparql.newEntityPlaceholdersUsed.add(placeholderMatcher.group(1));
     }
 
     /** A validation failure, sent back to the model so it can fix its query. */

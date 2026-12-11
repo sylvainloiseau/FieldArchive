@@ -21,9 +21,9 @@ public final class SourceGraphInserter extends RDFHandlerWrapper {
     }
 
     private static RDFInserter newInserterIntoGraph(RepositoryConnection connection, IRI dataSourceGraph) {
-        RDFInserter newInserterIntoGraph = new RDFInserter(connection);
-        newInserterIntoGraph.enforceContext(dataSourceGraph);
-        return newInserterIntoGraph;
+        RDFInserter graphInserter = new RDFInserter(connection);
+        graphInserter.enforceContext(dataSourceGraph);
+        return graphInserter;
     }
 
     @Override

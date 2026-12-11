@@ -222,7 +222,7 @@ public class RicoDigestService {
     private RicoTermEntry entry(Model model, IRI iri, RicoTermKind kind, Map<String, String> prefixes) {
         RicoTermEntry e = new RicoTermEntry();
         e.iri = iri.stringValue();
-        e.curie = NamespacePrefixes.curie(e.iri, prefixes);
+        e.curie = NamespacePrefixes.toCurieOrBracketedIri(e.iri, prefixes);
         e.kind = kind;
 
         for (Value v : model.filter(iri, RDFS.LABEL, null).objects()) {
@@ -251,7 +251,7 @@ public class RicoDigestService {
         Collections.sort(e.supers);
 
         for (String l : e.allLabels) e.labelWords.addAll(TextNormalizer.foldedContentWords(l));
-        e.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localName(e.iri))));
+        e.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(e.iri))));
         if (e.definition != null) e.definitionWords.addAll(TextNormalizer.foldedContentWords(e.definition));
         if (e.scopeNote != null) e.scopeWords.addAll(TextNormalizer.foldedContentWords(e.scopeNote));
 
@@ -268,7 +268,7 @@ public class RicoDigestService {
         if (kind != RicoTermKind.CLASS) {
             sb.append("    ").append(e.domains.isEmpty() ? "(any)" : "(" + curies(e.domains, prefixes).replace(", ", " | ") + ")")
                     .append(" → ").append(e.ranges.isEmpty() ? "(any)" : curies(e.ranges, prefixes).replace(", ", " | "));
-            if (e.inverse != null) sb.append("   inverse: ").append(NamespacePrefixes.curie(e.inverse, prefixes));
+            if (e.inverse != null) sb.append("   inverse: ").append(NamespacePrefixes.toCurieOrBracketedIri(e.inverse, prefixes));
             if (e.functional) sb.append("   [at most one value]");
             sb.append('\n');
         }
@@ -280,7 +280,7 @@ public class RicoDigestService {
 
     private static String curies(List<String> iris, Map<String, String> prefixes) {
         List<String> out = new ArrayList<>();
-        for (String i : iris) out.add(NamespacePrefixes.curie(i, prefixes));
+        for (String i : iris) out.add(NamespacePrefixes.toCurieOrBracketedIri(i, prefixes));
         return String.join(", ", out);
     }
 

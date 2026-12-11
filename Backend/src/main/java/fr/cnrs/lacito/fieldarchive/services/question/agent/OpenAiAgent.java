@@ -67,14 +67,14 @@ public class OpenAiAgent implements LlmAgent {
         s.label = label();
         s.model = model;
         s.isFree = false;
-        s.apiKeySource = keys.keySource(id());
+        s.apiKeySource = keys.apiKeySourceOf(id());
         s.isAvailable = s.apiKeySource != null;
         s.unavailabilityReason = s.isAvailable ? null : "No OpenAI API key";
         return s;
     }
 
     protected synchronized OpenAIClient client() {
-        String key = keys.key(id()).orElseThrow(() -> new BadRequestException("ChatGPT: no OpenAI API key is set."));
+        String key = keys.apiKeyOf(id()).orElseThrow(() -> new BadRequestException("ChatGPT: no OpenAI API key is set."));
         if (client == null || !key.equals(clientKey)) {
             client = OpenAIOkHttpClient.builder().apiKey(key).timeout(Duration.ofMinutes(5)).maxRetries(2).build();
             clientKey = key;

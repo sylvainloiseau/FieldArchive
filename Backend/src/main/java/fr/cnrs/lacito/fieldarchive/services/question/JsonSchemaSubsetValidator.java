@@ -18,53 +18,53 @@ public final class JsonSchemaSubsetValidator {
 
     /** Empty when valid, else the list of problems ("$.encodingOptions[0].basis: …"). */
     public static List<String> validate(JsonNode value, JsonNode schema) {
-        List<String> errors = new ArrayList<>();
-        check(value, schema, "$", errors);
-        return errors;
+        List<String> problems = new ArrayList<>();
+        checkNode(value, schema, "$", problems);
+        return problems;
     }
 
-    private static void check(JsonNode v, JsonNode schema, String path, List<String> errors) {
+    private static void checkNode(JsonNode value, JsonNode schema, String jsonPath, List<String> problems) {
         if (schema == null || schema.isMissingNode()) return;
         String type = schema.path("type").asText("");
-        if (v == null || v.isMissingNode() || v.isNull()) {
-            errors.add(path + ": missing");
+        if (value == null || value.isMissingNode() || value.isNull()) {
+            problems.add(jsonPath + ": missing");
             return;
         }
         switch (type) {
             case "object" -> {
-                if (!v.isObject()) { errors.add(path + ": must be an object"); return; }
-                JsonNode props = schema.path("properties");
-                for (JsonNode r : schema.path("required")) {
-                    if (!v.has(r.asText())) errors.add(path + "." + r.asText() + ": missing");
+                if (!value.isObject()) { problems.add(jsonPath + ": must be an object"); return; }
+                JsonNode propertySchemas = schema.path("properties");
+                for (JsonNode requiredProperty : schema.path("required")) {
+                    if (!value.has(requiredProperty.asText())) problems.add(jsonPath + "." + requiredProperty.asText() + ": missing");
                 }
                 if (schema.path("additionalProperties").isBoolean() && !schema.path("additionalProperties").asBoolean()) {
-                    Iterator<String> names = v.fieldNames();
-                    while (names.hasNext()) {
-                        String n = names.next();
-                        if (!props.has(n)) errors.add(path + "." + n + ": unexpected property");
+                    Iterator<String> propertyNames = value.fieldNames();
+                    while (propertyNames.hasNext()) {
+                        String propertyName = propertyNames.next();
+                        if (!propertySchemas.has(propertyName)) problems.add(jsonPath + "." + propertyName + ": unexpected property");
                     }
                 }
-                Iterator<String> names = props.fieldNames();
-                while (names.hasNext()) {
-                    String n = names.next();
-                    if (v.has(n)) check(v.get(n), props.get(n), path + "." + n, errors);
+                Iterator<String> propertyNames = propertySchemas.fieldNames();
+                while (propertyNames.hasNext()) {
+                    String propertyName = propertyNames.next();
+                    if (value.has(propertyName)) checkNode(value.get(propertyName), propertySchemas.get(propertyName), jsonPath + "." + propertyName, problems);
                 }
             }
             case "array" -> {
-                if (!v.isArray()) { errors.add(path + ": must be an array"); return; }
-                for (int i = 0; i < v.size(); i++) check(v.get(i), schema.path("items"), path + "[" + i + "]", errors);
+                if (!value.isArray()) { problems.add(jsonPath + ": must be an array"); return; }
+                for (int i = 0; i < value.size(); i++) checkNode(value.get(i), schema.path("items"), jsonPath + "[" + i + "]", problems);
             }
             case "string" -> {
-                if (!v.isTextual()) { errors.add(path + ": must be a string"); return; }
+                if (!value.isTextual()) { problems.add(jsonPath + ": must be a string"); return; }
                 if (schema.has("enum")) {
-                    boolean ok = false;
-                    for (JsonNode e : schema.get("enum")) if (e.asText().equals(v.asText())) ok = true;
-                    if (!ok) errors.add(path + ": must be one of " + schema.get("enum"));
+                    boolean isAllowed = false;
+                    for (JsonNode allowedValue : schema.get("enum")) if (allowedValue.asText().equals(value.asText())) isAllowed = true;
+                    if (!isAllowed) problems.add(jsonPath + ": must be one of " + schema.get("enum"));
                 }
             }
-            case "integer" -> { if (!v.isIntegralNumber()) errors.add(path + ": must be an integer"); }
-            case "number" -> { if (!v.isNumber()) errors.add(path + ": must be a number"); }
-            case "boolean" -> { if (!v.isBoolean()) errors.add(path + ": must be a boolean"); }
+            case "integer" -> { if (!value.isIntegralNumber()) problems.add(jsonPath + ": must be an integer"); }
+            case "number" -> { if (!value.isNumber()) problems.add(jsonPath + ": must be a number"); }
+            case "boolean" -> { if (!value.isBoolean()) problems.add(jsonPath + ": must be a boolean"); }
             default -> { /* no type constraint */ }
         }
     }

@@ -29,35 +29,35 @@ public class NlQueryController {
 
     @PostMapping("/translations")
     public QuestionProposalDto translateQuestion(@RequestBody QuestionTranslationRequest request) {
-        return questionTranslationService.translate(request);
+        return questionTranslationService.translateQuestion(request);
     }
 
     @PostMapping("/translations/{translationRequestId}/cancel")
     public ResponseEntity<Void> cancelTranslation(@PathVariable String translationRequestId) {
-        questionTranslationService.cancel(translationRequestId);
+        questionTranslationService.cancelTranslation(translationRequestId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/history")
     public List<QuestionHistoryEntryDto> getQuestionHistory() {
-        return questionHistoryService.list();
+        return questionHistoryService.listEntriesMostRecentFirst();
     }
 
     @DeleteMapping("/history/{historyEntryId}")
     public ResponseEntity<Void> deleteQuestionHistoryEntry(@PathVariable String historyEntryId) {
-        questionHistoryService.delete(historyEntryId);
+        questionHistoryService.deleteEntry(historyEntryId);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/api-keys")
     public ResponseEntity<Void> saveApiKey(@RequestBody SaveApiKeyRequest request) {
-        questionTranslationService.saveKey(request);
+        questionTranslationService.saveApiKey(request);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/api-keys/{agentId}")
     public ResponseEntity<Void> deleteSavedApiKey(@PathVariable String agentId) {
-        questionTranslationService.deleteKey(agentId);
+        questionTranslationService.deleteSavedApiKey(agentId);
         return ResponseEntity.noContent().build();
     }
 }

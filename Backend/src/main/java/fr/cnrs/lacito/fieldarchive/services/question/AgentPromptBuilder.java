@@ -37,52 +37,52 @@ import java.util.*;
 @Component
 public class AgentPromptBuilder {
 
-    private final RicoDigestService ricoDigest;
-    private final UsageProfileService usageProfile;
-    private final QuestionHistoryService history;
+    private final RicoDigestService ricoDigestService;
+    private final UsageProfileService usageProfileService;
+    private final QuestionHistoryService questionHistoryService;
     private final OntologyService ontologyService;
     private final DataSourceService dataSourceService;
     private final ProjectService projectService;
     private final RdfEntityService rdfEntityService;
-    private final int sampleEntities;
+    private final int sampleEntitiesProperty;
 
-    public AgentPromptBuilder(RicoDigestService ricoDigest, UsageProfileService usageProfile, QuestionHistoryService history,
+    public AgentPromptBuilder(RicoDigestService ricoDigestService, UsageProfileService usageProfileService, QuestionHistoryService questionHistoryService,
                            OntologyService ontologyService, DataSourceService dataSourceService, ProjectService projectService,
                            RdfEntityService rdfEntityService,
-                           @Value("${fieldarchive.nlquery.sample-entities:1}") int sampleEntities) {
-        this.ricoDigest = ricoDigest;
-        this.usageProfile = usageProfile;
-        this.history = history;
+                           @Value("${fieldarchive.nlquery.sample-entities:1}") int sampleEntitiesProperty) {
+        this.ricoDigestService = ricoDigestService;
+        this.usageProfileService = usageProfileService;
+        this.questionHistoryService = questionHistoryService;
         this.ontologyService = ontologyService;
         this.dataSourceService = dataSourceService;
         this.projectService = projectService;
         this.rdfEntityService = rdfEntityService;
-        this.sampleEntities = sampleEntities;
+        this.sampleEntitiesProperty = sampleEntitiesProperty;
     }
 
-    public record AgentPrompt(String staticSystem, String projectSystem, String userMessage,
-                         Map<String, String> prefixes, List<QuestionHistoryEntryDto> examples) {}
+    public record AgentPrompt(String staticSystemPart, String projectSystemPart, String userMessage,
+                              Map<String, String> namespaceByPrefix, List<QuestionHistoryEntryDto> historyExamples) {}
 
-    public AgentPrompt build(String question, List<QuestionClarificationDto> clarifications, ContextBudget budget) {
-        UsageProfileService.UsageProfile profile = usageProfile.profile();
-        boolean full = budget == ContextBudget.FULL;
-        List<QuestionHistoryEntryDto> examples = history.selectExamples(question, full ? 8 : 3);
-        return new AgentPrompt(staticPart(full), projectPart(profile, full), userPart(question, clarifications, examples),
-                profile.prefixes, examples);
+    public AgentPrompt buildPrompt(String question, List<QuestionClarificationDto> clarifications, ContextBudget contextBudget) {
+        UsageProfileService.UsageProfile usageProfile = usageProfileService.profile();
+        boolean isFullContext = contextBudget == ContextBudget.FULL;
+        List<QuestionHistoryEntryDto> historyExamples = questionHistoryService.selectExampleEntries(question, isFullContext ? 8 : 3);
+        return new AgentPrompt(buildStaticSystemPart(isFullContext), buildProjectSystemPart(usageProfile, isFullContext), buildUserMessage(question, clarifications, historyExamples),
+                usageProfile.prefixes, historyExamples);
     }
 
     // =========================
     //  Static part
     // =========================
 
-    private String staticPart(boolean full) {
-        List<String> labelOrder = new ArrayList<>();
-        for (String p : RdfEntityService.NAME_PREDICATES) labelOrder.add(NamespacePrefixes.curie(p, Map.of(
+    private String buildStaticSystemPart(boolean isFullContext) {
+        List<String> namePredicateCuries = new ArrayList<>();
+        for (String namePredicate : RdfEntityService.NAME_PREDICATES) namePredicateCuries.add(NamespacePrefixes.toCurieOrBracketedIri(namePredicate, Map.of(
                 "rico", RdfNamespaces.RICO_NAMESPACE, "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
                 "dcterms", "http://purl.org/dc/terms/", "foaf", "http://xmlns.com/foaf/0.1/")));
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("""
+        StringBuilder staticSystemPart = new StringBuilder();
+        staticSystemPart.append("""
                 You translate questions and instructions about a linguistic fieldwork archive into SPARQL for an RDF4J triplestore. \
                 The archive is described mainly with RiC-O (Records in Contexts). You work inside FieldArchive, a desktop application: \
                 the user sees your query and your explanation, and nothing runs until they confirm.
@@ -110,7 +110,7 @@ public class AgentPromptBuilder {
 
                 # Names
                 An entity's name is its rico:name literal (the application sets one on every entity it creates), not a rico:hasOrHadName → rico:Name node. \
-                To read a name, use the first present of: """).append(String.join(", ", labelOrder)).append("""
+                To read a name, use the first present of: """).append(String.join(", ", namePredicateCuries)).append("""
                 . This rule is fixed: it is not subject to the precedence rule below.
 
                 # How to use the tools
@@ -144,155 +144,155 @@ public class AgentPromptBuilder {
                 # Decisions already made
                 Statements under "Decided by the user" in the message are the user's answers to your earlier questions: follow them and do not ask again.
                 """);
-        if (full) {
-            sb.append("\n# RiC-O\n").append(ricoDigest.text());
+        if (isFullContext) {
+            staticSystemPart.append("\n# RiC-O\n").append(ricoDigestService.text());
         } else {
-            sb.append("\n# RiC-O\nThe RiC-O ontology is not listed here: use search_ontology to find its classes and properties.\n");
+            staticSystemPart.append("\n# RiC-O\nThe RiC-O ontology is not listed here: use search_ontology to find its classes and properties.\n");
         }
-        return sb.toString();
+        return staticSystemPart.toString();
     }
 
     // =========================
     //  Project part
     // =========================
 
-    private String projectPart(UsageProfileService.UsageProfile profile, boolean full) {
+    private String buildProjectSystemPart(UsageProfileService.UsageProfile usageProfile, boolean isFullContext) {
         String projectName = ProjectContext.getOpenProjectName();
-        StringBuilder sb = new StringBuilder("# This project\n");
-        sb.append("Project: ").append(projectName).append('\n');
+        StringBuilder projectSystemPart = new StringBuilder("# This project\n");
+        projectSystemPart.append("Project: ").append(projectName).append('\n');
 
-        String internal = dataSourceService.internalDataSourceGraphIri().stringValue();
-        sb.append("\n## Graphs\n");
-        sb.append("- internal graph (the only one you may write to): <").append(internal).append(">\n");
-        for (DataSourceDto ds : dataSourceService.listDataSources()) {
-            if (ds.graphIri == null || ds.graphIri.equals(internal)) continue;
-            sb.append("- external data source \"").append(ds.shortName).append("\" (read-only): <").append(ds.graphIri).append(">\n");
+        String internalGraphIri = dataSourceService.internalDataSourceGraphIri().stringValue();
+        projectSystemPart.append("\n## Graphs\n");
+        projectSystemPart.append("- internal graph (the only one you may write to): <").append(internalGraphIri).append(">\n");
+        for (DataSourceDto dataSource : dataSourceService.listDataSources()) {
+            if (dataSource.graphIri == null || dataSource.graphIri.equals(internalGraphIri)) continue;
+            projectSystemPart.append("- external data source \"").append(dataSource.shortName).append("\" (read-only): <").append(dataSource.graphIri).append(">\n");
         }
-        sb.append("- data matching (read-only): <").append(NamedGraphs.SAME_AS_GRAPH_IRI)
+        projectSystemPart.append("- data matching (read-only): <").append(NamedGraphs.SAME_AS_GRAPH_IRI)
                 .append("> holds owl:sameAs links between IRIs of different sources that denote the same entity;"
                         + " use it to merge information across sources, never write to it\n");
-        sb.append("- never touch: <").append(NamedGraphs.METADATA_GRAPH_IRI).append(">, <")
+        projectSystemPart.append("- never touch: <").append(NamedGraphs.METADATA_GRAPH_IRI).append(">, <")
                 .append(projectService.projectPropertyGraphCtx(projectName, SimpleValueFactory.getInstance()).stringValue())
                 .append("> (application metadata) and <").append(NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI).append("> (the RiC-O ontology itself)\n");
 
-        sb.append("\n## Prefixes\n").append(NamespacePrefixes.declarations(profile.prefixes));
+        projectSystemPart.append("\n## Prefixes\n").append(NamespacePrefixes.sparqlPrefixDeclarations(usageProfile.prefixes));
 
-        sb.append("\n## Configuration\n").append(configuration(profile.prefixes));
+        projectSystemPart.append("\n## Configuration\n").append(configurationSection(usageProfile.prefixes));
 
-        sb.append("\n## Usage profile (how this project's data records things; counts are numbers of entities)\n");
-        sb.append(usageProfile.render(profile, full ? 30 : 10));
+        projectSystemPart.append("\n## Usage profile (how this project's data records things; counts are numbers of entities)\n");
+        projectSystemPart.append(usageProfileService.render(usageProfile, isFullContext ? 30 : 10));
 
-        if (full && sampleEntities > 0) {
-            String samples = samples(profile);
-            if (!samples.isEmpty()) sb.append("\n## Sample entities (the fullest entity of some main types)\n").append(samples);
+        if (isFullContext && sampleEntitiesProperty > 0) {
+            String sampleEntitiesText = sampleEntitiesSection(usageProfile);
+            if (!sampleEntitiesText.isEmpty()) projectSystemPart.append("\n## Sample entities (the fullest entity of some main types)\n").append(sampleEntitiesText);
         }
-        return sb.toString();
+        return projectSystemPart.toString();
     }
 
     @SuppressWarnings("unchecked")
-    private String configuration(Map<String, String> prefixes) {
-        StringBuilder sb = new StringBuilder();
-        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
-            String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            boolean rico = namespace.equals(RdfNamespaces.RICO_NAMESPACE);
-            List<String> mainTypes = configuredList(data.get("mainTypes"), namespace, rico, prefixes);
-            List<String> terminologies = configuredList(data.get("mainTerminologies"), namespace, rico, prefixes);
-            List<String> props = new ArrayList<>();
-            if (data.get("mainProperties") instanceof Map<?, ?> mp) {
-                for (Map.Entry<?, ?> e : mp.entrySet()) {
-                    List<String> ps = configuredList(e.getValue(), namespace, rico, prefixes);
-                    if (!ps.isEmpty()) props.add(e.getKey() + ": " + String.join(", ", ps));
+    private String configurationSection(Map<String, String> namespaceByPrefix) {
+        StringBuilder configurationText = new StringBuilder();
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((namespaceKey, ontologyParameters) -> {
+            String namespaceWithSeparator = (namespaceKey.endsWith("#") || namespaceKey.endsWith("/")) ? namespaceKey : namespaceKey + "#";
+            boolean isRico = namespaceWithSeparator.equals(RdfNamespaces.RICO_NAMESPACE);
+            List<String> mainTypes = configuredSectionCuries(ontologyParameters.get("mainTypes"), namespaceWithSeparator, isRico, namespaceByPrefix);
+            List<String> mainTerminologies = configuredSectionCuries(ontologyParameters.get("mainTerminologies"), namespaceWithSeparator, isRico, namespaceByPrefix);
+            List<String> mainPropertyLines = new ArrayList<>();
+            if (ontologyParameters.get("mainProperties") instanceof Map<?, ?> mainPropertiesByType) {
+                for (Map.Entry<?, ?> typeAndProperties : mainPropertiesByType.entrySet()) {
+                    List<String> mainPropertyCuries = configuredSectionCuries(typeAndProperties.getValue(), namespaceWithSeparator, isRico, namespaceByPrefix);
+                    if (!mainPropertyCuries.isEmpty()) mainPropertyLines.add(typeAndProperties.getKey() + ": " + String.join(", ", mainPropertyCuries));
                 }
             }
-            if (mainTypes.isEmpty() && terminologies.isEmpty() && props.isEmpty()) return;
-            sb.append(data.getOrDefault("name", ns)).append(":\n");
-            if (!mainTypes.isEmpty()) sb.append("  main types: ").append(String.join(", ", mainTypes)).append('\n');
-            if (!terminologies.isEmpty()) sb.append("  main terminologies (controlled vocabularies of reusable entities): ")
-                    .append(String.join(", ", terminologies)).append('\n');
-            if (!props.isEmpty()) sb.append("  main properties by type: ").append(String.join("; ", props)).append('\n');
+            if (mainTypes.isEmpty() && mainTerminologies.isEmpty() && mainPropertyLines.isEmpty()) return;
+            configurationText.append(ontologyParameters.getOrDefault("name", namespaceKey)).append(":\n");
+            if (!mainTypes.isEmpty()) configurationText.append("  main types: ").append(String.join(", ", mainTypes)).append('\n');
+            if (!mainTerminologies.isEmpty()) configurationText.append("  main terminologies (controlled vocabularies of reusable entities): ")
+                    .append(String.join(", ", mainTerminologies)).append('\n');
+            if (!mainPropertyLines.isEmpty()) configurationText.append("  main properties by type: ").append(String.join("; ", mainPropertyLines)).append('\n');
         });
-        return sb.isEmpty() ? "(none)\n" : sb.toString();
+        return configurationText.isEmpty() ? "(none)\n" : configurationText.toString();
     }
 
     /** Values of a configuration list, expanded with the ontology's namespace; RiC-O entries that don't exist are left out. */
-    private List<String> configuredList(Object section, String namespace, boolean rico, Map<String, String> prefixes) {
-        List<String> raw = OntologyService.configuredSectionValues(section);
-        List<String> out = new ArrayList<>();
-        for (Object o : raw) {
-            String s = String.valueOf(o);
-            String iri = s.contains("://") ? s : namespace + s;
-            if (rico && iri.startsWith(RdfNamespaces.RICO_NAMESPACE) && ricoDigest.entry(iri) == null) {
-                System.err.println("WARNING: configuration.json entry " + s + " is not a RiC-O term; left out of the agent's prompt");
+    private List<String> configuredSectionCuries(Object configurationSection, String namespaceWithSeparator, boolean isRico, Map<String, String> namespaceByPrefix) {
+        List<String> configuredValues = OntologyService.configuredSectionValues(configurationSection);
+        List<String> curies = new ArrayList<>();
+        for (Object configuredValue : configuredValues) {
+            String configuredText = String.valueOf(configuredValue);
+            String iri = configuredText.contains("://") ? configuredText : namespaceWithSeparator + configuredText;
+            if (isRico && iri.startsWith(RdfNamespaces.RICO_NAMESPACE) && ricoDigestService.entry(iri) == null) {
+                System.err.println("WARNING: configuration.json entry " + configuredText + " is not a RiC-O term; left out of the agent's prompt");
                 continue;
             }
-            out.add(NamespacePrefixes.curie(iri, prefixes));
+            curies.add(NamespacePrefixes.toCurieOrBracketedIri(iri, namespaceByPrefix));
         }
-        return out;
+        return curies;
     }
 
     @SuppressWarnings("unchecked")
-    private String samples(UsageProfileService.UsageProfile profile) {
+    private String sampleEntitiesSection(UsageProfileService.UsageProfile usageProfile) {
         Set<String> mainTypes = new LinkedHashSet<>();
-        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
-            String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            for (String o : OntologyService.configuredSectionValues(data.get("mainTypes"))) {
-                mainTypes.add(o.contains("://") ? o : namespace + o);
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((namespaceKey, ontologyParameters) -> {
+            String namespaceWithSeparator = (namespaceKey.endsWith("#") || namespaceKey.endsWith("/")) ? namespaceKey : namespaceKey + "#";
+            for (String configuredMainType : OntologyService.configuredSectionValues(ontologyParameters.get("mainTypes"))) {
+                mainTypes.add(configuredMainType.contains("://") ? configuredMainType : namespaceWithSeparator + configuredMainType);
             }
         });
-        StringBuilder sb = new StringBuilder();
-        int shown = 0;
+        StringBuilder samplesText = new StringBuilder();
+        int shownTypeCount = 0;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (UsageProfileService.TypeUsage t : profile.types) {
-                if (shown >= 5) break;
-                if (!mainTypes.contains(t.type)) continue;
-                String fullest = null;
-                TupleQuery q = connection.prepareTupleQuery(QueryLanguage.SPARQL,
-                        "SELECT ?s (COUNT(*) AS ?n) WHERE { ?s a <" + t.type + "> . ?s ?p ?o } GROUP BY ?s ORDER BY DESC(?n) LIMIT 1");
-                q.setMaxExecutionTime(10);
-                try (TupleQueryResult r = q.evaluate()) {
-                    if (r.hasNext()) {
-                        BindingSet bs = r.next();
-                        fullest = bs.getValue("s").stringValue();
+            for (UsageProfileService.TypeUsage typeUsage : usageProfile.types) {
+                if (shownTypeCount >= 5) break;
+                if (!mainTypes.contains(typeUsage.type)) continue;
+                String fullestEntityIri = null;
+                TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL,
+                        "SELECT ?s (COUNT(*) AS ?n) WHERE { ?s a <" + typeUsage.type + "> . ?s ?p ?o } GROUP BY ?s ORDER BY DESC(?n) LIMIT 1");
+                query.setMaxExecutionTime(10);
+                try (TupleQueryResult queryResult = query.evaluate()) {
+                    if (queryResult.hasNext()) {
+                        BindingSet bindingSet = queryResult.next();
+                        fullestEntityIri = bindingSet.getValue("s").stringValue();
                     }
                 }
-                if (fullest == null) continue;
-                EntityDto e = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(fullest));
-                sb.append(NamespacePrefixes.curie(t.type, profile.prefixes)).append(" example <").append(e.iri).append(">:\n");
-                int lines = 0;
-                for (EntityPropertyDto p : e.properties) {
-                    for (EntityPropertyValueDto v : p.values) {
-                        if (lines++ >= 25) break;
-                        String value = v.valueKind == ValueKind.IRI ? "<" + v.value + ">" + (v.linkedEntityName != null && !v.linkedEntityName.isBlank() ? " (\"" + v.linkedEntityName + "\")" : "")
-                                : "\"" + (v.value.length() > 120 ? v.value.substring(0, 120) + "…" : v.value) + "\"";
-                        sb.append("  ").append(NamespacePrefixes.curie(p.predicateIri, profile.prefixes)).append(' ').append(value).append('\n');
+                if (fullestEntityIri == null) continue;
+                EntityDto fullestEntity = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(fullestEntityIri));
+                samplesText.append(NamespacePrefixes.toCurieOrBracketedIri(typeUsage.type, usageProfile.prefixes)).append(" example <").append(fullestEntity.iri).append(">:\n");
+                int shownValueCount = 0;
+                for (EntityPropertyDto property : fullestEntity.properties) {
+                    for (EntityPropertyValueDto propertyValue : property.values) {
+                        if (shownValueCount++ >= 25) break;
+                        String renderedValue = propertyValue.valueKind == ValueKind.IRI ? "<" + propertyValue.value + ">" + (propertyValue.linkedEntityName != null && !propertyValue.linkedEntityName.isBlank() ? " (\"" + propertyValue.linkedEntityName + "\")" : "")
+                                : "\"" + (propertyValue.value.length() > 120 ? propertyValue.value.substring(0, 120) + "…" : propertyValue.value) + "\"";
+                        samplesText.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(property.predicateIri, usageProfile.prefixes)).append(' ').append(renderedValue).append('\n');
                     }
                 }
-                shown++;
+                shownTypeCount++;
             }
         } catch (RuntimeException e) {
             return "";
         }
-        return sb.toString();
+        return samplesText.toString();
     }
 
     // =========================
     //  User message
     // =========================
 
-    private String userPart(String question, List<QuestionClarificationDto> clarifications, List<QuestionHistoryEntryDto> examples) {
-        StringBuilder sb = new StringBuilder();
-        if (!examples.isEmpty()) {
-            sb.append("# Examples from this project's history\n").append(history.render(examples));
+    private String buildUserMessage(String question, List<QuestionClarificationDto> clarifications, List<QuestionHistoryEntryDto> historyExamples) {
+        StringBuilder userMessage = new StringBuilder();
+        if (!historyExamples.isEmpty()) {
+            userMessage.append("# Examples from this project's history\n").append(questionHistoryService.renderForPrompt(historyExamples));
         }
         if (clarifications != null && !clarifications.isEmpty()) {
-            sb.append("# Decided by the user\n");
-            for (QuestionClarificationDto c : clarifications) {
-                sb.append("- ").append(c.statement != null && !c.statement.isBlank() ? c.statement
-                        : "the entity meant is <" + c.entityIri + ">").append('\n');
+            userMessage.append("# Decided by the user\n");
+            for (QuestionClarificationDto clarification : clarifications) {
+                userMessage.append("- ").append(clarification.statement != null && !clarification.statement.isBlank() ? clarification.statement
+                        : "the entity meant is <" + clarification.entityIri + ">").append('\n');
             }
-            sb.append('\n');
+            userMessage.append('\n');
         }
-        sb.append("# Question\n").append(question.trim()).append('\n');
-        return sb.toString();
+        userMessage.append("# Question\n").append(question.trim()).append('\n');
+        return userMessage.toString();
     }
 }

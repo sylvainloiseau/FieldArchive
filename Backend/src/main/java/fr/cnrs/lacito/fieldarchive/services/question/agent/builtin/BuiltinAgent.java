@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.question.agent.builtin;
 
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionTranslationService;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -41,7 +42,7 @@ import java.util.regex.Pattern;
 public class BuiltinAgent implements DirectAgent {
 
     private static final String NAME = RdfNamespaces.RICO_NAMESPACE + "name";
-    private static final String PLACEHOLDER = QuestionHistoryService.PLACEHOLDER_PREFIX;
+    private static final String PLACEHOLDER = QuestionTranslationService.NEW_ENTITY_PLACEHOLDER_PREFIX;
 
     static final List<String> EXAMPLES = List.of(
             "list all persons", "liste des personnes", "how many records", "combien de lieux",
@@ -70,8 +71,8 @@ public class BuiltinAgent implements DirectAgent {
         this.prefixes = prefixes;
         try (InputStream is = new ClassPathResource("nlquery/builtin-lexicon.json").getInputStream()) {
             JsonNode lex = new ObjectMapper().readTree(is);
-            lex.path("types").fields().forEachRemaining(e -> lexiconTypes.put(e.getKey(), prefixes.expand(e.getValue().asText())));
-            lex.path("properties").fields().forEachRemaining(e -> lexiconProperties.put(e.getKey(), prefixes.expand(e.getValue().asText())));
+            lex.path("types").fields().forEachRemaining(e -> lexiconTypes.put(e.getKey(), prefixes.expandCurie(e.getValue().asText())));
+            lex.path("properties").fields().forEachRemaining(e -> lexiconProperties.put(e.getKey(), prefixes.expandCurie(e.getValue().asText())));
         } catch (Exception e) {
             System.err.println("WARNING: cannot read nlquery/builtin-lexicon.json: " + e.getMessage());
         }
@@ -110,7 +111,7 @@ public class BuiltinAgent implements DirectAgent {
         }
 
         String n(String iri) {
-            String c = NamespacePrefixes.curie(iri, profile.prefixes);
+            String c = NamespacePrefixes.toCurieOrBracketedIri(iri, profile.prefixes);
             if (!c.startsWith("<")) usedNamespaces.add(c.substring(0, c.indexOf(':')));
             return c;
         }
@@ -224,7 +225,7 @@ public class BuiltinAgent implements DirectAgent {
         String best = null;
         long bestCount = -1;
         for (UsageProfileService.TypeUsage t : ctx.profile.types) {
-            if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localName(t.type))).equals(k) && t.count > bestCount) {
+            if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(t.type))).equals(k) && t.count > bestCount) {
                 best = t.type;
                 bestCount = t.count;
             }
@@ -232,7 +233,7 @@ public class BuiltinAgent implements DirectAgent {
         if (best != null) return best;
         for (RicoDigestService.RicoTermEntry e : ricoDigest.entries()) {
             if (e.kind != RicoDigestService.RicoTermKind.CLASS) continue;
-            if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localName(e.iri))).equals(k)) return e.iri;
+            if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(e.iri))).equals(k)) return e.iri;
             for (String l : e.allLabels) if (key(l).equals(k)) return e.iri;
         }
         return null;
@@ -247,13 +248,13 @@ public class BuiltinAgent implements DirectAgent {
             for (UsageProfileService.TypeUsage t : ctx.profile.types) {
                 if (!t.type.equals(type)) continue;
                 for (UsageProfileService.PredicateUsage pu : t.predicates) {
-                    if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localName(pu.predicate))).equals(k)) return pu.predicate;
+                    if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(pu.predicate))).equals(k)) return pu.predicate;
                 }
             }
         }
         for (RicoDigestService.RicoTermEntry e : ricoDigest.entries()) {
             if (e.kind == RicoDigestService.RicoTermKind.CLASS) continue;
-            if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localName(e.iri))).equals(k)) return e.iri;
+            if (key(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(e.iri))).equals(k)) return e.iri;
             for (String l : e.allLabels) if (key(l).equals(k)) return e.iri;
         }
         return null;
@@ -309,7 +310,7 @@ public class BuiltinAgent implements DirectAgent {
         String name = group(mp, m, "name");
         String sparql = "INSERT DATA {\n  GRAPH <" + ctx.internal + "> {\n    <" + PLACEHOLDER + "1> a " + ctx.n(type) + " ;\n      "
                 + ctx.n(NAME) + " \"" + esc(name) + "\" .\n  }\n}";
-        AgentAnswer o = out("UPDATE", ctx.header() + sparql, "Creates a new " + NamespacePrefixes.localName(type) + " named \"" + name + "\" (pattern: create).");
+        AgentAnswer o = out("UPDATE", ctx.header() + sparql, "Creates a new " + NamespacePrefixes.localNameOf(type) + " named \"" + name + "\" (pattern: create).");
         AgentAnswer.NewEntity ne = new AgentAnswer.NewEntity();
         ne.placeholder = PLACEHOLDER + "1";
         ne.typeIri = type;
@@ -382,13 +383,13 @@ public class BuiltinAgent implements DirectAgent {
                 RicoDigestService.RicoTermEntry d = ricoDigest.entry(p);
                 AgentAnswer.EncodingOption opt = new AgentAnswer.EncodingOption();
                 opt.id = p;
-                opt.label = NamespacePrefixes.curie(p, ctx.profile.prefixes);
+                opt.label = NamespacePrefixes.toCurieOrBracketedIri(p, ctx.profile.prefixes);
                 opt.description = d != null && d.definition != null ? d.definition : "";
                 opt.basis = d != null ? "RiC-O" : "configuration";
                 boolean obj = d != null && d.kind == RicoDigestService.RicoTermKind.OBJECT_PROPERTY;
                 opt.exampleTriple = "<" + e.label + "> " + opt.label + (obj ? " <" + value + ">" : " \"" + value + "\"");
                 opt.statement = "Record " + propPhrase + " with " + opt.label + (obj && d != null && !d.ranges.isEmpty()
-                        ? " → a " + NamespacePrefixes.curie(d.ranges.get(0), ctx.profile.prefixes) + " entity" : "") + ".";
+                        ? " → a " + NamespacePrefixes.toCurieOrBracketedIri(d.ranges.get(0), ctx.profile.prefixes) + " entity" : "") + ".";
                 o.encodingOptions.add(opt);
             }
             throw new StopWithAnswer(o);
@@ -408,7 +409,7 @@ public class BuiltinAgent implements DirectAgent {
                 }
             }
             String sparql = delete + "INSERT { " + g + " { " + s + " " + p + " \"" + esc(literal) + "\" } }\n" + where;
-            AgentAnswer o = out("UPDATE", ctx.header() + sparql, (replace ? "Sets " : "Adds ") + NamespacePrefixes.localName(predicate)
+            AgentAnswer o = out("UPDATE", ctx.header() + sparql, (replace ? "Sets " : "Adds ") + NamespacePrefixes.localNameOf(predicate)
                     + " \"" + literal + "\" on \"" + e.label + "\".");
             o.targetEntityIri = e.iri;
             return o;
@@ -435,22 +436,22 @@ public class BuiltinAgent implements DirectAgent {
         AgentAnswer o;
         if (target != null) {
             String sparql = delete + "INSERT { " + g + " { " + s + " " + p + " <" + target + "> } }\n" + where;
-            o = out("UPDATE", ctx.header() + sparql, (replace ? "Sets " : "Adds ") + NamespacePrefixes.localName(predicate)
+            o = out("UPDATE", ctx.header() + sparql, (replace ? "Sets " : "Adds ") + NamespacePrefixes.localNameOf(predicate)
                     + " of \"" + e.label + "\": the existing entry \"" + targetLabel + "\" is reused.");
         } else {
             String range = def != null && !def.ranges.isEmpty() ? def.ranges.get(0)
-                    : pu != null ? pu.kinds.stream().filter(k -> k.startsWith("→ ")).map(k -> NamespacePrefixes.expand(k.substring(2), ctx.profile.prefixes)).findFirst().orElse(null)
+                    : pu != null ? pu.kinds.stream().filter(k -> k.startsWith("→ ")).map(k -> NamespacePrefixes.expandCurie(k.substring(2), ctx.profile.prefixes)).findFirst().orElse(null)
                     : null;
             if (range == null || !range.contains("://")) {
-                AgentAnswer c = out("CLARIFY", null, "No existing entry matches \"" + value + "\" for " + NamespacePrefixes.localName(predicate) + ".");
+                AgentAnswer c = out("CLARIFY", null, "No existing entry matches \"" + value + "\" for " + NamespacePrefixes.localNameOf(predicate) + ".");
                 c.clarifyKind = "ENTITY";
                 if (pu != null) for (UsageProfileService.RecurringValue vc : pu.values) if (vc.iri) c.candidateIris.add(vc.value);
                 throw new StopWithAnswer(c);
             }
             String sparql = delete + "INSERT { " + g + " { <" + PLACEHOLDER + "1> a " + ctx.n(range) + " ; " + ctx.n(NAME) + " \"" + esc(value) + "\" .\n    "
                     + s + " " + p + " <" + PLACEHOLDER + "1> } }\n" + where;
-            o = out("UPDATE", ctx.header() + sparql, "Creates the " + NamespacePrefixes.localName(range) + " \"" + value + "\" and links \"" + e.label
-                    + "\" to it with " + NamespacePrefixes.localName(predicate) + ".");
+            o = out("UPDATE", ctx.header() + sparql, "Creates the " + NamespacePrefixes.localNameOf(range) + " \"" + value + "\" and links \"" + e.label
+                    + "\" to it with " + NamespacePrefixes.localNameOf(predicate) + ".");
             AgentAnswer.NewEntity ne = new AgentAnswer.NewEntity();
             ne.placeholder = PLACEHOLDER + "1";
             ne.typeIri = range;
@@ -493,7 +494,7 @@ public class BuiltinAgent implements DirectAgent {
         if (type == null) return null;
         ctx.lookups.add("pattern: count");
         String sparql = "SELECT (COUNT(DISTINCT ?s) AS ?count) WHERE { ?s a " + ctx.n(type) + " }";
-        return out("SELECT", ctx.header() + sparql, "Counts the entities of type " + NamespacePrefixes.localName(type) + " (pattern: count).");
+        return out("SELECT", ctx.header() + sparql, "Counts the entities of type " + NamespacePrefixes.localNameOf(type) + " (pattern: count).");
     }
 
     private AgentAnswer filterNamed(TranslationContext ctx) {
@@ -507,7 +508,7 @@ public class BuiltinAgent implements DirectAgent {
         String value = group(mp, m, "value");
         String sparql = "SELECT ?s (SAMPLE(?n) AS ?name) WHERE {\n  ?s a " + ctx.n(type) + " .\n  " + nameColumn(ctx)
                 + "\n  FILTER(CONTAINS(LCASE(STR(?n)), LCASE(\"" + esc(value) + "\")))\n} GROUP BY ?s ORDER BY ?name LIMIT 200";
-        return out("SELECT", ctx.header() + sparql, "Lists the " + NamespacePrefixes.localName(type) + " entities whose name contains \"" + value + "\".");
+        return out("SELECT", ctx.header() + sparql, "Lists the " + NamespacePrefixes.localNameOf(type) + " entities whose name contains \"" + value + "\".");
     }
 
     private AgentAnswer filterContains(TranslationContext ctx) {
@@ -524,8 +525,8 @@ public class BuiltinAgent implements DirectAgent {
         String sparql = "SELECT ?s (SAMPLE(?n) AS ?name) (SAMPLE(?v) AS ?value) WHERE {\n  ?s a " + ctx.n(type) + " ; " + ctx.n(predicate) + " ?o .\n"
                 + "  OPTIONAL { ?o " + ctx.n(NAME) + " ?oname }\n  BIND(COALESCE(?oname, ?o) AS ?v)\n  " + nameColumn(ctx)
                 + "\n  FILTER(CONTAINS(LCASE(STR(?v)), LCASE(\"" + esc(value) + "\")))\n} GROUP BY ?s ORDER BY ?name LIMIT 200";
-        return out("SELECT", ctx.header() + sparql, "Lists the " + NamespacePrefixes.localName(type) + " entities whose "
-                + NamespacePrefixes.localName(predicate) + " contains \"" + value + "\".");
+        return out("SELECT", ctx.header() + sparql, "Lists the " + NamespacePrefixes.localNameOf(type) + " entities whose "
+                + NamespacePrefixes.localNameOf(predicate) + " contains \"" + value + "\".");
     }
 
     private AgentAnswer list(TranslationContext ctx) {
@@ -538,7 +539,7 @@ public class BuiltinAgent implements DirectAgent {
         ctx.lookups.add("pattern: list");
         String sparql = "SELECT ?s (SAMPLE(?n) AS ?name) WHERE {\n  ?s a " + ctx.n(type) + " .\n  " + nameColumn(ctx)
                 + "\n} GROUP BY ?s ORDER BY ?name LIMIT 200";
-        return out("SELECT", ctx.header() + sparql, "Lists the entities of type " + NamespacePrefixes.localName(type) + " with their name (pattern: list).");
+        return out("SELECT", ctx.header() + sparql, "Lists the entities of type " + NamespacePrefixes.localNameOf(type) + " with their name (pattern: list).");
     }
 
     private AgentAnswer show(TranslationContext ctx) {
@@ -565,7 +566,7 @@ public class BuiltinAgent implements DirectAgent {
      * the newly resolved IRIs and values. Corrected entries are tried first.
      */
     private AgentAnswer fromHistory(TranslationContext ctx) {
-        List<QuestionHistoryEntryDto> entries = new ArrayList<>(history.list());
+        List<QuestionHistoryEntryDto> entries = new ArrayList<>(history.listEntriesMostRecentFirst());
         entries.sort(Comparator.comparing((QuestionHistoryEntryDto e) -> !e.wasEditedBeforeRun)); // stable: corrected first, then newest
         String folded = TextNormalizer.fold(ctx.question);
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
@@ -618,7 +619,7 @@ public class BuiltinAgent implements DirectAgent {
             Matcher m = Pattern.compile(regex.toString()).matcher(folded);
             if (!m.matches()) continue;
 
-            String sparql = QuestionHistoryService.withPlaceholders(e.executedSparql, e.createdEntityIris);
+            String sparql = QuestionHistoryService.replaceCreatedIrisWithPlaceholders(e.executedSparql, e.createdEntityIris);
             List<AgentAnswer.NewEntity> newEntities = newEntitiesOf(sparql);
             if (newEntities == null) continue;
             String target = null;
@@ -661,7 +662,7 @@ public class BuiltinAgent implements DirectAgent {
             String type = t.group(1);
             AgentAnswer.NewEntity ne = new AgentAnswer.NewEntity();
             ne.placeholder = ph;
-            ne.typeIri = type.startsWith("<") ? type.substring(1, type.length() - 1) : prefixes.expand(type);
+            ne.typeIri = type.startsWith("<") ? type.substring(1, type.length() - 1) : prefixes.expandCurie(type);
             Matcher n = Pattern.compile("<" + Pattern.quote(ph) + ">[^.]*?(?:rico:name|<" + Pattern.quote(NAME) + ">)\\s+\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(sparql);
             ne.name = n.find() ? n.group(1) : "";
             out.add(ne);

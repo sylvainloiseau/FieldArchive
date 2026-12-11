@@ -163,13 +163,13 @@ public class UsageProfileService {
                 TypeUsage t = new TypeUsage();
                 t.type = row.getValue("type").stringValue();
                 t.count = longOf(row, "n");
-                namespaces.add(NamespacePrefixes.namespaceOf(t.type));
+                namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(t.type));
                 t.predicates = describeType(connection, g, graphs, t.type, null, vocabularyTypes, namespaces);
                 profile.types.add(t);
             }
         }
-        profile.dataPredicates.forEach(p -> namespaces.add(NamespacePrefixes.namespaceOf(p)));
-        profile.prefixes = prefixes.forData(namespaces);
+        profile.dataPredicates.forEach(p -> namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(p)));
+        profile.prefixes = prefixes.withGeneratedPrefixesFor(namespaces);
         return profile;
     }
 
@@ -187,7 +187,7 @@ public class UsageProfileService {
             pu.predicate = bs.getValue("p").stringValue();
             pu.subjects = longOf(bs, "n");
             byPredicate.put(pu.predicate, pu);
-            namespaces.add(NamespacePrefixes.namespaceOf(pu.predicate));
+            namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(pu.predicate));
         }
         if (byPredicate.isEmpty()) return List.of();
 
@@ -206,7 +206,7 @@ public class UsageProfileService {
                 String dt = parts.length > 1 ? parts[1] : "";
                 String lang = parts.length > 2 ? parts[2] : "";
                 String kind = !lang.isEmpty() ? "text@" + lang
-                        : dt.endsWith("#string") || dt.isEmpty() ? "text" : NamespacePrefixes.curie(dt, prefixes.base());
+                        : dt.endsWith("#string") || dt.isEmpty() ? "text" : NamespacePrefixes.toCurieOrBracketedIri(dt, prefixes.standardAndConfigured());
                 if (!pu.kinds.contains(kind)) pu.kinds.add(kind);
             }
         }
@@ -216,8 +216,8 @@ public class UsageProfileService {
             PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
             if (pu == null) continue;
             String ot = bs.getValue("ot").stringValue();
-            namespaces.add(NamespacePrefixes.namespaceOf(ot));
-            String kind = "→ " + NamespacePrefixes.curie(ot, prefixes.base());
+            namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(ot));
+            String kind = "→ " + NamespacePrefixes.toCurieOrBracketedIri(ot, prefixes.standardAndConfigured());
             if (!pu.kinds.contains(kind) && pu.kinds.stream().filter(x -> x.startsWith("→")).count() < 3) pu.kinds.add(kind);
         }
         for (PredicateUsage pu : byPredicate.values()) if (pu.kinds.isEmpty()) pu.kinds.add("→ entity");
@@ -280,20 +280,20 @@ public class UsageProfileService {
         if (p.types.isEmpty()) return "(the project has no typed entities yet)\n";
         StringBuilder sb = new StringBuilder();
         for (TypeUsage t : p.types.subList(0, Math.min(maxTypes, p.types.size()))) {
-            sb.append(NamespacePrefixes.curie(t.type, p.prefixes)).append(" (").append(t.count).append(")\n");
+            sb.append(NamespacePrefixes.toCurieOrBracketedIri(t.type, p.prefixes)).append(" (").append(t.count).append(")\n");
             for (PredicateUsage pu : t.predicates) renderPredicate(sb, pu, t.count, p.prefixes);
         }
         return sb.toString();
     }
 
     private void renderPredicate(StringBuilder sb, PredicateUsage pu, long typeCount, Map<String, String> pfx) {
-        sb.append("  ").append(NamespacePrefixes.curie(pu.predicate, pfx)).append("  ").append(pu.subjects);
+        sb.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(pu.predicate, pfx)).append("  ").append(pu.subjects);
         if (typeCount > 0) sb.append(" (").append(Math.round(100.0 * pu.subjects / typeCount)).append("%)");
         sb.append("  ").append(String.join(" | ", pu.kinds));
         if (!pu.values.isEmpty()) {
             List<String> vs = new ArrayList<>();
             for (RecurringValue v : pu.values) {
-                vs.add(v.iri ? "\"" + (v.label == null ? NamespacePrefixes.localName(v.value) : v.label) + "\" <" + v.value + "> (" + v.count + ")"
+                vs.add(v.iri ? "\"" + (v.label == null ? NamespacePrefixes.localNameOf(v.value) : v.label) + "\" <" + v.value + "> (" + v.count + ")"
                         : "\"" + v.value + "\" (" + v.count + ")");
             }
             sb.append(": ").append(String.join(", ", vs));
@@ -312,13 +312,13 @@ public class UsageProfileService {
         Map<String, String> pfx = p.prefixes;
         List<String> candidates = new ArrayList<>();
         String t = textOrProperty == null ? "" : textOrProperty.trim();
-        String expanded = NamespacePrefixes.expand(t, pfx);
+        String expanded = NamespacePrefixes.expandCurie(t, pfx);
         if (expanded.contains("://") || expanded.startsWith("urn:")) {
             candidates.add(expanded);
         } else {
             Set<String> words = TextNormalizer.foldedContentWords(t);
             for (String pred : p.dataPredicates) {
-                Set<String> localWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localName(pred)));
+                Set<String> localWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(pred)));
                 for (String w : words) {
                     boolean match = localWords.stream().anyMatch(lw -> lw.equals(w) || (w.length() > 4 && TextNormalizer.levenshteinSimilarity(lw, w) >= 0.8));
                     if (match && !candidates.contains(pred)) candidates.add(pred);
@@ -328,7 +328,7 @@ public class UsageProfileService {
         }
         if (candidates.isEmpty()) return "No property found for \"" + t + "\".";
 
-        String typeIri = typeFilter == null || typeFilter.isBlank() ? null : NamespacePrefixes.expand(typeFilter, pfx);
+        String typeIri = typeFilter == null || typeFilter.isBlank() ? null : NamespacePrefixes.expandCurie(typeFilter, pfx);
         Map<String, String> graphs = dataGraphs();
         String g = "VALUES ?g { " + values(graphs.keySet()) + "} ";
         Set<String> vocabularyTypes = vocabularyTypes();
@@ -339,7 +339,7 @@ public class UsageProfileService {
                 if (shown >= 6) break;
                 shown++;
                 if (!p.dataPredicates.contains(pred)) {
-                    sb.append(NamespacePrefixes.curie(pred, pfx)).append(": not used in this project");
+                    sb.append(NamespacePrefixes.toCurieOrBracketedIri(pred, pfx)).append(": not used in this project");
                     RicoDigestService.RicoTermEntry e = ricoDigest.entry(pred);
                     if (e != null) sb.append(" (RiC-O: ").append(e.text.trim().replace("\n", " ")).append(")");
                     sb.append('\n');
@@ -354,17 +354,17 @@ public class UsageProfileService {
                         types.add(bs.getValue("t").stringValue());
                     }
                 }
-                sb.append(NamespacePrefixes.curie(pred, pfx)).append(":\n");
+                sb.append(NamespacePrefixes.toCurieOrBracketedIri(pred, pfx)).append(":\n");
                 if (types.isEmpty()) sb.append("  used on untyped entities only\n");
                 for (String type : types) {
                     long typeCount = 0;
                     for (BindingSet bs : select(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a <" + type + "> }")) typeCount = longOf(bs, "n");
                     List<PredicateUsage> usage = describeType(connection, g, graphs, type, pred, vocabularyTypes, new HashSet<>());
                     if (usage.isEmpty()) {
-                        sb.append("  on ").append(NamespacePrefixes.curie(type, pfx)).append(": not used\n");
+                        sb.append("  on ").append(NamespacePrefixes.toCurieOrBracketedIri(type, pfx)).append(": not used\n");
                         continue;
                     }
-                    sb.append("  on ").append(NamespacePrefixes.curie(type, pfx)).append(" (").append(typeCount).append("):");
+                    sb.append("  on ").append(NamespacePrefixes.toCurieOrBracketedIri(type, pfx)).append(" (").append(typeCount).append("):");
                     StringBuilder line = new StringBuilder();
                     renderPredicate(line, usage.get(0), typeCount, pfx);
                     sb.append(line.substring(line.indexOf(" ", 2)));

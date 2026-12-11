@@ -25,77 +25,77 @@ import java.util.Optional;
 public class ApiKeyStore {
 
     public static final String FILE_NAME = "llm-keys.json";
-    private static final Map<String, String> ENV_VARS = Map.of(
+    private static final Map<String, String> ENVIRONMENT_VARIABLE_BY_AGENT_ID = Map.of(
             "claude", "ANTHROPIC_API_KEY",
             "openai", "OPENAI_API_KEY");
 
     private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
-    private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     public ApiKeyStore(ApplicationConfigurationDirectory applicationConfigurationDirectory) {
         this.applicationConfigurationDirectory = applicationConfigurationDirectory;
     }
 
-    private Path file() {
+    private Path savedApiKeysFile() {
         return applicationConfigurationDirectory.settingsDirectory().resolve(FILE_NAME);
     }
 
-    public Optional<String> key(String provider) {
-        String env = envKey(provider);
-        if (env != null) return Optional.of(env);
-        String saved = readAll().get(provider);
-        return saved == null || saved.isBlank() ? Optional.empty() : Optional.of(saved);
+    public Optional<String> apiKeyOf(String agentId) {
+        String apiKeyFromEnvironment = apiKeyFromEnvironmentOf(agentId);
+        if (apiKeyFromEnvironment != null) return Optional.of(apiKeyFromEnvironment);
+        String savedApiKey = readSavedApiKeyByAgentId().get(agentId);
+        return savedApiKey == null || savedApiKey.isBlank() ? Optional.empty() : Optional.of(savedApiKey);
     }
 
     /** Where the key of an agent comes from; null when it has none. */
-    public ApiKeySource keySource(String provider) {
-        if (envKey(provider) != null) return ApiKeySource.ENVIRONMENT;
-        String saved = readAll().get(provider);
-        return saved == null || saved.isBlank() ? null : ApiKeySource.SETTINGS;
+    public ApiKeySource apiKeySourceOf(String agentId) {
+        if (apiKeyFromEnvironmentOf(agentId) != null) return ApiKeySource.ENVIRONMENT;
+        String savedApiKey = readSavedApiKeyByAgentId().get(agentId);
+        return savedApiKey == null || savedApiKey.isBlank() ? null : ApiKeySource.SETTINGS;
     }
 
-    private String envKey(String provider) {
-        String var = ENV_VARS.get(provider);
-        String v = var == null ? null : System.getenv(var);
-        return v == null || v.isBlank() ? null : v.trim();
+    private String apiKeyFromEnvironmentOf(String agentId) {
+        String environmentVariable = ENVIRONMENT_VARIABLE_BY_AGENT_ID.get(agentId);
+        String environmentValue = environmentVariable == null ? null : System.getenv(environmentVariable);
+        return environmentValue == null || environmentValue.isBlank() ? null : environmentValue.trim();
     }
 
-    private synchronized Map<String, String> readAll() {
-        Path f = file();
-        if (!Files.exists(f)) return new LinkedHashMap<>();
+    private synchronized Map<String, String> readSavedApiKeyByAgentId() {
+        Path savedApiKeysFile = savedApiKeysFile();
+        if (!Files.exists(savedApiKeysFile)) return new LinkedHashMap<>();
         try {
-            return mapper.readValue(f.toFile(), new TypeReference<LinkedHashMap<String, String>>() {});
+            return JSON_MAPPER.readValue(savedApiKeysFile.toFile(), new TypeReference<LinkedHashMap<String, String>>() {});
         } catch (IOException e) {
-            System.err.println("WARNING: unreadable " + f + ": " + e.getMessage());
+            System.err.println("WARNING: unreadable " + savedApiKeysFile + ": " + e.getMessage());
             return new LinkedHashMap<>();
         }
     }
 
-    public synchronized void save(String provider, String key) {
-        Map<String, String> all = readAll();
-        all.put(provider, key.trim());
-        writeAll(all);
+    public synchronized void saveApiKey(String agentId, String apiKey) {
+        Map<String, String> savedApiKeyByAgentId = readSavedApiKeyByAgentId();
+        savedApiKeyByAgentId.put(agentId, apiKey.trim());
+        writeSavedApiKeyByAgentId(savedApiKeyByAgentId);
     }
 
-    public synchronized void delete(String provider) {
-        Map<String, String> all = readAll();
-        if (all.remove(provider) != null) writeAll(all);
+    public synchronized void deleteSavedApiKey(String agentId) {
+        Map<String, String> savedApiKeyByAgentId = readSavedApiKeyByAgentId();
+        if (savedApiKeyByAgentId.remove(agentId) != null) writeSavedApiKeyByAgentId(savedApiKeyByAgentId);
     }
 
-    private void writeAll(Map<String, String> all) {
-        Path f = file();
+    private void writeSavedApiKeyByAgentId(Map<String, String> savedApiKeyByAgentId) {
+        Path savedApiKeysFile = savedApiKeysFile();
         try {
-            Files.createDirectories(f.getParent());
-            Path tmp = f.resolveSibling(FILE_NAME + ".tmp");
-            mapper.writeValue(tmp.toFile(), all);
+            Files.createDirectories(savedApiKeysFile.getParent());
+            Path temporaryFile = savedApiKeysFile.resolveSibling(FILE_NAME + ".tmp");
+            JSON_MAPPER.writeValue(temporaryFile.toFile(), savedApiKeyByAgentId);
             try {
-                Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"));
+                Files.setPosixFilePermissions(temporaryFile, PosixFilePermissions.fromString("rw-------"));
             } catch (UnsupportedOperationException | IOException ignored) {
                 // not a POSIX filesystem (Windows): the user's profile folder is already private
             }
-            Files.move(tmp, f, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temporaryFile, savedApiKeysFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot write " + f + ": " + e.getMessage(), e);
+            throw new IllegalStateException("Cannot write " + savedApiKeysFile + ": " + e.getMessage(), e);
         }
     }
 }
