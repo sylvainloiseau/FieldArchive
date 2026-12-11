@@ -92,20 +92,4 @@ public class ProjectJsonFile<T> {
         }
     }
 
-    /** Raw bytes of the file, or null when there is none (for backups). */
-    public byte[] rawContent(String projectName) {
-        Path f = fileOf(projectName);
-        try {
-            return Files.exists(f) ? Files.readAllBytes(f) : null;
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    /** Restores the file from a backup. */
-    public synchronized void restore(String projectName, byte[] content) throws IOException {
-        Path f = fileOf(projectName);
-        Files.createDirectories(f.getParent());
-        Files.write(f, content);
-    }
 }

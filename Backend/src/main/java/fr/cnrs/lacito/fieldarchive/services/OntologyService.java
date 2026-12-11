@@ -38,67 +38,6 @@ public class OntologyService {
 
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
 
-    private IRI metaCtx() {
-        return vf.createIRI(RdfContexts.CTX_META);
-    }
-
-    private IRI ontologyType() {
-        return vf.createIRI(RdfNamespaces.APP, "OntologyNamespace");
-    }
-
-//    private final Map<String, List<Map<String, String>>> definedTypesCache = new ConcurrentHashMap<>();
-
-//    private List<Map<String, String>> getDefinedTypes(String namespacePrefix, Map<String, Object> ontologyData) {
-//        return definedTypesCache.computeIfAbsent(namespacePrefix, p -> {
-//            String file = (String) ontologyData.get("file");
-//            if (file == null || file.isBlank()) {
-//                return List.of();
-//            }
-//            return loadDefinedTypesFromFile(file, namespacePrefix);
-//        });
-//    }
-
-    private List<Map<String, String>> loadDefinedTypesFromFile(String classpathFile, String namespacePrefix) {
-        Model model = parseOntologyModel(classpathFile, namespacePrefix).orElse(null);
-        if (model == null) {
-            return List.of();
-        }
-
-        IRI owlClass = vf.createIRI("http://www.w3.org/2002/07/owl#Class");
-        IRI rdfsClass = vf.createIRI("http://www.w3.org/2000/01/rdf-schema#Class");
-
-        Set<Resource> classSubjects = new LinkedHashSet<>();
-        classSubjects.addAll(model.filter(null, RDF.TYPE, owlClass).subjects());
-        classSubjects.addAll(model.filter(null, RDF.TYPE, rdfsClass).subjects());
-
-        List<Map<String, String>> result = new ArrayList<>();
-        for (Resource subject : classSubjects) {
-            if (!(subject instanceof IRI typeIri)) continue;
-            if (!typeIri.stringValue().startsWith(namespacePrefix)) continue;
-
-            String label = model.filter(typeIri, RDFS.LABEL, null).stream()
-                    .map(Statement::getObject)
-                    .filter(v -> v instanceof Literal)
-                    .map(v -> (Literal) v)
-                    .filter(lit -> {
-                        String lang = lit.getLanguage().orElse("");
-                        return lang.isEmpty() || lang.equals("en") || lang.equals("fr");
-                    })
-                    .findFirst()
-                    .map(Literal::getLabel)
-                    .orElse(extractType(typeIri.stringValue()));
-
-            Map<String, String> entry = new HashMap<>();
-            entry.put("uri", typeIri.stringValue());
-            entry.put("localName", extractType(typeIri.stringValue()));
-            entry.put("label", label);
-            result.add(entry);
-        }
-
-        result.sort(Comparator.comparing(m -> m.get("localName")));
-        return result;
-    }
-
     /**
      * Parses an ontology file from the classpath, guessing the RDF format from its file name.
      * Never throws: a missing resource or a parse failure is logged (with, when detectable, a
@@ -191,12 +130,6 @@ public class OntologyService {
     }
 
 
-
-    private void requireProjectOpen() {
-        if (!ProjectContext.isOpen()) {
-            throw new BadRequestException("Aucun projet ouvert.");
-        }
-    }
 
 
 

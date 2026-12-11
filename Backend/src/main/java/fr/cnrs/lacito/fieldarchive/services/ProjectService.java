@@ -289,19 +289,6 @@ public class ProjectService {
         }
     }
 
-    public String getCurrentProjectName() {
-        ProjectDto dto = new ProjectDto();
-        dto.isOpen = ProjectContext.isOpen();
-
-        if (!dto.isOpen) {
-            return null; // open=false et tout le reste null
-        }
-
-        String name = ProjectContext.getProjectName();
-
-        return name;
-    }
-
     /**
      * Renames a project and/or sets its description. Only the project itself changes: its directory
      * and its project property graph (moved to the graph and subject of the new name). Entity IRIs,
@@ -474,27 +461,6 @@ public class ProjectService {
 
     public void closeProject() {
         ProjectContext.close();
-    }
-
-    /**
-     * Liste simple : retourne juste les noms des projets existants sur le disque
-     */
-    public List<String> listProjects() {
-        File projectsDir = projectsDirectory.getPublicPath().toFile();
-
-        if (!projectsDir.exists() || !projectsDir.isDirectory()) {
-            return List.of();
-        }
-
-        String[] names = projectsDir.list((dir, name) ->
-                new File(dir, name + "/store").isDirectory()
-        );
-
-        if (names == null) return List.of();
-
-        List<String> result = new ArrayList<>(Arrays.asList(names));
-        Collections.sort(result);
-        return result;
     }
 
     /**

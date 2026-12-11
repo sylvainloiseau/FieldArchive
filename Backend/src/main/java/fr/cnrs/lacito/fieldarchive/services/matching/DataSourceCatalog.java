@@ -67,10 +67,6 @@ public class DataSourceCatalog {
         return list().stream().filter(d -> d.shortName().equals(shortName)).findFirst();
     }
 
-    public static IRI graphIri(String iri) {
-        return SimpleValueFactory.getInstance().createIRI(iri);
-    }
-
     static Instant instant(Value v) {
         if (v == null) return null;
         String s = v.stringValue();

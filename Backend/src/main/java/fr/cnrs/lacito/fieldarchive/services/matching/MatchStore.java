@@ -40,14 +40,6 @@ public class MatchStore {
         return file.lastWarning();
     }
 
-    public byte[] rawContent(String projectName) {
-        return file.rawContent(projectName);
-    }
-
-    public void restore(String projectName, byte[] content) throws IOException {
-        file.restore(projectName, content);
-    }
-
     // =========================
     //  Link helpers
     // =========================

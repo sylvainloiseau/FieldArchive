@@ -174,22 +174,6 @@ public class MatchingConfigurationService {
     //  Backups
     // =========================
 
-    public byte[] rawContent(String projectName) {
-        Path f = fileOf(projectName);
-        try {
-            return Files.exists(f) ? Files.readAllBytes(f) : null;
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    public synchronized void restore(String projectName, byte[] content) throws IOException {
-        Path f = fileOf(projectName);
-        Files.createDirectories(f.getParent());
-        Files.write(f, content);
-        cachedDto = null;
-    }
-
     private static String currentProject() {
         if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
         return ProjectContext.getProjectName();

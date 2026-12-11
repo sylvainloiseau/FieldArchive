@@ -58,10 +58,6 @@ public class NlQueryHistoryService {
     //  File access
     // =========================
 
-    public Path fileOf(String projectName) {
-        return file.fileOf(projectName);
-    }
-
     private String currentProject() {
         if (!ProjectContext.isOpen()) throw new BadRequestException("Aucun projet ouvert.");
         return ProjectContext.getProjectName();
@@ -75,16 +71,6 @@ public class NlQueryHistoryService {
 
     private void write(String projectName, HistoryFile h) {
         file.write(projectName, h);
-    }
-
-    /** Raw bytes of a project's history file, or null when there is none (for backups). */
-    public byte[] rawContent(String projectName) {
-        return file.rawContent(projectName);
-    }
-
-    /** Restores a project's history file from a backup. */
-    public void restore(String projectName, byte[] content) throws IOException {
-        file.restore(projectName, content);
     }
 
     // =========================

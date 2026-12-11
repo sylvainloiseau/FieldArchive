@@ -50,7 +50,6 @@ public final class OntologySchemaExtractor {
             String label = firstLabel(model, iri).orElse(localName(iri.stringValue()));
             result.add(new OntologyTypeDto(iri.stringValue(), localName(iri.stringValue()), label));
         }
-        //result.sort(Comparator.comparing(OntologyTypeDto::getLocalName));
         return result;
     }
 
