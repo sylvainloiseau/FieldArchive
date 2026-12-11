@@ -267,13 +267,13 @@ public class BuiltinAgent implements DirectAgent {
     private CandidateEntityDto resolve(TranslationContext ctx, String name, String typeIri) {
         for (QuestionClarificationDto c : ctx.clarifications) {
             if (!"ENTITY".equals(c.kind) || c.entityIri == null) continue;
-            CandidateEntityDto m = rdfEntityService.matchOf(SimpleValueFactory.getInstance().createIRI(c.entityIri));
+            CandidateEntityDto m = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(c.entityIri));
             if (m != null && m.label != null && sameName(m.label, name)) {
                 ctx.lookups.add("decided by the user: \"" + name + "\" is <" + m.iri + ">");
                 return m;
             }
         }
-        List<CandidateEntityDto> matches = rdfEntityService.searchByLabel(name, typeIri, 8);
+        List<CandidateEntityDto> matches = rdfEntityService.searchEntitiesByName(name, typeIri, 8);
         ctx.lookups.add("search_entities(\"" + name + "\") → " + matches.size() + (matches.size() == 1 ? " match" : " matches"));
         if (matches.size() == 1 || (!matches.isEmpty() && matches.get(0).labelMatchScore >= 0.9
                 && (matches.size() == 1 || matches.get(1).labelMatchScore < 0.9))) {
@@ -426,7 +426,7 @@ public class BuiltinAgent implements DirectAgent {
             }
         }
         if (target == null) {
-            List<CandidateEntityDto> found = rdfEntityService.searchByLabel(value, null, 5);
+            List<CandidateEntityDto> found = rdfEntityService.searchEntitiesByName(value, null, 5);
             if (!found.isEmpty() && found.get(0).labelMatchScore >= 0.9) {
                 target = found.get(0).iri;
                 targetLabel = found.get(0).label;
@@ -481,7 +481,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private static String nameColumn(TranslationContext ctx) {
         StringBuilder v = new StringBuilder();
-        for (String p : RdfEntityService.LABEL_PREDICATES) v.append(ctx.n(p)).append(' ');
+        for (String p : RdfEntityService.NAME_PREDICATES) v.append(ctx.n(p)).append(' ');
         return "OPTIONAL { ?s ?np ?n . VALUES ?np { " + v + "} }";
     }
 

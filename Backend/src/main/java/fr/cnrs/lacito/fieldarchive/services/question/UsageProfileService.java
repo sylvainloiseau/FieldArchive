@@ -249,7 +249,7 @@ public class UsageProfileService {
         if (o instanceof IRI iri) {
             vc.iri = true;
             vc.value = iri.stringValue();
-            vc.label = rdfEntityService.bestLabel(iri);
+            vc.label = rdfEntityService.displayNameOfExistingEntity(iri);
         } else if (o instanceof Literal lit) {
             if (lit.getLabel().length() >= MAX_LITERAL_LENGTH) return;
             vc.value = lit.getLabel();

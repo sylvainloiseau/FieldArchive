@@ -83,13 +83,13 @@ public final class EntityProfileLoader {
 
     private static Set<String> predicatesToRead(CompiledMatchingConfiguration configuration) {
         Set<String> out = new LinkedHashSet<>(configuration.allPredicates());
-        out.addAll(RdfEntityService.LABEL_PREDICATES);
+        out.addAll(RdfEntityService.NAME_PREDICATES);
         out.remove(RDF.TYPE.stringValue());
         return out;
     }
 
     private static String labelOf(EntityProfile p) {
-        for (String predicate : RdfEntityService.LABEL_PREDICATES) {
+        for (String predicate : RdfEntityService.NAME_PREDICATES) {
             for (var v : p.valuesOf(predicate)) {
                 if (v instanceof Literal l && !l.getLabel().isBlank()) return l.getLabel();
             }

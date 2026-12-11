@@ -256,7 +256,7 @@ public class MatchingVocabularyService {
             if (DATE_TYPES.contains(datatype)) return ComparatorKind.DATE.jsonName();
             if (NUMBER_TYPES.contains(datatype)) return ComparatorKind.NUMBER.jsonName();
         }
-        if (RdfEntityService.LABEL_PREDICATES.contains(d.iri)) return ComparatorKind.NAME.jsonName();
+        if (RdfEntityService.NAME_PREDICATES.contains(d.iri)) return ComparatorKind.NAME.jsonName();
         if (d.averageLength != null && d.averageLength > 100) return ComparatorKind.TEXT.jsonName();
         return ComparatorKind.STRING.jsonName();
     }

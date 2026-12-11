@@ -95,7 +95,7 @@ class ProjectServiceTest {
         assertThat(dataSourceService.internalDataSourceShortName()).isEqualTo("alpha_internal");
         assertThat(exportedInternalSource()).contains("Ada");
         // New entity IRIs still use the prefix; existing IRIs are not rewritten.
-        assertThat(entityService.mintIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
+        assertThat(entityService.mintNewEntityIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             assertThat(connection.size(projectService.projectPropertyGraphCtx("alpha", VALUE_FACTORY))).isZero();
@@ -156,7 +156,7 @@ class ProjectServiceTest {
         assertThat(opened.iriPrefix).isEqualTo("http://ex.org/alpha");
         assertThat(opened.createdAt).isEqualTo(created.createdAt);
         assertThat(opened.description).isEqualTo("first");
-        assertThat(entityService.mintIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
+        assertThat(entityService.mintNewEntityIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             assertThat(connection.size(projectService.projectPropertyGraphCtx("alpha", VALUE_FACTORY))).isZero();
             assertThat(connection.size(projectService.projectPropertyGraphCtx("zeta", VALUE_FACTORY))).isZero();

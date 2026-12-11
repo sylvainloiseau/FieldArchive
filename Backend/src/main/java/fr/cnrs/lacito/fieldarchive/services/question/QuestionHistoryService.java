@@ -157,7 +157,7 @@ public class QuestionHistoryService {
             String iri = m.group(1);
             if (!seen.add(iri) || isVocabulary(iri) || !iri.contains(":")) continue;
             try {
-                String label = rdfEntityService.bestLabel(SimpleValueFactory.getInstance().createIRI(iri));
+                String label = rdfEntityService.displayNameOfExistingEntity(SimpleValueFactory.getInstance().createIRI(iri));
                 if (label != null) out.add(new MentionedEntityDto(iri, label));
             } catch (IllegalArgumentException ignored) {
                 // not an IRI
@@ -247,7 +247,7 @@ public class QuestionHistoryService {
                 if (e.createdEntityIris != null && e.createdEntityIris.contains(ref.iri)) continue;
                 String label = null;
                 try {
-                    label = rdfEntityService.bestLabel(SimpleValueFactory.getInstance().createIRI(ref.iri));
+                    label = rdfEntityService.displayNameOfExistingEntity(SimpleValueFactory.getInstance().createIRI(ref.iri));
                 } catch (RuntimeException ignored) {
                     // leave null
                 }

@@ -27,7 +27,7 @@ public final class RdfLinkedValueLookup implements LinkedValueLookup {
     private static final List<IRI> TEXT_PREDICATES;
     static {
         List<IRI> l = new ArrayList<>();
-        for (String p : RdfEntityService.LABEL_PREDICATES) l.add(VALUE_FACTORY.createIRI(p));
+        for (String p : RdfEntityService.NAME_PREDICATES) l.add(VALUE_FACTORY.createIRI(p));
         l.add(VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "textualValue"));
         l.add(VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate"));
         TEXT_PREDICATES = List.copyOf(l);

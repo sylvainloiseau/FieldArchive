@@ -107,7 +107,7 @@ public class AgentTools {
 
     private ToolCallOutcome searchEntities(String text, String type, int maxChars, Map<String, String> prefixes) {
         String typeIri = type == null || type.isBlank() ? null : NamespacePrefixes.expand(type, prefixes);
-        List<CandidateEntityDto> matches = rdfEntityService.searchByLabel(text, typeIri, 20);
+        List<CandidateEntityDto> matches = rdfEntityService.searchEntitiesByName(text, typeIri, 20);
         StringBuilder sb = new StringBuilder();
         if (matches.isEmpty()) sb.append("No entity matches ").append(quote(text)).append('.');
         for (CandidateEntityDto m : matches) {
@@ -126,7 +126,7 @@ public class AgentTools {
     private ToolCallOutcome describeEntity(String iri, int maxChars, Map<String, String> prefixes) {
         EntityDto e;
         try {
-            e = rdfEntityService.getByIri(SimpleValueFactory.getInstance().createIRI(NamespacePrefixes.expand(iri, prefixes)));
+            e = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(NamespacePrefixes.expand(iri, prefixes)));
         } catch (RuntimeException ex) {
             return new ToolCallOutcome("No entity <" + iri + ">.", true, "describe_entity(<" + iri + ">) → not found");
         }
@@ -144,7 +144,7 @@ public class AgentTools {
                         .append("  [").append(v.dataSourceShortName).append("]\n");
             }
         }
-        String label = rdfEntityService.bestLabel(SimpleValueFactory.getInstance().createIRI(e.iri));
+        String label = rdfEntityService.displayNameOfExistingEntity(SimpleValueFactory.getInstance().createIRI(e.iri));
         return new ToolCallOutcome(trim(sb.toString(), maxChars), false, "describe_entity(" + (label != null ? quote(label) : "<" + e.iri + ">") + ")");
     }
 

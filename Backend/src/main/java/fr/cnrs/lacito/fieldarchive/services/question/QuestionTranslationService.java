@@ -227,7 +227,7 @@ public class QuestionTranslationService {
 
     private boolean exists(String iri) {
         try {
-            return rdfEntityService.exists(SimpleValueFactory.getInstance().createIRI(iri));
+            return rdfEntityService.entityExists(SimpleValueFactory.getInstance().createIRI(iri));
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -272,7 +272,7 @@ public class QuestionTranslationService {
         if ("CLARIFY".equals(o.queryType)) {
             dto.clarificationKind = o.clarifyKind;
             for (String iri : o.candidateIris) {
-                CandidateEntityDto m = rdfEntityService.matchOf(SimpleValueFactory.getInstance().createIRI(iri));
+                CandidateEntityDto m = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(iri));
                 if (m != null) dto.candidateEntities.add(m);
             }
             for (AgentAnswer.EncodingOption opt : o.encodingOptions) {
@@ -291,7 +291,7 @@ public class QuestionTranslationService {
         String sparql = o.sparql;
         Map<String, String> minted = new LinkedHashMap<>();
         for (AgentAnswer.NewEntity ne : o.newEntities) {
-            String iri = rdfEntityService.mintIri(ne.typeIri).stringValue();
+            String iri = rdfEntityService.mintNewEntityIri(ne.typeIri).stringValue();
             minted.put(ne.placeholder, iri);
             sparql = sparql.replace("<" + ne.placeholder + ">", "<" + iri + ">");
             dto.createdEntityIris.add(iri);

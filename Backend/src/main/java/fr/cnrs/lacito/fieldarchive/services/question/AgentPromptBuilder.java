@@ -77,7 +77,7 @@ public class AgentPromptBuilder {
 
     private String staticPart(boolean full) {
         List<String> labelOrder = new ArrayList<>();
-        for (String p : RdfEntityService.LABEL_PREDICATES) labelOrder.add(NamespacePrefixes.curie(p, Map.of(
+        for (String p : RdfEntityService.NAME_PREDICATES) labelOrder.add(NamespacePrefixes.curie(p, Map.of(
                 "rico", RdfNamespaces.RICO_NAMESPACE, "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
                 "dcterms", "http://purl.org/dc/terms/", "foaf", "http://xmlns.com/foaf/0.1/")));
 
@@ -256,7 +256,7 @@ public class AgentPromptBuilder {
                     }
                 }
                 if (fullest == null) continue;
-                EntityDto e = rdfEntityService.getByIri(SimpleValueFactory.getInstance().createIRI(fullest));
+                EntityDto e = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(fullest));
                 sb.append(NamespacePrefixes.curie(t.type, profile.prefixes)).append(" example <").append(e.iri).append(">:\n");
                 int lines = 0;
                 for (EntityPropertyDto p : e.properties) {

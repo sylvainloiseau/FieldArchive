@@ -27,35 +27,35 @@ public class EntityController {
             @RequestParam(value = "includeSubtypes", required = false, defaultValue = "false") boolean includeSubtypes) {
 
         if (typeIris == null || typeIris.isEmpty()) {
-            return rdfEntityService.listWithoutType();
+            return rdfEntityService.listUntypedEntitySummaries();
         }
 
-        return rdfEntityService.listByTypes(typeIris, includeSubtypes);
+        return rdfEntityService.listEntitySummariesOfTypes(typeIris, includeSubtypes);
     }
 
     /** One entity, its statements of every data source merged. */
     @GetMapping("/by-iri")
     public EntityDto getEntity(@RequestParam("iri") String entityIri) {
-        return rdfEntityService.getByIri(entityIri);
+        return rdfEntityService.getEntity(entityIri);
     }
 
     /** Creates an entity, always in the internal data source of the open project. */
     @PostMapping
     public EntityDto createEntity(@RequestBody CreateEntityRequest request) {
-        return rdfEntityService.create(request);
+        return rdfEntityService.createEntity(request);
     }
 
     /** Replaces the internal part of an entity (its statements in the internal data source). */
     @PutMapping("/by-iri")
     public EntityDto replaceInternalPartOfEntity(@RequestParam("iri") String entityIri,
                                                  @RequestBody ReplaceInternalPartOfEntityRequest request) {
-        return rdfEntityService.replaceInternalPart(entityIri, request);
+        return rdfEntityService.replaceInternalPartOfEntity(entityIri, request);
     }
 
     /** Deletes the statements of an entity in the internal data source. */
     @DeleteMapping("/by-iri")
     public ResponseEntity<Void> deleteEntityFromInternalSource(@RequestParam("iri") String entityIri) {
-        rdfEntityService.deleteFromInternalSource(entityIri);
+        rdfEntityService.deleteEntityFromInternalSource(entityIri);
         return ResponseEntity.noContent().build();
     }
 }
