@@ -8,8 +8,8 @@ import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
 import fr.cnrs.lacito.fieldarchive.exception.ImportException;
-import fr.cnrs.lacito.fieldarchive.services.FileExportService;
-import fr.cnrs.lacito.fieldarchive.services.FileImportService;
+import fr.cnrs.lacito.fieldarchive.services.BackupService;
+import fr.cnrs.lacito.fieldarchive.services.InternalDataSourceTurtleService;
 import fr.cnrs.lacito.fieldarchive.services.ProjectService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
@@ -27,13 +27,13 @@ import java.util.List;
 public class ProjectController {
 
     private final ProjectService projectService;
-    private final FileImportService fileImportService;
-    private final FileExportService fileExportService;
+    private final InternalDataSourceTurtleService internalDataSourceTurtleService;
+    private final BackupService backupService;
 
-    public ProjectController(ProjectService projectService, FileImportService fileImportService, FileExportService fileExportService) {
+    public ProjectController(ProjectService projectService, InternalDataSourceTurtleService internalDataSourceTurtleService, BackupService backupService) {
         this.projectService = projectService;
-        this.fileImportService = fileImportService;
-        this.fileExportService = fileExportService;
+        this.internalDataSourceTurtleService = internalDataSourceTurtleService;
+        this.backupService = backupService;
     }
 
     /** Every project, with its metadata and whether it is the open one. */
@@ -101,7 +101,7 @@ public class ProjectController {
     public ImportResultDto importRdfFileIntoInternalSource(@RequestParam("file") MultipartFile rdfFile) {
         try (InputStream rdfStream = rdfFile.getInputStream()) {
             String baseIri = projectService.readCurrentProject().iriPrefix;
-            return fileImportService.importTurtle(rdfStream, baseIri, "");
+            return internalDataSourceTurtleService.importTurtleIntoInternalDataSource(rdfStream, baseIri);
         } catch (ImportException e) {
             throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
@@ -114,7 +114,7 @@ public class ProjectController {
     public void exportInternalSourceAsTurtle(HttpServletResponse response) throws IOException {
         response.setContentType("text/turtle");
         response.setHeader("Content-Disposition", "attachment; filename=\"internal-data.ttl\"");
-        fileExportService.exportInternalDataSource(response.getOutputStream());
+        internalDataSourceTurtleService.writeInternalDataSourceAsTurtle(response.getOutputStream());
     }
 
     /** Writes a backup zip of the open project. */
@@ -122,14 +122,14 @@ public class ProjectController {
     public void exportProjectBackupZip(HttpServletResponse response) throws IOException {
         response.setContentType("application/zip");
         response.setHeader("Content-Disposition", "attachment; filename=\"project-backup.zip\"");
-        fileExportService.exportBackup(response.getOutputStream());
+        backupService.writeBackupZip(response.getOutputStream());
     }
 
     /** Restores a backup zip as a project, which becomes the open one. */
     @PostMapping(value = "/backups", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ProjectDto importProjectBackupZip(@RequestParam("file") MultipartFile backupZipFile) {
         try (InputStream backupStream = backupZipFile.getInputStream()) {
-            fileImportService.importBackup(backupStream);
+            backupService.restoreBackupZip(backupStream);
             return projectService.readCurrentProject();
         } catch (ImportException | IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());

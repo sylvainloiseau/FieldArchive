@@ -37,7 +37,7 @@ class ProjectServiceTest {
     ProjectService projectService;
     DataSourceService dataSourceService;
     RdfEntityService entityService;
-    FileExportService exportService;
+    InternalDataSourceTurtleService internalDataSourceTurtleService;
     ImporterRegistry registry;
     final List<Object> events = new ArrayList<>();
 
@@ -53,7 +53,7 @@ class ProjectServiceTest {
         projectService = new ProjectService(new RicoOntologyGraphService(), dataSourceService, projectsDirectory, events::add);
         entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(),
                 new InternalDataBookkeeping(), events::add);
-        exportService = new FileExportService(projectService, dataSourceService, projectsDirectory);
+        internalDataSourceTurtleService = new InternalDataSourceTurtleService(dataSourceService, events::add);
     }
 
     @AfterEach
@@ -72,7 +72,7 @@ class ProjectServiceTest {
 
     private String exportedInternalSource() {
         ByteArrayOutputStream turtle = new ByteArrayOutputStream();
-        exportService.exportInternalDataSource(turtle);
+        internalDataSourceTurtleService.writeInternalDataSourceAsTurtle(turtle);
         return turtle.toString(StandardCharsets.UTF_8);
     }
 
