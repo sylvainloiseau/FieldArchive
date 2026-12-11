@@ -178,13 +178,13 @@ export class MatchingComparisonDialogComponent implements OnInit {
   }
 
   private buildConceptRows(pairComparison: PairComparison): void {
-    const propertyOfEntityAByPredicate = new Map(pairComparison.entityA.properties.map(property => [property.predicate, property]));
-    const propertyOfEntityBByPredicate = new Map(pairComparison.entityB.properties.map(property => [property.predicate, property]));
+    const propertyOfEntityAByPredicate = new Map(pairComparison.entityA.propertyValues.map(property => [property.predicateIri, property]));
+    const propertyOfEntityBByPredicate = new Map(pairComparison.entityB.propertyValues.map(property => [property.predicateIri, property]));
     const predicatesShownInConceptRows = new Set<string>();
     this.conceptRows = Object.entries(pairComparison.predicateIrisOfAAndBByConcept).map(([concept, [predicatesOfA, predicatesOfB]]) => {
       predicatesOfA.forEach(predicate => predicatesShownInConceptRows.add('A' + predicate));
       predicatesOfB.forEach(predicate => predicatesShownInConceptRows.add('B' + predicate));
-      const conceptEvidence = pairComparison.evidence.find(evidence => evidence.concept === concept);
+      const conceptEvidence = pairComparison.evidence.find(evidence => evidence.conceptName === concept);
       return {
         concept,
         predicatesA: predicatesOfA.map(predicate => propertyOfEntityAByPredicate.get(predicate)?.curie ?? predicate),
@@ -194,8 +194,8 @@ export class MatchingComparisonDialogComponent implements OnInit {
         score: conceptEvidence ? conceptEvidence.score : null
       };
     });
-    this.otherPropertiesOfEntityA = pairComparison.entityA.properties.filter(property => !predicatesShownInConceptRows.has('A' + property.predicate));
-    this.otherPropertiesOfEntityB = pairComparison.entityB.properties.filter(property => !predicatesShownInConceptRows.has('B' + property.predicate));
+    this.otherPropertiesOfEntityA = pairComparison.entityA.propertyValues.filter(property => !predicatesShownInConceptRows.has('A' + property.predicateIri));
+    this.otherPropertiesOfEntityB = pairComparison.entityB.propertyValues.filter(property => !predicatesShownInConceptRows.has('B' + property.predicateIri));
   }
 
   applyActionToExistingLink(linkAction: LinkAction): void {

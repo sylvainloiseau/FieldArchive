@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.importer;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ImporterResolutionStatus;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
@@ -123,7 +124,7 @@ class DataSourceImportTest {
         IRI graph = VALUE_FACTORY.createIRI(ds.graphIri);
 
         assertThat(ds.importerId).isEqualTo("lameta");
-        assertThat(ds.importerStatus).isEqualTo("PLUGIN");
+        assertThat(ds.importerStatus).isEqualTo(ImporterResolutionStatus.PLUGIN);
         assertThat(ds.importBaseIri).isEqualTo(PREFIX + "/source/lameta-src");
         assertThat(ds.tripleCount).isPositive();
         assertThat(ds.lastImport.statementCount).isEqualTo(ds.tripleCount);
@@ -290,7 +291,7 @@ class DataSourceImportTest {
             connection.add(ds, tool, VALUE_FACTORY.createLiteral("Gramps"), meta);
         }
         DataSourceDto dto = service.getDataSource("gramps");
-        assertThat(dto.importerStatus).isEqualTo("MISSING");
+        assertThat(dto.importerStatus).isEqualTo(ImporterResolutionStatus.MISSING);
         assertThat(dto.importerId).isEqualTo("Gramps");
         assertThatThrownBy(() -> service.synchronizeExternalDataSource("gramps", new ImportParameters(null, null, null, null, null)))
                 .isInstanceOf(ConflictException.class).hasMessageContaining("No plugin for this data source: \"Gramps\"");
@@ -308,7 +309,7 @@ class DataSourceImportTest {
             connection.remove(ds, tool, null, meta);
             connection.add(ds, tool, VALUE_FACTORY.createLiteral("Other"), meta);
         }
-        assertThat(service.getDataSource("gramps").importerStatus).isEqualTo("RDF_FILE");
+        assertThat(service.getDataSource("gramps").importerStatus).isEqualTo(ImporterResolutionStatus.RDF_FILE);
         ImportResultDto r = service.synchronizeExternalDataSource("gramps", new ImportParameters(null, null, null, null, null));
         assertThat(r.importerId).isEqualTo(RdfFileImporter.ID);
         assertThat(service.getDataSource("gramps").storedImporterValue).isEqualTo(RdfFileImporter.ID);

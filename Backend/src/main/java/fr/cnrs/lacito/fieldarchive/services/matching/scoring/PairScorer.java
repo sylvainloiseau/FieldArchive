@@ -45,7 +45,7 @@ public final class PairScorer {
                     MultiValueComparison.bestValuePairOf(valuesA, valuesB, comparatorRegistry.comparatorFor(concept.comparator()), comparisonContext);
             if (bestValuePair.isEmpty()) continue;
             ConceptEvidenceDto conceptEvidence = new ConceptEvidenceDto();
-            conceptEvidence.concept = concept.conceptName();
+            conceptEvidence.conceptName = concept.conceptName();
             conceptEvidence.comparator = concept.comparator().jsonName();
             conceptEvidence.weight = concept.weight();
             conceptEvidence.score = roundToFourDecimals(bestValuePair.get().score());

@@ -73,7 +73,7 @@ public final class EntityProfile {
     public EntityNodeDto toNodeSnapshot() {
         EntityNodeDto nodeSnapshot = new EntityNodeDto(node.dataSourceShortName(), iri());
         nodeSnapshot.label = name;
-        nodeSnapshot.types = new ArrayList<>(typeIris);
+        nodeSnapshot.typeIris = new ArrayList<>(typeIris);
         return nodeSnapshot;
     }
 

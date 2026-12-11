@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ClarificationKind;
+import fr.cnrs.lacito.fieldarchive.dtos.ProposalKind;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -134,7 +136,7 @@ public class QuestionTranslationService {
                 proposal.lookups.addAll(directAgentAnswer.lookups());
                 proposal.exampleQuestions.addAll(directAgentAnswer.exampleQuestions());
                 if ("UNSUPPORTED".equals(directAgentAnswer.agentAnswer().queryType)) {
-                    proposal.proposalKind = "UNSUPPORTED";
+                    proposal.proposalKind = ProposalKind.UNSUPPORTED;
                     proposal.explanation = directAgentAnswer.agentAnswer().explanation;
                     return withAgentIdAndModel(proposal, agent);
                 }
@@ -268,11 +270,11 @@ public class QuestionTranslationService {
 
     /** Mints the IRIs of new entities and builds the answer. */
     private QuestionProposalDto toProposalWithMintedIris(AgentAnswer agentAnswer, SparqlGuard.CheckedSparql checkedSparql, QuestionProposalDto proposal) {
-        proposal.proposalKind = agentAnswer.queryType;
+        proposal.proposalKind = agentAnswer.queryType == null ? null : ProposalKind.valueOf(agentAnswer.queryType);
         proposal.explanation = agentAnswer.explanation;
 
         if ("CLARIFY".equals(agentAnswer.queryType)) {
-            proposal.clarificationKind = agentAnswer.clarifyKind;
+            proposal.clarificationKind = agentAnswer.clarifyKind == null ? null : ClarificationKind.valueOf(agentAnswer.clarifyKind);
             for (String iri : agentAnswer.candidateIris) {
                 CandidateEntityDto candidateEntity = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(iri));
                 if (candidateEntity != null) proposal.candidateEntities.add(candidateEntity);

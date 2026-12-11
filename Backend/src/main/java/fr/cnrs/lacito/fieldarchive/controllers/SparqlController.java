@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
+import fr.cnrs.lacito.fieldarchive.dtos.SparqlOperation;
 import fr.cnrs.lacito.fieldarchive.dtos.SparqlRunRequest;
 import fr.cnrs.lacito.fieldarchive.services.SparqlService;
 import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
@@ -25,7 +26,7 @@ public class SparqlController {
     @PostMapping("/select")
     public List<Map<String, String>> runSparqlSelect(@RequestBody SparqlRunRequest request) {
         List<Map<String, String>> resultRows = sparqlService.runSparqlSelect(request.sparql);
-        if (request.questionContext != null) questionHistoryService.recordQuestionRun(request.questionContext, request.sparql, "SELECT", resultRows.size());
+        if (request.questionContext != null) questionHistoryService.recordQuestionRun(request.questionContext, request.sparql, SparqlOperation.SELECT, resultRows.size());
         return resultRows;
     }
 
@@ -34,7 +35,7 @@ public class SparqlController {
         // Entity names as they were when the question was asked (a rename changes them).
         var mentionedEntitiesBeforeUpdate = request.questionContext != null ? questionHistoryService.entitiesMentionedIn(request.sparql) : null;
         sparqlService.runSparqlUpdate(request.sparql);
-        if (request.questionContext != null) questionHistoryService.recordQuestionRun(request.questionContext, request.sparql, "UPDATE", null, mentionedEntitiesBeforeUpdate);
+        if (request.questionContext != null) questionHistoryService.recordQuestionRun(request.questionContext, request.sparql, SparqlOperation.UPDATE, null, mentionedEntitiesBeforeUpdate);
         return ResponseEntity.noContent().build();
     }
 }

@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import fr.cnrs.lacito.fieldarchive.dtos.SparqlOperation;
+import fr.cnrs.lacito.fieldarchive.dtos.ClarificationKind;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
@@ -91,7 +93,7 @@ public class QuestionHistoryService {
         writeHistory(projectName, history);
     }
 
-    public void recordQuestionRun(QuestionContextDto questionContext, String executedSparql, String sparqlOperation, Integer resultCount) {
+    public void recordQuestionRun(QuestionContextDto questionContext, String executedSparql, SparqlOperation sparqlOperation, Integer resultCount) {
         recordQuestionRun(questionContext, executedSparql, sparqlOperation, resultCount, null);
     }
 
@@ -100,7 +102,7 @@ public class QuestionHistoryService {
      *
      * @param entitiesBefore entity labels read before an update ran (null: read them now)
      */
-    public synchronized void recordQuestionRun(QuestionContextDto questionContext, String executedSparql, String sparqlOperation, Integer resultCount,
+    public synchronized void recordQuestionRun(QuestionContextDto questionContext, String executedSparql, SparqlOperation sparqlOperation, Integer resultCount,
                                     List<MentionedEntityDto> mentionedEntitiesBeforeUpdate) {
         try {
             if (questionContext == null || questionContext.question == null || questionContext.question.isBlank()) return;
@@ -179,7 +181,7 @@ public class QuestionHistoryService {
     // =========================
 
     private static boolean hasEncodingDecision(QuestionHistoryEntryDto entry) {
-        return entry.clarifications != null && entry.clarifications.stream().anyMatch(clarification -> "ENCODING".equals(clarification.kind));
+        return entry.clarifications != null && entry.clarifications.stream().anyMatch(clarification -> clarification.kind == ClarificationKind.ENCODING);
     }
 
     /** The {@code n} entries most relevant to a question; with fewer than 3 hits, filled up with the most recent. */
@@ -233,7 +235,7 @@ public class QuestionHistoryService {
             if (entry.wasEditedBeforeRun) renderedText.append("   [corrected by the user]");
             if (entry.clarifications != null) {
                 for (QuestionClarificationDto clarification : entry.clarifications) {
-                    if ("ENCODING".equals(clarification.kind)) renderedText.append("   [decided by the user: ").append(clarification.statement).append(']');
+                    if (clarification.kind == ClarificationKind.ENCODING) renderedText.append("   [decided by the user: ").append(clarification.statement).append(']');
                 }
             }
             renderedText.append("   [").append(entry.sparqlOperation);

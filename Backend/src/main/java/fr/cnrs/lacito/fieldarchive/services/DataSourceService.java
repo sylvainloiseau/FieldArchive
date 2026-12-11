@@ -18,7 +18,7 @@ import fr.cnrs.lacito.fieldarchive.services.importer.Importer;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterOrigin;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry.ImporterResolution;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry.ImporterResolutionStatus;
+import fr.cnrs.lacito.fieldarchive.dtos.ImporterResolutionStatus;
 import fr.cnrs.lacito.ricimporterplugin.OptionDescriptor;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -338,7 +338,7 @@ public class DataSourceService {
         if (dto.kind == DataSourceKind.EXTERNAL) {
             ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(dto.storedImporterValue);
             dto.importerId = importerResolution.importerIdToShow();
-            dto.importerStatus = importerResolution.status().name();
+            dto.importerStatus = importerResolution.status();
             dto.importerOptions = readImporterOptions(connection, dataSourceDescriptor, metadataGraph);
             dto.importBaseIri = readLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), metadataGraph);
             dto.defaultImportBaseIri = defaultImportBaseIri(dto.shortName);

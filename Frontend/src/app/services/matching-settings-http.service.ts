@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  GroupCoverage, MatchingConfiguration, MatchingConfigurationEnvelope, MatchingPreview, PredicateCandidate,
+  TypeGroupCoverage, MatchingConfiguration, MatchingConfigurationEnvelope, MatchingPreview, PredicateCandidate,
   TypeCandidate, TypeGroup, ValidationReport
 } from '../models/matching.model';
 
@@ -46,8 +46,8 @@ export class MatchingSettingsHttpService {
     return this.http.get<PredicateCandidate[]>(`${this.matchingConfigurationApiUrl}/predicate-candidates`, { params });
   }
 
-  getGroupCoverage(group: TypeGroup, prefixes: Record<string, string>, includeSubclasses: boolean): Observable<GroupCoverage> {
-    return this.http.post<GroupCoverage>(`${this.matchingConfigurationApiUrl}/coverage`, { group, prefixes, includeSubclasses });
+  getTypeGroupCoverage(typeGroup: TypeGroup, prefixes: Record<string, string>, includeSubclasses: boolean): Observable<TypeGroupCoverage> {
+    return this.http.post<TypeGroupCoverage>(`${this.matchingConfigurationApiUrl}/coverage`, { typeGroup, prefixes, includeSubclasses });
   }
 
   previewConfiguration(configuration: MatchingConfiguration, dataSourceShortNameA: string, dataSourceShortNameB: string): Observable<MatchingPreview> {

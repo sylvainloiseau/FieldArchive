@@ -105,15 +105,15 @@ public class MatchingPreviewService {
             String nodePairKey = pairScore.candidatePair().profileA().iri() + "\u0000" + pairScore.candidatePair().profileB().iri();
             next.add(nodePairKey);
             if (currentProposalByNodePairKey.containsKey(nodePairKey)) {
-                proposalDiff.unchanged++;
+                proposalDiff.unchangedCount++;
             } else {
-                proposalDiff.added++;
+                proposalDiff.addedCount++;
                 if (proposalDiff.samplesAdded.size() < MAX_SAMPLES) proposalDiff.samplesAdded.add(previewSampleOf(pairScore, null));
             }
         }
         for (Map.Entry<String, MatchLink> currentProposal : currentProposalByNodePairKey.entrySet()) {
             if (next.contains(currentProposal.getKey())) continue;
-            proposalDiff.removed++;
+            proposalDiff.removedCount++;
             if (proposalDiff.samplesRemoved.size() < MAX_SAMPLES) {
                 MatchLink link = currentProposal.getValue();
                 PreviewSampleDto proposal = new PreviewSampleDto();
@@ -151,9 +151,9 @@ public class MatchingPreviewService {
                 }
             }
             if (isConfirmed) {
-                if (isAboveThreshold) decisionAgreement.confirmedAbove++; else decisionAgreement.confirmedBelow++;
+                if (isAboveThreshold) decisionAgreement.confirmedAboveThresholdCount++; else decisionAgreement.confirmedBelowThresholdCount++;
             } else {
-                if (isAboveThreshold) decisionAgreement.rejectedAbove++; else decisionAgreement.rejectedBelow++;
+                if (isAboveThreshold) decisionAgreement.rejectedAboveThresholdCount++; else decisionAgreement.rejectedBelowThresholdCount++;
             }
             if (isConfirmed != isAboveThreshold && samplesDisagreeingWithDecisions.size() < MAX_SAMPLES) {
                 PreviewSampleDto previewSample = new PreviewSampleDto();

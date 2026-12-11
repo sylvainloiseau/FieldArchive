@@ -265,14 +265,14 @@ public class MatchingVocabularyService {
     //  Coverage
     // =========================
 
-    public GroupCoverageDto computeTypeGroupCoverage(CoverageRequest request) {
+    public TypeGroupCoverageDto computeTypeGroupCoverage(CoverageRequest request) {
         requireProjectOpen();
-        if (request == null || request.group == null) throw new BadRequestException("A group is required.");
+        if (request == null || request.typeGroup == null) throw new BadRequestException("A group is required.");
         Map<String, String> namespaceByPrefix = new LinkedHashMap<>(namespaceByPrefix());
         if (request.prefixes != null) namespaceByPrefix.putAll(request.prefixes);
         boolean areSubclassesIncluded = request.includeSubclasses == null || request.includeSubclasses;
-        Set<String> typeIris = expandTypeIris(request.group.equivalentTypes, namespaceByPrefix, areSubclassesIncluded);
-        GroupCoverageDto coverage = new GroupCoverageDto();
+        Set<String> typeIris = expandTypeIris(request.typeGroup.equivalentTypes, namespaceByPrefix, areSubclassesIncluded);
+        TypeGroupCoverageDto coverage = new TypeGroupCoverageDto();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor dataSourceDescriptor : dataSourceDescriptorReader.listDataSourceDescriptors()) {
                 SourceCoverageDto sourceCoverage = new SourceCoverageDto();
@@ -281,8 +281,8 @@ public class MatchingVocabularyService {
                 if (!typeIris.isEmpty()) {
                     String typed = "GRAPH <" + typeGroupDto + "> { ?s a ?t . VALUES ?t { " + sparqlIriList(typeIris) + "} }";
                     sourceCoverage.entityCount = countResult(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed + " }");
-                    if (request.group.concepts != null) {
-                        for (Map.Entry<String, MatchingConceptDto> conceptEntry : request.group.concepts.entrySet()) {
+                    if (request.typeGroup.concepts != null) {
+                        for (Map.Entry<String, MatchingConceptDto> conceptEntry : request.typeGroup.concepts.entrySet()) {
                             ConceptCoverageDto conceptCoverage = new ConceptCoverageDto();
                             List<String> predicateIris = new ArrayList<>();
                             if (conceptEntry.getValue() != null && conceptEntry.getValue().predicates != null) {
@@ -292,15 +292,15 @@ public class MatchingVocabularyService {
                                 }
                             }
                             if (!predicateIris.isEmpty() && sourceCoverage.entityCount > 0) {
-                                conceptCoverage.entitiesWithValue = countResult(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed
+                                conceptCoverage.entityWithValueCount = countResult(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed
                                         + " GRAPH <" + typeGroupDto + "> { ?s ?p ?o . VALUES ?p { " + sparqlIriList(new LinkedHashSet<>(predicateIris)) + "} } }");
-                                conceptCoverage.percent = Math.round(1000.0 * conceptCoverage.entitiesWithValue / sourceCoverage.entityCount) / 10.0;
+                                conceptCoverage.percentageOfEntities = Math.round(1000.0 * conceptCoverage.entityWithValueCount / sourceCoverage.entityCount) / 10.0;
                             }
-                            sourceCoverage.concepts.put(conceptEntry.getKey(), conceptCoverage);
+                            sourceCoverage.coverageByConceptName.put(conceptEntry.getKey(), conceptCoverage);
                         }
                     }
                 }
-                coverage.sources.add(sourceCoverage);
+                coverage.coverageOfDataSources.add(sourceCoverage);
             }
         }
         return coverage;

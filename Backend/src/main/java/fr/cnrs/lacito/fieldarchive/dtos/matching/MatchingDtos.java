@@ -102,7 +102,7 @@ public final class MatchingDtos {
     // =========================
 
     public static class PropertyValuesDto {
-        public String predicate;
+        public String predicateIri;
         public String curie;
         public List<String> values = new ArrayList<>();
     }
@@ -110,7 +110,7 @@ public final class MatchingDtos {
     /** One entity with the statements of its own graph. */
     public static class EntitySideDto {
         public EntityNodeDto node;
-        public List<PropertyValuesDto> properties = new ArrayList<>();
+        public List<PropertyValuesDto> propertyValues = new ArrayList<>();
     }
 
     public static class PairComparisonDto {
@@ -122,7 +122,7 @@ public final class MatchingDtos {
         public Double comparedWeight;
         public boolean isProposable;
         /** PROPOSABLE | INSUFFICIENT_EVIDENCE | BELOW_THRESHOLD | NO_SHARED_GROUP */
-        public String outcome;
+        public PairComparisonOutcome outcome;
         public List<ConceptEvidenceDto> evidence = new ArrayList<>();
         /** Concepts compared, as "concept" → [predicates of A, predicates of B] (for aligned display). */
         public Map<String, List<List<String>>> predicateIrisOfAAndBByConcept = new LinkedHashMap<>();
@@ -171,24 +171,24 @@ public final class MatchingDtos {
     }
 
     public static class CoverageRequest {
-        public TypeGroupDto group;
+        public TypeGroupDto typeGroup;
         public Map<String, String> prefixes;
         public Boolean includeSubclasses;
     }
 
     public static class ConceptCoverageDto {
-        public long entitiesWithValue;
-        public double percent;
+        public long entityWithValueCount;
+        public double percentageOfEntities;
     }
 
     public static class SourceCoverageDto {
         public String dataSourceShortName;
         public long entityCount;
-        public Map<String, ConceptCoverageDto> concepts = new LinkedHashMap<>();
+        public Map<String, ConceptCoverageDto> coverageByConceptName = new LinkedHashMap<>();
     }
 
-    public static class GroupCoverageDto {
-        public List<SourceCoverageDto> sources = new ArrayList<>();
+    public static class TypeGroupCoverageDto {
+        public List<SourceCoverageDto> coverageOfDataSources = new ArrayList<>();
     }
 
     public static class MatchingPreviewRequest {
@@ -206,20 +206,20 @@ public final class MatchingDtos {
     }
 
     public static class ProposalDiffDto {
-        public int added;
-        public int removed;
-        public int unchanged;
+        public int addedCount;
+        public int removedCount;
+        public int unchangedCount;
         public List<PreviewSampleDto> samplesAdded = new ArrayList<>();
         public List<PreviewSampleDto> samplesRemoved = new ArrayList<>();
     }
 
     public static class DecisionAgreementDto {
         /** Confirmed links that the configuration would propose / would not find. */
-        public int confirmedAbove;
-        public int confirmedBelow;
+        public int confirmedAboveThresholdCount;
+        public int confirmedBelowThresholdCount;
         /** Rejected links that the configuration would propose again / would not propose. */
-        public int rejectedAbove;
-        public int rejectedBelow;
+        public int rejectedAboveThresholdCount;
+        public int rejectedBelowThresholdCount;
         public List<PreviewSampleDto> samples = new ArrayList<>();
     }
 

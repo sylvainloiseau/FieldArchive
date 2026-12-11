@@ -73,7 +73,7 @@ export interface QuestionHistoryEntry {
   question: string;
   clarifications: QuestionClarification[];
   /** SELECT | UPDATE: the operation run. */
-  sparqlOperation: string;
+  sparqlOperation: 'SELECT' | 'UPDATE';
   executedSparql: string;
   wasEditedBeforeRun: boolean;
   agentId: string;

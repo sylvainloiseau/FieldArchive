@@ -97,14 +97,14 @@ public final class CandidateGenerator {
         List<EntityProfile> eligible = new ArrayList<>();
         for (EntityProfile profile : profiles.allProfiles()) {
             if (profile.isUntyped()) {
-                if (isSourceA) runSummary.untypedA++; else runSummary.untypedB++;
+                if (isSourceA) runSummary.untypedEntityCountA++; else runSummary.untypedEntityCountB++;
                 if (!configuration.defaults().compareUntypedEntities()) continue;
             } else if (typeGroupResolver.typeGroupsOf(profile.typeIris()).isEmpty()) {
-                if (isSourceA) runSummary.notInAnyGroupA++; else runSummary.notInAnyGroupB++;
+                if (isSourceA) runSummary.notInAnyTypeGroupCountA++; else runSummary.notInAnyTypeGroupCountB++;
                 continue;
             }
             if (exclusions.hasCounterpartIn(profile, otherDataSourceShortName)) {
-                if (isSourceA) runSummary.excludedMatchedA++; else runSummary.excludedMatchedB++;
+                if (isSourceA) runSummary.alreadyMatchedEntityCountA++; else runSummary.alreadyMatchedEntityCountB++;
                 continue;
             }
             eligible.add(profile);

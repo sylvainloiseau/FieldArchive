@@ -142,12 +142,12 @@ class MatchingServiceScenarioTest {
         assertThat(p.get("P002|item2").score).isCloseTo(0.9178, within(0.0001));   // (3·0.963 + 2·0.85) / 5
         assertThat(p.get("CB001|item5").score).isEqualTo(1.0);                      // Musee / Musée d'Orsay
         assertThat(p.get("PL002|item4").score).isEqualTo(1.0);                      // best of "Lyon", "Lyon France"
-        assertThat(p.get("P002|item2").evidence).extracting(e -> e.concept).containsExactly("name", "birthDate");
+        assertThat(p.get("P002|item2").evidence).extracting(e -> e.conceptName).containsExactly("name", "birthDate");
 
         assertThat(summary.dataSourceShortNameA).isEqualTo("gramps");
         assertThat(summary.identicalIriCount).isEqualTo(1);                          // item1
-        assertThat(summary.excludedMatchedA).isEqualTo(2);                           // P001 (confirmed), item1 (identical)
-        assertThat(summary.excludedMatchedB).isEqualTo(2);                           // item3, item1
+        assertThat(summary.alreadyMatchedEntityCountA).isEqualTo(2);                           // P001 (confirmed), item1 (identical)
+        assertThat(summary.alreadyMatchedEntityCountB).isEqualTo(2);                           // item3, item1
         assertThat(summary.proposalCount).isEqualTo(3);
         assertThat(summary.insufficientEvidenceCount).isPositive();                  // item8 / item9: no name
 

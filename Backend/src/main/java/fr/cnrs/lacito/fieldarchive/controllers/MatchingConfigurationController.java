@@ -80,7 +80,7 @@ public class MatchingConfigurationController {
     }
 
     @PostMapping("/coverage")
-    public GroupCoverageDto computeTypeGroupCoverage(@RequestBody CoverageRequest request) {
+    public TypeGroupCoverageDto computeTypeGroupCoverage(@RequestBody CoverageRequest request) {
         return vocabularyService.computeTypeGroupCoverage(request);
     }
 

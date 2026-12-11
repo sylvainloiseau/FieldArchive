@@ -46,7 +46,7 @@ public class ImporterController {
     private static ImporterDto toImporterDto(Importer importer) {
         return new ImporterDto(importer.id(), importer.label(), importer.description(),
                 importer.optionDescriptors().stream().map(option -> new ImporterOptionDto(option.name(), option.description(), option.defaultValue())).toList(),
-                importer.inputKind().name(), importer.origin().name(), importer.version(), absolutePathOrNull(importer.pluginLocation()));
+                importer.inputKind(), importer.origin(), importer.version(), absolutePathOrNull(importer.pluginLocation()));
     }
 
     private static String absolutePathOrNull(Path path) {

@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.question.agent.builtin;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ClarificationKind;
 import fr.cnrs.lacito.fieldarchive.services.question.QuestionTranslationService;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
@@ -268,7 +269,7 @@ public class BuiltinAgent implements DirectAgent {
     /** One existing entity for a name, or a StopWithAnswer with a CLARIFY (none or several candidates). */
     private CandidateEntityDto resolveEntityByName(TranslationContext context, String name, String typeIri) {
         for (QuestionClarificationDto clarification : context.clarifications) {
-            if (!"ENTITY".equals(clarification.kind) || clarification.entityIri == null) continue;
+            if (clarification.kind != ClarificationKind.ENTITY || clarification.entityIri == null) continue;
             CandidateEntityDto candidateEntity = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(clarification.entityIri));
             if (candidateEntity != null && candidateEntity.label != null && isSameName(candidateEntity.label, name)) {
                 context.lookups.add("decided by the user: \"" + name + "\" is <" + candidateEntity.iri + ">");
@@ -361,7 +362,7 @@ public class BuiltinAgent implements DirectAgent {
         CandidateEntityDto entity = resolveEntityByName(context, entityName, null);
         String predicate = null;
         for (QuestionClarificationDto clarification : context.clarifications) {
-            if ("ENCODING".equals(clarification.kind) && clarification.encodingOptionId != null && clarification.encodingOptionId.contains("://")) predicate = clarification.encodingOptionId;
+            if (clarification.kind == ClarificationKind.ENCODING && clarification.encodingOptionId != null && clarification.encodingOptionId.contains("://")) predicate = clarification.encodingOptionId;
         }
         if (predicate == null) predicate = propertyIriForPhrase(context, propertyPhrase, entity.typeIris);
         if (predicate == null) return null;
@@ -373,7 +374,7 @@ public class BuiltinAgent implements DirectAgent {
         boolean isObjectProperty = predicateUsage != null ? predicateUsage.valueKinds.stream().anyMatch(valueKind -> valueKind.startsWith("→"))
                 : ricoTermEntry != null && ricoTermEntry.kind == RicoDigestService.RicoTermKind.OBJECT_PROPERTY;
 
-        if (predicateUsage == null && !context.clarifications.stream().anyMatch(clarification -> "ENCODING".equals(clarification.kind))) {
+        if (predicateUsage == null && !context.clarifications.stream().anyMatch(clarification -> clarification.kind == ClarificationKind.ENCODING)) {
             // Never used in this project: ask, rather than guess an encoding.
             AgentAnswer agentAnswer = newAgentAnswer("CLARIFY", null, "This project does not record \"" + propertyPhrase + "\" yet. How should it be recorded?");
             agentAnswer.clarifyKind = "ENCODING";
@@ -640,7 +641,7 @@ public class BuiltinAgent implements DirectAgent {
             } catch (StopWithAnswer stop) {
                 throw stop; // an ambiguous or unknown name: ask, as for any other shape
             }
-            AgentAnswer agentAnswer = newAgentAnswer(historyEntry.sparqlOperation, sparql, "Same as the earlier question \"" + historyEntry.question + "\", with the new names and values"
+            AgentAnswer agentAnswer = newAgentAnswer(historyEntry.sparqlOperation == null ? null : historyEntry.sparqlOperation.name(), sparql, "Same as the earlier question \"" + historyEntry.question + "\", with the new names and values"
                     + (historyEntry.wasEditedBeforeRun ? " (a query corrected by the user)." : "."));
             agentAnswer.newEntities = newEntities;
             agentAnswer.targetEntityIri = !newEntities.isEmpty() ? newEntities.get(0).placeholder : targetEntityIri != null ? targetEntityIri : "";

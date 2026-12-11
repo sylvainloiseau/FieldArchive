@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.importer;
 
+import fr.cnrs.lacito.fieldarchive.dtos.ImporterResolutionStatus;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginDirectory;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginScanResult;
 import jakarta.annotation.PreDestroy;
@@ -37,8 +38,6 @@ public class ImporterRegistry {
 
     /** Old {@code app:sourceTool} value meaning "an RDF file", from the former form. */
     private static final String LEGACY_RDF_FILE_VALUE = "other";
-
-    public enum ImporterResolutionStatus { RDF_FILE, PLUGIN, MISSING }
 
     /** How a stored {@code app:sourceTool} value resolves; {@code importer} is null when MISSING. */
     public record ImporterResolution(ImporterResolutionStatus status, Importer importer, String storedImporterValue) {

@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.cluster;
 
+import fr.cnrs.lacito.fieldarchive.dtos.matching.ConflictKind;
 import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ConflictDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
@@ -195,7 +196,7 @@ public final class MatchClusters {
             nodesByDataSourceShortName.forEach((dataSourceShortName, nodesOfDataSource) -> {
                 if (nodesOfDataSource.size() > 1) {
                     ConflictDto conflict = new ConflictDto();
-                    conflict.kind = "SAME_SOURCE_IN_CLUSTER";
+                    conflict.kind = ConflictKind.SAME_SOURCE_IN_CLUSTER;
                     nodesOfDataSource.forEach(node -> conflict.nodes.add(node.toDto()));
                     for (MatchLink link : links) {
                         if (link.status != null && link.status.isConfirmed()
@@ -212,7 +213,7 @@ public final class MatchClusters {
         for (MatchLink link : links) {
             if (link.status == MatchStatus.REJECTED && areInSameCluster(EntityNode.of(link.entityA), EntityNode.of(link.entityB))) {
                 ConflictDto conflict = new ConflictDto();
-                conflict.kind = "REJECTED_INSIDE_CLUSTER";
+                conflict.kind = ConflictKind.REJECTED_INSIDE_CLUSTER;
                 conflict.nodes.add(link.entityA);
                 conflict.nodes.add(link.entityB);
                 conflict.linkIds.add(link.id);

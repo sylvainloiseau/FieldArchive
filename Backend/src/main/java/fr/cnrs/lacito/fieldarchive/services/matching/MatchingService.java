@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import fr.cnrs.lacito.fieldarchive.dtos.matching.PairComparisonOutcome;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
@@ -284,7 +285,7 @@ public class MatchingService {
         EntityProfile profile = profilesOfNodeSource.profileOf(node.iri);
         if (profile == null) return;
         node.label = profile.name();
-        node.types = new ArrayList<>(profile.typeIris());
+        node.typeIris = new ArrayList<>(profile.typeIris());
     }
 
     private MatchLink newLinkFromPairScore(PairScore pairScore, MatchStatus status, LinkOrigin origin) {
@@ -605,11 +606,11 @@ public class MatchingService {
             for (MatchLink link : links) {
                 for (EntityNodeDto nodeSnapshot : List.of(link.entityA, link.entityB)) {
                     if (nodeSnapshot.label == null) nodeSnapshot.label = linkedValueLookup.textOf(nodeSnapshot.iri).orElse(null);
-                    if ((nodeSnapshot.types == null || nodeSnapshot.types.isEmpty()) && graphIriByDataSourceShortName.containsKey(nodeSnapshot.dataSourceShortName)) {
-                        nodeSnapshot.types = new ArrayList<>();
+                    if ((nodeSnapshot.typeIris == null || nodeSnapshot.typeIris.isEmpty()) && graphIriByDataSourceShortName.containsKey(nodeSnapshot.dataSourceShortName)) {
+                        nodeSnapshot.typeIris = new ArrayList<>();
                         try (RepositoryResult<Statement> typeStatements = connection.getStatements(VALUE_FACTORY.createIRI(nodeSnapshot.iri),
                                 org.eclipse.rdf4j.model.vocabulary.RDF.TYPE, null, false, graphIriByDataSourceShortName.get(nodeSnapshot.dataSourceShortName))) {
-                            for (Statement typeStatement : typeStatements) nodeSnapshot.types.add(typeStatement.getObject().stringValue());
+                            for (Statement typeStatement : typeStatements) nodeSnapshot.typeIris.add(typeStatement.getObject().stringValue());
                         }
                     }
                 }
@@ -658,7 +659,7 @@ public class MatchingService {
                     comparison.typeGroupLabel = comparisonTypeGroup.get().label();
                     comparison.score = pairScore.score();
                     comparison.comparedWeight = pairScore.comparedWeight();
-                    comparison.outcome = pairScore.outcome().name();
+                    comparison.outcome = PairComparisonOutcome.valueOf(pairScore.outcome().name());
                     comparison.isProposable = pairScore.isProposable();
                     comparison.evidence = new ArrayList<>(pairScore.evidence());
                     if (!isAFirstOfSourcePair) {                              // evidence values in the order A, B of the request
@@ -674,7 +675,7 @@ public class MatchingService {
                         if (!predicateIrisWithValueInA.isEmpty() || !predicateIrisWithValueInB.isEmpty()) comparison.predicateIrisOfAAndBByConcept.put(concept.conceptName(), List.of(predicateIrisWithValueInA, predicateIrisWithValueInB));
                     }
                 } else {
-                    comparison.outcome = "NO_SHARED_GROUP";
+                    comparison.outcome = PairComparisonOutcome.NO_SHARED_GROUP;
                 }
             }
         }
@@ -704,14 +705,14 @@ public class MatchingService {
                 String predicateIri = statement.getPredicate().stringValue();
                 PropertyValuesDto propertyValues = propertyValuesByPredicateIri.computeIfAbsent(predicateIri, absentPredicateIri -> {
                     PropertyValuesDto newPropertyValues = new PropertyValuesDto();
-                    newPropertyValues.predicate = absentPredicateIri;
+                    newPropertyValues.predicateIri = absentPredicateIri;
                     newPropertyValues.curie = MatchingConfigurationWriter.compactToCurie(absentPredicateIri, namespaceByPrefix);
                     return newPropertyValues;
                 });
                 propertyValues.values.add(displayTextOf(statement.getObject(), namespaceByPrefix, linkedValueLookup));
             }
         }
-        entitySide.properties = new ArrayList<>(propertyValuesByPredicateIri.values());
+        entitySide.propertyValues = new ArrayList<>(propertyValuesByPredicateIri.values());
         return entitySide;
     }
 
@@ -833,9 +834,9 @@ public class MatchingService {
                 linkDto.isOrphanA = orphanDetector.isOrphan(nodeA);
                 linkDto.isOrphanB = orphanDetector.isOrphan(nodeB);
             }
-            if (typeGroupResolver != null && link.status.isConfirmed() && link.entityA.types != null && link.entityB.types != null
-                    && !link.entityA.types.isEmpty() && !link.entityB.types.isEmpty()) {
-                linkDto.hasTypeMismatch = typeGroupResolver.comparisonTypeGroupOf(new HashSet<>(link.entityA.types), new HashSet<>(link.entityB.types)).isEmpty();
+            if (typeGroupResolver != null && link.status.isConfirmed() && link.entityA.typeIris != null && link.entityB.typeIris != null
+                    && !link.entityA.typeIris.isEmpty() && !link.entityB.typeIris.isEmpty()) {
+                linkDto.hasTypeMismatch = typeGroupResolver.comparisonTypeGroupOf(new HashSet<>(link.entityA.typeIris), new HashSet<>(link.entityB.typeIris)).isEmpty();
             }
             linkDto.isInConflict = conflictLinkIds.contains(link.id);
             if (link.status == MatchStatus.INFERRED) {
