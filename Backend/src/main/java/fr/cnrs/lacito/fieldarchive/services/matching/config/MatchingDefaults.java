@@ -5,5 +5,5 @@ public record MatchingDefaults(double threshold,
                                int maxProposalsPerEntity,
                                boolean compareUntypedEntities,
                                boolean includeSubclasses,
-                               long blockingMinimumPairs) {
+                               long blockingMinimumPairCount) {
 }

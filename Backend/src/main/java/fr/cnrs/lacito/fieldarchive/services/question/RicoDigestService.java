@@ -100,8 +100,8 @@ public class RicoDigestService {
     }
 
     /** Entries matching a text: labels (every language) weigh most, then definitions, then scope notes. */
-    public List<RicoTermEntry> searchEntries(String digestText, int limit) {
-        Map<RicoTermEntry, Double> scoreByEntry = scoreByEntryFor(digestText);
+    public List<RicoTermEntry> searchEntries(String searchText, int limit) {
+        Map<RicoTermEntry, Double> scoreByEntry = scoreByEntryFor(searchText);
         List<RicoTermEntry> entries = new ArrayList<>(scoreByEntry.keySet());
         entries.sort((a, b) -> Double.compare(scoreByEntry.get(b), scoreByEntry.get(a)));
         return entries.subList(0, Math.min(limit, entries.size()));
@@ -112,8 +112,8 @@ public class RicoDigestService {
      * {@code rico:hasOrHadDemographicGroup}, whose range {@code rico:DemographicGroup} is defined
      * with "gender, (biological) sex".
      */
-    public List<String> propertyIrisRelatedTo(String digestText, int limit) {
-        Map<RicoTermEntry, Double> scoreByEntry = scoreByEntryFor(digestText);
+    public List<String> propertyIrisRelatedTo(String searchText, int limit) {
+        Map<RicoTermEntry, Double> scoreByEntry = scoreByEntryFor(searchText);
         Map<String, Double> scoreByPropertyIri = new HashMap<>();
         for (Map.Entry<RicoTermEntry, Double> scoredEntry : scoreByEntry.entrySet()) {
             RicoTermEntry matchedEntry = scoredEntry.getKey();
@@ -132,8 +132,8 @@ public class RicoDigestService {
         return propertyIris.subList(0, Math.min(limit, propertyIris.size()));
     }
 
-    private Map<RicoTermEntry, Double> scoreByEntryFor(String digestText) {
-        Set<String> searchWords = TextNormalizer.foldedContentWords(digestText);
+    private Map<RicoTermEntry, Double> scoreByEntryFor(String searchText) {
+        Set<String> searchWords = TextNormalizer.foldedContentWords(searchText);
         Map<RicoTermEntry, Double> scoreByEntry = new HashMap<>();
         if (searchWords.isEmpty()) return scoreByEntry;
         for (RicoTermEntry entry : digestBuiltOnce().entryByIri.values()) {

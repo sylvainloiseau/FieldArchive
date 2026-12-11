@@ -24,7 +24,7 @@ import java.util.*;
  */
 public final class MatchReconciler {
 
-    public record ReconciliationResult(List<MatchLink> added, List<MatchLink> removed, boolean changed) {}
+    public record ReconciliationResult(List<MatchLink> inferredLinksAddedOrPromoted, List<MatchLink> inferredLinksRemoved, boolean isMatchingFileChanged) {}
 
     private MatchReconciler() {}
 
@@ -45,7 +45,7 @@ public final class MatchReconciler {
         Iterator<MatchLink> it = file.links.iterator();
         while (it.hasNext()) {
             MatchLink l = it.next();
-            if (l.status == MatchStatus.INFERRED && !clusters.sameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
+            if (l.status == MatchStatus.INFERRED && !clusters.areInSameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
                 it.remove();
                 byNodes.remove(MatchingFileStore.nodePairKey(l));
                 removed.add(l);
@@ -55,23 +55,23 @@ public final class MatchReconciler {
 
         // 2) every pair of nodes of a cluster must be linked
         String now = Instant.now().toString();
-        for (Set<EntityNode> cluster : clusters.clusters(2)) {
+        for (Set<EntityNode> cluster : clusters.clustersOfMinimumSize(2)) {
             List<EntityNode> nodes = new ArrayList<>(cluster);
-            nodes.sort(Comparator.comparing(EntityNode::dataSource).thenComparing(EntityNode::iri));
+            nodes.sort(Comparator.comparing(EntityNode::dataSourceShortName).thenComparing(EntityNode::iri));
             for (int i = 0; i < nodes.size(); i++) {
                 for (int j = i + 1; j < nodes.size(); j++) {
                     EntityNode x = nodes.get(i), y = nodes.get(j);
-                    if (x.dataSource().equals(y.dataSource()) || x.iri().equals(y.iri())) continue;
+                    if (x.dataSourceShortName().equals(y.dataSourceShortName()) || x.iri().equals(y.iri())) continue;
                     MatchLink existing = byNodes.get(MatchingFileStore.nodePairKey(x, y));
                     if (existing != null && (existing.status.isConfirmed() || existing.status == MatchStatus.REJECTED)) continue;
                     List<String> steps = new ArrayList<>();
-                    for (MatchClusters.PathStep s : clusters.path(x, y)) steps.add(s.edgeId());
+                    for (MatchClusters.PathStep s : clusters.shortestPath(x, y)) steps.add(s.edgeId());
                     if (existing == null) {
                         MatchLink l = new MatchLink();
                         l.id = UUID.randomUUID().toString();
                         l.entityA = copy(snapshots.getOrDefault(x, x.toDto()));
                         l.entityB = copy(snapshots.getOrDefault(y, y.toDto()));
-                        MatchingFileStore.canonicalize(l);
+                        MatchingFileStore.putNodesInSourcePairOrder(l);
                         l.status = MatchStatus.INFERRED;
                         l.origin = LinkOrigin.INFERENCE;
                         l.inferredFrom = steps;

@@ -49,7 +49,7 @@ class MatchingConfigurationLoaderTest {
         String written = MatchingConfigurationWriter.toFileJson(dto);
         assertThat(written).contains("\"foaf:name\"").contains("\"foaf:Person\"");
         MatchingConfigurationDto reread = MatchingConfigurationLoader.parse(written);
-        assertThat(MatchingConfigurationLoader.hash(reread)).isEqualTo(MatchingConfigurationLoader.hash(dto));
+        assertThat(MatchingConfigurationLoader.configurationHashOf(reread)).isEqualTo(MatchingConfigurationLoader.configurationHashOf(dto));
     }
 
     @Test
@@ -89,9 +89,9 @@ class MatchingConfigurationLoaderTest {
         String fixtureConfigurationInFormat1 = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/test/resources/matching/fixture-configuration.json"));
 
-        assertThat(MatchingConfigurationLoader.hash(MatchingConfigurationLoader.parse(defaultConfigurationInFormat2)))
+        assertThat(MatchingConfigurationLoader.configurationHashOf(MatchingConfigurationLoader.parse(defaultConfigurationInFormat2)))
                 .isEqualTo("sha256:6bb9c31fcbbcbae6c00b7e1bbd3aceacefb4c2c9a1571fcd4d4546d22a5ac87b");
-        assertThat(MatchingConfigurationLoader.hash(MatchingConfigurationLoader.parse(fixtureConfigurationInFormat1)))
+        assertThat(MatchingConfigurationLoader.configurationHashOf(MatchingConfigurationLoader.parse(fixtureConfigurationInFormat1)))
                 .isEqualTo("sha256:d82dfd77555549e86a2deb1e33021f26b41d4f263d757b8017ec0a6adf5c6a55");
     }
 
@@ -103,7 +103,7 @@ class MatchingConfigurationLoaderTest {
 
         assertThat(rewrittenInFormat2).contains("\"typeGroups\"", "\"concepts\"", "\"label\"").doesNotContain("equivalentGroups", "groupLabel");
         assertThat(fromFormat2.formatVersion).isEqualTo(2);
-        assertThat(MatchingConfigurationLoader.hash(fromFormat2)).isEqualTo(MatchingConfigurationLoader.hash(fromFormat1));
+        assertThat(MatchingConfigurationLoader.configurationHashOf(fromFormat2)).isEqualTo(MatchingConfigurationLoader.configurationHashOf(fromFormat1));
         assertThat(fromFormat2.typeGroups).extracting(g -> g.label).containsExactly("Person", "Organization / Group / CorporateBody");
     }
 }

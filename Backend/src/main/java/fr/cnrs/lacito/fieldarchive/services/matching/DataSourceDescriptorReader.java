@@ -26,9 +26,9 @@ import java.util.*;
 public class DataSourceDescriptorReader {
 
     /** @param lastChange latest of {@code app:lastSync} and {@code dcterms:modified}, or null */
-    public record DataSourceDescriptor(String shortName, String longName, String type, IRI graph, Instant lastChange) {}
+    public record DataSourceDescriptor(String shortName, String displayName, String storedKind, IRI graphIri, Instant lastChangedAt) {}
 
-    public List<DataSourceDescriptor> list() {
+    public List<DataSourceDescriptor> listDataSourceDescriptors() {
         if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
         String q = """
                 PREFIX app: <%s>
@@ -48,9 +48,9 @@ public class DataSourceDescriptorReader {
             for (BindingSet bs : r) {
                 if (!(bs.getValue("g") instanceof IRI graph)) continue;
                 String sn = bs.getValue("sn").stringValue();
-                Instant change = latest(instant(bs.getValue("sync")), instant(bs.getValue("mod")));
+                Instant change = laterOf(instantOrNull(bs.getValue("sync")), instantOrNull(bs.getValue("mod")));
                 DataSourceDescriptor previous = byName.get(sn);
-                if (previous != null) change = latest(change, previous.lastChange());
+                if (previous != null) change = laterOf(change, previous.lastChangedAt());
                 Value label = bs.getValue("label");
                 byName.put(sn, new DataSourceDescriptor(sn, label != null ? label.stringValue() : sn,
                         bs.getValue("type").stringValue(), graph, change));
@@ -59,15 +59,15 @@ public class DataSourceDescriptorReader {
         return new ArrayList<>(byName.values());
     }
 
-    public DataSourceDescriptor get(String shortName) {
-        return find(shortName).orElseThrow(() -> new NotFoundException("Unknown data source: " + shortName));
+    public DataSourceDescriptor getDataSourceDescriptor(String shortName) {
+        return findDataSourceDescriptor(shortName).orElseThrow(() -> new NotFoundException("Unknown data source: " + shortName));
     }
 
-    public Optional<DataSourceDescriptor> find(String shortName) {
-        return list().stream().filter(d -> d.shortName().equals(shortName)).findFirst();
+    public Optional<DataSourceDescriptor> findDataSourceDescriptor(String shortName) {
+        return listDataSourceDescriptors().stream().filter(d -> d.shortName().equals(shortName)).findFirst();
     }
 
-    static Instant instant(Value v) {
+    static Instant instantOrNull(Value v) {
         if (v == null) return null;
         String s = v.stringValue();
         try {
@@ -81,7 +81,7 @@ public class DataSourceDescriptorReader {
         }
     }
 
-    static Instant latest(Instant x, Instant y) {
+    static Instant laterOf(Instant x, Instant y) {
         if (x == null) return y;
         if (y == null) return x;
         return x.isAfter(y) ? x : y;

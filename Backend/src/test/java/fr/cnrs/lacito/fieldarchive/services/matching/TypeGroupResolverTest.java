@@ -34,8 +34,8 @@ class TypeGroupResolverTest {
     }
 
     private static Optional<String> shared(TypeGroupResolver r, Set<String> a, Set<String> b) {
-        Optional<String> ab = r.sharedGroup(a, b).map(TypeGroup::id);
-        assertThat(r.sharedGroup(b, a).map(TypeGroup::id)).isEqualTo(ab);   // symmetric
+        Optional<String> ab = r.comparisonTypeGroupOf(a, b).map(TypeGroup::id);
+        assertThat(r.comparisonTypeGroupOf(b, a).map(TypeGroup::id)).isEqualTo(ab);   // symmetric
         return ab;
     }
 

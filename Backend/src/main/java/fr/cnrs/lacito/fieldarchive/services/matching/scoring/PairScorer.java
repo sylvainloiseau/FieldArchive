@@ -21,47 +21,47 @@ import java.util.function.BiPredicate;
  */
 public final class PairScorer {
 
-    private final ValueResolver resolver;
-    private final ComparatorRegistry comparators;
-    private final BiPredicate<String, String> sameEntity;
+    private final ValueResolver valueResolver;
+    private final ComparatorRegistry comparatorRegistry;
+    private final BiPredicate<String, String> denoteSameEntity;
 
-    public PairScorer(ValueResolver resolver, ComparatorRegistry comparators, BiPredicate<String, String> sameEntity) {
-        this.resolver = resolver;
-        this.comparators = comparators;
-        this.sameEntity = sameEntity;
+    public PairScorer(ValueResolver valueResolver, ComparatorRegistry comparatorRegistry, BiPredicate<String, String> denoteSameEntity) {
+        this.valueResolver = valueResolver;
+        this.comparatorRegistry = comparatorRegistry;
+        this.denoteSameEntity = denoteSameEntity;
     }
 
     public PairScore scorePair(CandidatePair pair) {
-        TypeGroup group = pair.group();
+        TypeGroup group = pair.typeGroup();
         List<ConceptEvidenceDto> evidence = new ArrayList<>();
         Set<String> compared = new HashSet<>();
         double weighted = 0, comparedWeight = 0;
         for (MatchingConcept concept : group.concepts()) {
-            List<ComparableValue> valuesA = resolver.resolve(pair.a(), concept);
-            List<ComparableValue> valuesB = resolver.resolve(pair.b(), concept);
+            List<ComparableValue> valuesA = valueResolver.resolve(pair.profileA(), concept);
+            List<ComparableValue> valuesB = valueResolver.resolve(pair.profileB(), concept);
             if (valuesA.isEmpty() || valuesB.isEmpty()) continue;
-            ComparisonContext ctx = new ComparisonContext(concept, sameEntity);
+            ComparisonContext ctx = new ComparisonContext(concept, denoteSameEntity);
             Optional<MultiValueComparison.BestValuePair> best =
-                    MultiValueComparison.bestOver(valuesA, valuesB, comparators.of(concept.comparator()), ctx);
+                    MultiValueComparison.bestValuePairOf(valuesA, valuesB, comparatorRegistry.comparatorFor(concept.comparator()), ctx);
             if (best.isEmpty()) continue;
             ConceptEvidenceDto e = new ConceptEvidenceDto();
-            e.concept = concept.key();
+            e.concept = concept.conceptName();
             e.comparator = concept.comparator().jsonName();
             e.weight = concept.weight();
-            e.score = round(best.get().score());
-            e.valueA = best.get().valueA().display();
-            e.valueB = best.get().valueB().display();
+            e.score = roundToFourDecimals(best.get().score());
+            e.valueA = best.get().valueA().displayText();
+            e.valueB = best.get().valueB().displayText();
             evidence.add(e);
-            compared.add(concept.key());
+            compared.add(concept.conceptName());
             weighted += best.get().score() * concept.weight();
             comparedWeight += concept.weight();
         }
         double score = comparedWeight == 0 ? 0 : weighted / comparedWeight;
-        boolean requiredCovered = compared.containsAll(group.requiredConcepts());
-        return new PairScore(pair, group, round(score), comparedWeight, evidence, requiredCovered);
+        boolean requiredCovered = compared.containsAll(group.requiredConceptNames());
+        return new PairScore(pair, group, roundToFourDecimals(score), comparedWeight, evidence, requiredCovered);
     }
 
-    public static double round(double v) {
+    public static double roundToFourDecimals(double v) {
         return Math.round(v * 10_000) / 10_000.0;
     }
 }

@@ -19,22 +19,22 @@ public enum ComparatorKind {
     public enum ComparatorOptionType { BOOLEAN, UNIT_INTERVAL, NON_NEGATIVE }
 
     private final String jsonName;
-    private final Map<String, ComparatorOptionType> options;
+    private final Map<String, ComparatorOptionType> optionTypeByName;
 
-    ComparatorKind(String jsonName, Map<String, ComparatorOptionType> options) {
+    ComparatorKind(String jsonName, Map<String, ComparatorOptionType> optionTypeByName) {
         this.jsonName = jsonName;
-        this.options = options;
+        this.optionTypeByName = optionTypeByName;
     }
 
     public String jsonName() {
         return jsonName;
     }
 
-    public Map<String, ComparatorOptionType> options() {
-        return options;
+    public Map<String, ComparatorOptionType> optionTypeByName() {
+        return optionTypeByName;
     }
 
-    public static Optional<ComparatorKind> fromJson(String name) {
+    public static Optional<ComparatorKind> fromJsonName(String name) {
         return Arrays.stream(values()).filter(k -> k.jsonName.equals(name)).findFirst();
     }
 }

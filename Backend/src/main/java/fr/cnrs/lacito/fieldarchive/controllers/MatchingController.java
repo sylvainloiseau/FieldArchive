@@ -21,7 +21,7 @@ public class MatchingController {
 
     @GetMapping("/overview")
     public MatchingOverviewDto getMatchingOverview() {
-        return matchingService.getOverview();
+        return matchingService.getMatchingOverview();
     }
 
     @PostMapping("/runs")
@@ -47,18 +47,18 @@ public class MatchingController {
     @PostMapping("/links/{linkId}/actions")
     public LinkChangeResultDto applyLinkAction(@PathVariable String linkId, @RequestBody LinkActionRequest request,
                                       @RequestParam(defaultValue = "false") boolean dryRun) {
-        return matchingService.changeLinkStatus(linkId, request.action, request.note, dryRun);
+        return matchingService.applyLinkAction(linkId, request.action, request.note, dryRun);
     }
 
     @PostMapping("/links/actions")
     public LinkChangeResultDto applyLinkActionToLinks(@RequestBody BulkLinkActionRequest request,
                                           @RequestParam(defaultValue = "false") boolean dryRun) {
-        return matchingService.changeLinkStatusBulk(request.linkIds, request.action, dryRun);
+        return matchingService.applyLinkActionToLinks(request.linkIds, request.action, dryRun);
     }
 
     @PutMapping("/links/{linkId}/note")
     public LinkChangeResultDto updateLinkNote(@PathVariable String linkId, @RequestBody NoteRequest request) {
-        return matchingService.updateNote(linkId, request.note);
+        return matchingService.updateLinkNote(linkId, request.note);
     }
 
     @PostMapping("/links")
@@ -86,7 +86,7 @@ public class MatchingController {
                                                             @RequestParam(required = false) String typeGroupId,
                                                             @RequestParam(required = false) String unmatchedWithDataSourceShortName,
                                                             @RequestParam(defaultValue = "50") int limit) {
-        return matchingService.searchEntities(dataSourceShortName, searchText, typeGroupId, unmatchedWithDataSourceShortName, limit);
+        return matchingService.searchMatchableEntities(dataSourceShortName, searchText, typeGroupId, unmatchedWithDataSourceShortName, limit);
     }
 
     @GetMapping("/clusters")

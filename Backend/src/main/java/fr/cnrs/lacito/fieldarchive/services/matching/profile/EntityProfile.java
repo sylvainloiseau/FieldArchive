@@ -11,11 +11,11 @@ import java.util.*;
 public final class EntityProfile {
 
     private final EntityNode node;
-    private final Set<String> types = new LinkedHashSet<>();
+    private final Set<String> typeIris = new LinkedHashSet<>();
     private final Map<String, List<Value>> valuesByPredicate = new LinkedHashMap<>();
-    private String label;
+    private String name;
     /** Resolved values per concept, filled lazily by {@link ValueResolver}. */
-    final Map<MatchingConcept, List<ComparableValue>> resolved = new IdentityHashMap<>();
+    final Map<MatchingConcept, List<ComparableValue>> comparableValuesByConcept = new IdentityHashMap<>();
 
     public EntityProfile(EntityNode node) {
         this.node = node;
@@ -29,20 +29,20 @@ public final class EntityProfile {
         return node.iri();
     }
 
-    public Set<String> types() {
-        return types;
+    public Set<String> typeIris() {
+        return typeIris;
     }
 
     public boolean isUntyped() {
-        return types.isEmpty();
+        return typeIris.isEmpty();
     }
 
-    public String label() {
-        return label;
+    public String name() {
+        return name;
     }
 
-    public void setLabel(String label) {
-        this.label = label;
+    public void setName(String name) {
+        this.name = name;
     }
 
     public void addValue(String predicate, Value value) {
@@ -57,7 +57,7 @@ public final class EntityProfile {
     /** The values of every predicate of the concept, in configuration order, without duplicates. */
     public List<Value> valuesOf(MatchingConcept concept) {
         List<Value> out = new ArrayList<>();
-        for (String p : concept.predicates()) {
+        for (String p : concept.predicateIris()) {
             for (Value v : valuesOf(p)) if (!out.contains(v)) out.add(v);
         }
         return out;
@@ -68,7 +68,7 @@ public final class EntityProfile {
     }
 
     /** Label if known, else the IRI. */
-    public String displayName() {
-        return label != null ? label : node.iri();
+    public String nameOrIri() {
+        return name != null ? name : node.iri();
     }
 }

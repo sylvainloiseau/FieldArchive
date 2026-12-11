@@ -27,18 +27,18 @@ public class SameAsGraphWriter {
 
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
-    public static IRI graph() {
+    public static IRI sameAsGraphIri() {
         return VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
     }
 
     /** @return the number of triples written */
-    public int rewrite(MatchClusters clusters) {
-        IRI ctx = graph();
+    public int rewriteSameAsGraph(MatchClusters clusters) {
+        IRI ctx = sameAsGraphIri();
         int count = 0;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             connection.begin();
             connection.clear(ctx);
-            for (Set<EntityNode> cluster : clusters.clusters(2)) {
+            for (Set<EntityNode> cluster : clusters.clustersOfMinimumSize(2)) {
                 Set<String> iris = new TreeSet<>();
                 for (EntityNode n : cluster) iris.add(n.iri());
                 List<String> list = new ArrayList<>(iris);

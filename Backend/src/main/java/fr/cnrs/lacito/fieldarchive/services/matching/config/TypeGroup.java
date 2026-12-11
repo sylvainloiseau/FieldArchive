@@ -9,10 +9,10 @@ import java.util.Set;
  */
 public record TypeGroup(String id,
                         String label,
-                        int order,
-                        List<String> equivalentTypes,
+                        int configurationOrder,
+                        List<String> equivalentTypeIris,
                         double threshold,
                         double minimumComparedWeight,
-                        Set<String> requiredConcepts,
+                        Set<String> requiredConceptNames,
                         List<MatchingConcept> concepts) {
 }

@@ -31,26 +31,26 @@ public final class MatchingEngine {
     public static final int ALGORITHM_VERSION = 1;
 
     /** @param scores every scored candidate (for the preview's histogram) */
-    public record MatchingEngineResult(List<PairScore> proposals, List<PairScore> scores, MatchingRunSummaryDto summary) {}
+    public record MatchingEngineResult(List<PairScore> proposals, List<PairScore> allScoredPairs, MatchingRunSummaryDto summary) {}
 
     private final CompiledMatchingConfiguration configuration;
-    private final TypeGroupResolver types;
-    private final ValueResolver values;
-    private final ComparatorRegistry comparators = new ComparatorRegistry();
+    private final TypeGroupResolver typeGroupResolver;
+    private final ValueResolver valueResolver;
+    private final ComparatorRegistry comparatorRegistry = new ComparatorRegistry();
 
     public MatchingEngine(CompiledMatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes,
-                          ValueResolver values) {
+                          ValueResolver valueResolver) {
         this.configuration = configuration;
-        this.types = new TypeGroupResolver(configuration, expandWithSubtypes);
-        this.values = values;
+        this.typeGroupResolver = new TypeGroupResolver(configuration, expandWithSubtypes);
+        this.valueResolver = valueResolver;
     }
 
-    public TypeGroupResolver types() {
-        return types;
+    public TypeGroupResolver typeGroupResolver() {
+        return typeGroupResolver;
     }
 
-    public PairScorer scorer(MatchClusters clusters) {
-        return new PairScorer(values, comparators, clusters::sameEntity);
+    public PairScorer newPairScorer(MatchClusters clusters) {
+        return new PairScorer(valueResolver, comparatorRegistry, clusters::denoteSameEntity);
     }
 
     /**
@@ -60,20 +60,20 @@ public final class MatchingEngine {
     public MatchingEngineResult run(SourcePair pair, EntityProfiles first, EntityProfiles second,
                       Collection<? extends MatchLink> links, MatchClusters clusters, int identicalIriCount) {
         MatchingRunSummaryDto summary = new MatchingRunSummaryDto();
-        summary.dataSourceShortNameA = pair.first();
-        summary.dataSourceShortNameB = pair.second();
+        summary.dataSourceShortNameA = pair.dataSourceShortNameA();
+        summary.dataSourceShortNameB = pair.dataSourceShortNameB();
         summary.algorithmVersion = ALGORITHM_VERSION;
-        summary.configurationHash = configuration.hash();
+        summary.configurationHash = configuration.configurationHash();
         summary.entityCountA = first.size();
         summary.entityCountB = second.size();
         summary.identicalIriCount = identicalIriCount;
 
-        MatchingExclusions exclusions = MatchingExclusions.forPair(pair, links, clusters);
-        PairScorer scorer = scorer(clusters);
+        MatchingExclusions exclusions = MatchingExclusions.forSourcePair(pair, links, clusters);
+        PairScorer pairScorer = newPairScorer(clusters);
         List<PairScore> scores = new ArrayList<>();
         List<PairScore> proposable = new ArrayList<>();
-        new CandidateGenerator(configuration, types, values).generateCandidatePairs(first, second, exclusions, summary, candidate -> {
-            PairScore s = scorer.scorePair(candidate);
+        new CandidateGenerator(configuration, typeGroupResolver, valueResolver).generateCandidatePairs(first, second, exclusions, summary, candidate -> {
+            PairScore s = pairScorer.scorePair(candidate);
             scores.add(s);
             switch (s.outcome()) {
                 case PROPOSABLE -> proposable.add(s);
@@ -84,7 +84,7 @@ public final class MatchingEngine {
         List<PairScore> proposals = ProposalSelection.keepBestProposalsPerEntity(
                 proposable, configuration.defaults().maxProposalsPerEntity());
         summary.proposalCount = proposals.size();
-        for (PairScore p : proposals) summary.proposalCountByTypeGroupId.merge(p.group().id(), 1, Integer::sum);
+        for (PairScore p : proposals) summary.proposalCountByTypeGroupId.merge(p.typeGroup().id(), 1, Integer::sum);
         return new MatchingEngineResult(proposals, scores, summary);
     }
 }

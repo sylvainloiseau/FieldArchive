@@ -23,9 +23,9 @@ import java.util.function.Function;
 public final class TypeGroupResolver {
 
     private final CompiledMatchingConfiguration configuration;
-    private final Map<TypeGroup, Set<String>> expandedTypes = new LinkedHashMap<>();
-    private final Map<Set<String>, List<TypeGroup>> groupsCache = new HashMap<>();
-    private final Map<Set<String>, List<TypeGroup>> primaryCache = new HashMap<>();
+    private final Map<TypeGroup, Set<String>> expandedTypeIrisOf = new LinkedHashMap<>();
+    private final Map<Set<String>, List<TypeGroup>> typeGroupsByTypeIris = new HashMap<>();
+    private final Map<Set<String>, List<TypeGroup>> primaryTypeGroupsByTypeIris = new HashMap<>();
 
     /**
      * @param expandWithSubtypes a type → the type plus its transitive subclasses
@@ -33,27 +33,27 @@ public final class TypeGroupResolver {
      */
     public TypeGroupResolver(CompiledMatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes) {
         this.configuration = configuration;
-        for (TypeGroup g : configuration.groups()) {
+        for (TypeGroup g : configuration.typeGroups()) {
             Set<String> types = new LinkedHashSet<>();
-            for (String t : g.equivalentTypes()) {
+            for (String t : g.equivalentTypeIris()) {
                 if (configuration.defaults().includeSubclasses()) types.addAll(expandWithSubtypes.apply(t));
                 else types.add(t);
             }
-            expandedTypes.put(g, types);
+            expandedTypeIrisOf.put(g, types);
         }
     }
 
-    public Set<String> expandedTypes(TypeGroup g) {
-        return expandedTypes.getOrDefault(g, Set.of());
+    public Set<String> expandedTypeIrisOf(TypeGroup g) {
+        return expandedTypeIrisOf.getOrDefault(g, Set.of());
     }
 
     /** Every group the types belong to, in configuration order. */
-    public List<TypeGroup> groupsOf(Set<String> types) {
+    public List<TypeGroup> typeGroupsOf(Set<String> types) {
         if (types.isEmpty()) return List.of();
-        return groupsCache.computeIfAbsent(Set.copyOf(types), ts -> {
+        return typeGroupsByTypeIris.computeIfAbsent(Set.copyOf(types), ts -> {
             List<TypeGroup> out = new ArrayList<>();
-            for (TypeGroup g : configuration.groups()) {
-                Set<String> expanded = expandedTypes.get(g);
+            for (TypeGroup g : configuration.typeGroups()) {
+                Set<String> expanded = expandedTypeIrisOf.get(g);
                 for (String t : ts) {
                     if (expanded.contains(t)) {
                         out.add(g);
@@ -66,10 +66,10 @@ public final class TypeGroupResolver {
     }
 
     /** The minimal groups of {@link #groupsOf} for the order "G1 ⊑ G2 iff expanded(G1) ⊆ expanded(G2)". */
-    public List<TypeGroup> primaryGroups(Set<String> types) {
+    public List<TypeGroup> primaryTypeGroupsOf(Set<String> types) {
         if (types.isEmpty()) return List.of();
-        return primaryCache.computeIfAbsent(Set.copyOf(types), ts -> {
-            List<TypeGroup> groups = groupsOf(ts);
+        return primaryTypeGroupsByTypeIris.computeIfAbsent(Set.copyOf(types), ts -> {
+            List<TypeGroup> groups = typeGroupsOf(ts);
             List<TypeGroup> out = new ArrayList<>();
             for (TypeGroup g : groups) {
                 boolean hasStrictlySmaller = false;
@@ -86,32 +86,32 @@ public final class TypeGroupResolver {
     }
 
     /** The group under which two entities are compared, or empty when they are not comparable. */
-    public Optional<TypeGroup> sharedGroup(Set<String> typesA, Set<String> typesB) {
+    public Optional<TypeGroup> comparisonTypeGroupOf(Set<String> typesA, Set<String> typesB) {
         boolean untypedA = typesA.isEmpty(), untypedB = typesB.isEmpty();
         if (untypedA && untypedB) return Optional.empty();
         if (untypedA || untypedB) {
             if (!configuration.defaults().compareUntypedEntities()) return Optional.empty();
-            return mostSpecific(primaryGroups(untypedA ? typesB : typesA));
+            return mostSpecificTypeGroup(primaryTypeGroupsOf(untypedA ? typesB : typesA));
         }
-        List<TypeGroup> groupsB = groupsOf(typesB);
-        Set<TypeGroup> primaries = new HashSet<>(primaryGroups(typesA));
-        primaries.addAll(primaryGroups(typesB));
+        List<TypeGroup> groupsB = typeGroupsOf(typesB);
+        Set<TypeGroup> primaries = new HashSet<>(primaryTypeGroupsOf(typesA));
+        primaries.addAll(primaryTypeGroupsOf(typesB));
         List<TypeGroup> candidates = new ArrayList<>();
-        for (TypeGroup g : groupsOf(typesA)) {
+        for (TypeGroup g : typeGroupsOf(typesA)) {
             if (groupsB.contains(g) && primaries.contains(g)) candidates.add(g);
         }
-        return mostSpecific(candidates);
+        return mostSpecificTypeGroup(candidates);
     }
 
     /** Fewest expanded types first, then configuration order. */
-    public Optional<TypeGroup> mostSpecific(Collection<TypeGroup> groups) {
+    public Optional<TypeGroup> mostSpecificTypeGroup(Collection<TypeGroup> groups) {
         return groups.stream().min(Comparator
-                .comparingInt((TypeGroup g) -> expandedTypes(g).size())
-                .thenComparingInt(TypeGroup::order));
+                .comparingInt((TypeGroup g) -> expandedTypeIrisOf(g).size())
+                .thenComparingInt(TypeGroup::configurationOrder));
     }
 
     private boolean isStrictlyNarrower(TypeGroup narrow, TypeGroup wide) {
-        Set<String> n = expandedTypes(narrow), w = expandedTypes(wide);
+        Set<String> n = expandedTypeIrisOf(narrow), w = expandedTypeIrisOf(wide);
         return w.containsAll(n) && w.size() > n.size();
     }
 }

@@ -36,79 +36,79 @@ public class MatchingPreviewService {
 
     private static final int MAX_SAMPLES = 20;
 
-    private final MatchingFileStore store;
-    private final DataSourceDescriptorReader catalog;
+    private final MatchingFileStore matchingFileStore;
+    private final DataSourceDescriptorReader dataSourceDescriptorReader;
     private final IdenticalIriFinder identicalIriFinder;
     private final OntologyService ontologyService;
-    private final MatchingVocabularyService vocabularyService;
+    private final MatchingVocabularyService matchingVocabularyService;
 
-    public MatchingPreviewService(MatchingFileStore store, DataSourceDescriptorReader catalog, IdenticalIriFinder identicalIriFinder,
-                                  OntologyService ontologyService, MatchingVocabularyService vocabularyService) {
-        this.store = store;
-        this.catalog = catalog;
+    public MatchingPreviewService(MatchingFileStore matchingFileStore, DataSourceDescriptorReader dataSourceDescriptorReader, IdenticalIriFinder identicalIriFinder,
+                                  OntologyService ontologyService, MatchingVocabularyService matchingVocabularyService) {
+        this.matchingFileStore = matchingFileStore;
+        this.dataSourceDescriptorReader = dataSourceDescriptorReader;
         this.identicalIriFinder = identicalIriFinder;
         this.ontologyService = ontologyService;
-        this.vocabularyService = vocabularyService;
+        this.matchingVocabularyService = matchingVocabularyService;
     }
 
-    public MatchingPreviewDto preview(MatchingPreviewRequest request) {
+    public MatchingPreviewDto previewMatching(MatchingPreviewRequest request) {
         if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
         if (request == null || request.configuration == null) throw new BadRequestException("A configuration is required.");
         if (request.dataSourceShortNameA == null || request.dataSourceShortNameB == null || request.dataSourceShortNameA.equals(request.dataSourceShortNameB)) {
             throw new BadRequestException("Two different data sources are required.");
         }
         String project = ProjectContext.getOpenProjectName();
-        MatchingConfigurationDto dto = MatchingConfigurationLoader.normalize(MatchingConfigurationLoader.copy(request.configuration));
-        ValidationReportDto report = MatchingConfigurationValidator.validate(dto, vocabularyService.dataContext());
+        MatchingConfigurationDto dto = MatchingConfigurationLoader.toFullForm(MatchingConfigurationLoader.deepCopy(request.configuration));
+        ValidationReportDto report = MatchingConfigurationValidator.validate(dto, matchingVocabularyService.projectVocabulary());
         if (report.hasErrors()) throw new InvalidMatchingConfigurationException("The configuration has errors.", report);
         CompiledMatchingConfiguration configuration = MatchingConfigurationLoader.compile(dto);
 
         SourcePair pair = SourcePair.of(request.dataSourceShortNameA, request.dataSourceShortNameB);
         Map<String, IRI> graphs = new LinkedHashMap<>();
-        for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) graphs.put(s.shortName(), s.graph());
-        for (String s : List.of(pair.first(), pair.second())) {
+        for (DataSourceDescriptorReader.DataSourceDescriptor s : dataSourceDescriptorReader.listDataSourceDescriptors()) graphs.put(s.shortName(), s.graphIri());
+        for (String s : List.of(pair.dataSourceShortNameA(), pair.dataSourceShortNameB())) {
             if (!graphs.containsKey(s)) throw new NotFoundException("Unknown data source: " + s);
         }
-        MatchingFile file = store.read(project);
-        Map<String, Set<String>> identical = identicalIriFinder.identicalIris();
+        MatchingFile file = matchingFileStore.readMatchingFile(project);
+        Map<String, Set<String>> identical = identicalIriFinder.dataSourceShortNamesByIdenticalIri();
         MatchClusters clusters = MatchClusters.build(file.links, identical);
 
         MatchingPreviewDto out = new MatchingPreviewDto();
         out.validation = report;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(connection, graphs.values()));
-            EntityProfiles first = EntityProfileLoader.loadProfiles(connection, pair.first(), graphs.get(pair.first()), configuration);
-            EntityProfiles second = EntityProfileLoader.loadProfiles(connection, pair.second(), graphs.get(pair.second()), configuration);
+            EntityProfiles first = EntityProfileLoader.loadProfiles(connection, pair.dataSourceShortNameA(), graphs.get(pair.dataSourceShortNameA()), configuration);
+            EntityProfiles second = EntityProfileLoader.loadProfiles(connection, pair.dataSourceShortNameB(), graphs.get(pair.dataSourceShortNameB()), configuration);
             long identicalInPair = identical.values().stream()
-                    .filter(s -> s.contains(pair.first()) && s.contains(pair.second())).count();
+                    .filter(s -> s.contains(pair.dataSourceShortNameA()) && s.contains(pair.dataSourceShortNameB())).count();
             MatchingEngine engine = new MatchingEngine(configuration, ontologyService::typeIriAndSubtypeIris, values);
             MatchingEngine.MatchingEngineResult result = engine.run(pair, first, second, file.links, clusters, (int) identicalInPair);
             out.summary = result.summary();
-            for (PairScore s : result.scores()) {
+            for (PairScore s : result.allScoredPairs()) {
                 int bin = Math.min(19, (int) Math.floor(s.score() * 20));
                 out.scoreHistogram[bin]++;
             }
-            out.proposalDiff = diff(file, pair, result.proposals());
-            out.decisionAgreement = agreement(file, pair, first, second, engine, clusters);
+            out.proposalDiff = proposalDiffOf(file, pair, result.proposals());
+            out.decisionAgreement = decisionAgreementOf(file, pair, first, second, engine, clusters);
         }
         return out;
     }
 
-    private static ProposalDiffDto diff(MatchingFile file, SourcePair pair, List<PairScore> proposals) {
+    private static ProposalDiffDto proposalDiffOf(MatchingFile file, SourcePair pair, List<PairScore> proposals) {
         ProposalDiffDto d = new ProposalDiffDto();
         Map<String, MatchLink> current = new LinkedHashMap<>();
         for (MatchLink l : file.links) {
-            if (l.status == MatchStatus.PROPOSED && MatchingFileStore.pairOf(l).equals(pair)) current.put(l.entityA.iri + "\u0000" + l.entityB.iri, l);
+            if (l.status == MatchStatus.PROPOSED && MatchingFileStore.sourcePairOf(l).equals(pair)) current.put(l.entityA.iri + "\u0000" + l.entityB.iri, l);
         }
         Set<String> next = new HashSet<>();
         for (PairScore s : proposals) {
-            String key = s.pair().a().iri() + "\u0000" + s.pair().b().iri();
+            String key = s.candidatePair().profileA().iri() + "\u0000" + s.candidatePair().profileB().iri();
             next.add(key);
             if (current.containsKey(key)) {
                 d.unchanged++;
             } else {
                 d.added++;
-                if (d.samplesAdded.size() < MAX_SAMPLES) d.samplesAdded.add(sample(s, null));
+                if (d.samplesAdded.size() < MAX_SAMPLES) d.samplesAdded.add(previewSampleOf(s, null));
             }
         }
         for (Map.Entry<String, MatchLink> e : current.entrySet()) {
@@ -129,22 +129,22 @@ public class MatchingPreviewService {
     }
 
     /** Rescores the decided links of the pair, ignoring the exclusions, as a check against ground truth. */
-    private static DecisionAgreementDto agreement(MatchingFile file, SourcePair pair, EntityProfiles first,
+    private static DecisionAgreementDto decisionAgreementOf(MatchingFile file, SourcePair pair, EntityProfiles first,
                                                   EntityProfiles second, MatchingEngine engine, MatchClusters clusters) {
         DecisionAgreementDto d = new DecisionAgreementDto();
         List<PreviewSampleDto> surprising = new ArrayList<>();
         for (MatchLink l : file.links) {
             boolean confirmed = l.status.isConfirmed();
             if (!confirmed && l.status != MatchStatus.REJECTED) continue;
-            if (!MatchingFileStore.pairOf(l).equals(pair)) continue;
-            EntityProfile a = first.get(l.entityA.iri), b = second.get(l.entityB.iri);
+            if (!MatchingFileStore.sourcePairOf(l).equals(pair)) continue;
+            EntityProfile a = first.profileOf(l.entityA.iri), b = second.profileOf(l.entityB.iri);
             boolean above = false;
             double score = 0;
             String group = null;
             if (a != null && b != null) {
-                Optional<TypeGroup> g = engine.types().sharedGroup(a.types(), b.types());
+                Optional<TypeGroup> g = engine.typeGroupResolver().comparisonTypeGroupOf(a.typeIris(), b.typeIris());
                 if (g.isPresent()) {
-                    PairScore s = engine.scorer(clusters).scorePair(new CandidatePair(a, b, g.get()));
+                    PairScore s = engine.newPairScorer(clusters).scorePair(new CandidatePair(a, b, g.get()));
                     above = s.isProposable();
                     score = s.score();
                     group = g.get().label();
@@ -169,20 +169,20 @@ public class MatchingPreviewService {
         return d;
     }
 
-    private static PreviewSampleDto sample(PairScore s, MatchStatus status) {
+    private static PreviewSampleDto previewSampleOf(PairScore s, MatchStatus status) {
         PreviewSampleDto p = new PreviewSampleDto();
-        p.entityA = node(s.pair().a());
-        p.entityB = node(s.pair().b());
+        p.entityA = node(s.candidatePair().profileA());
+        p.entityB = node(s.candidatePair().profileB());
         p.score = s.score();
-        p.typeGroupLabel = s.group().label();
+        p.typeGroupLabel = s.typeGroup().label();
         p.status = status;
         return p;
     }
 
     private static EntityNodeDto node(EntityProfile p) {
-        EntityNodeDto n = new EntityNodeDto(p.node().dataSource(), p.iri());
-        n.label = p.label();
-        n.types = new ArrayList<>(p.types());
+        EntityNodeDto n = new EntityNodeDto(p.node().dataSourceShortName(), p.iri());
+        n.label = p.name();
+        n.types = new ArrayList<>(p.typeIris());
         return n;
     }
 }

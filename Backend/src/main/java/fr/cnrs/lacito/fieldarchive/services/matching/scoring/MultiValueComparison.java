@@ -14,7 +14,7 @@ public final class MultiValueComparison {
 
     private MultiValueComparison() {}
 
-    public static Optional<BestValuePair> bestOver(List<ComparableValue> valuesA, List<ComparableValue> valuesB,
+    public static Optional<BestValuePair> bestValuePairOf(List<ComparableValue> valuesA, List<ComparableValue> valuesB,
                                           ValueComparator comparator, ComparisonContext ctx) {
         BestValuePair best = null;
         List<ComparableValue> la = valuesA.subList(0, Math.min(valuesA.size(), MAX_VALUES_PER_SIDE));

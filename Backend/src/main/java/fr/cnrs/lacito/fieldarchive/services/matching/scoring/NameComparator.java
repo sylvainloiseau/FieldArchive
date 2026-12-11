@@ -10,10 +10,10 @@ public class NameComparator implements ValueComparator {
     @Override
     public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
         if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        return similarity(a.text(), b.text());
+        return nameSimilarity(a.text(), b.text());
     }
 
-    static OptionalDouble similarity(String a, String b) {
+    static OptionalDouble nameSimilarity(String a, String b) {
         String na = StringSimilarity.normalizeForMatching(a);
         String nb = StringSimilarity.normalizeForMatching(b);
         if (na.isEmpty() || nb.isEmpty()) return OptionalDouble.empty();

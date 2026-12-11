@@ -32,7 +32,7 @@ public final class PartialDate {
             Optional<DateInterval> from = parseSingle(s.substring(0, slash));
             Optional<DateInterval> to = parseSingle(s.substring(slash + 1));
             if (from.isEmpty() || to.isEmpty() || from.get().start().isAfter(to.get().end())) return Optional.empty();
-            boolean exact = from.get().dayPrecise() && from.get().equals(to.get());
+            boolean exact = from.get().isDayPrecise() && from.get().equals(to.get());
             return Optional.of(new DateInterval(from.get().start(), to.get().end(), exact));
         }
         return parseSingle(s);

@@ -1,40 +1,40 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
 /** An unordered pair of two distinct data sources, stored in canonical order (shortNames sorted). */
-public record SourcePair(String first, String second) {
+public record SourcePair(String dataSourceShortNameA, String dataSourceShortNameB) {
 
     public static final String SEPARATOR = "⇄";
 
     public SourcePair {
-        if (first == null || second == null || first.equals(second)) {
+        if (dataSourceShortNameA == null || dataSourceShortNameB == null || dataSourceShortNameA.equals(dataSourceShortNameB)) {
             throw new IllegalArgumentException("A data-source pair needs two different sources.");
         }
-        if (first.compareTo(second) > 0) {
-            String swap = first;
-            first = second;
-            second = swap;
+        if (dataSourceShortNameA.compareTo(dataSourceShortNameB) > 0) {
+            String swap = dataSourceShortNameA;
+            dataSourceShortNameA = dataSourceShortNameB;
+            dataSourceShortNameB = swap;
         }
     }
 
-    public static SourcePair of(String a, String b) {
-        return new SourcePair(a, b);
+    public static SourcePair of(String dataSourceShortNameX, String dataSourceShortNameY) {
+        return new SourcePair(dataSourceShortNameX, dataSourceShortNameY);
     }
 
-    public static SourcePair fromKey(String key) {
-        int i = key.indexOf(SEPARATOR);
-        if (i < 0) throw new IllegalArgumentException("Not a pair key: " + key);
-        return new SourcePair(key.substring(0, i), key.substring(i + SEPARATOR.length()));
+    public static SourcePair fromSourcePairKey(String sourcePairKey) {
+        int separatorIndex = sourcePairKey.indexOf(SEPARATOR);
+        if (separatorIndex < 0) throw new IllegalArgumentException("Not a pair key: " + sourcePairKey);
+        return new SourcePair(sourcePairKey.substring(0, separatorIndex), sourcePairKey.substring(separatorIndex + SEPARATOR.length()));
     }
 
-    public String key() {
-        return first + SEPARATOR + second;
+    public String sourcePairKey() {
+        return dataSourceShortNameA + SEPARATOR + dataSourceShortNameB;
     }
 
-    public boolean contains(String dataSource) {
-        return first.equals(dataSource) || second.equals(dataSource);
+    public boolean containsDataSource(String dataSourceShortName) {
+        return dataSourceShortNameA.equals(dataSourceShortName) || dataSourceShortNameB.equals(dataSourceShortName);
     }
 
-    public String other(String dataSource) {
-        return first.equals(dataSource) ? second : first;
+    public String otherDataSourceShortName(String dataSourceShortName) {
+        return dataSourceShortNameA.equals(dataSourceShortName) ? dataSourceShortNameB : dataSourceShortNameA;
     }
 }

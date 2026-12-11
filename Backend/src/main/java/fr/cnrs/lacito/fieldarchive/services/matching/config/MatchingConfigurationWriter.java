@@ -21,26 +21,26 @@ public final class MatchingConfigurationWriter {
 
     public static String toFileJson(MatchingConfigurationDto dto) {
         try {
-            return ProjectJsonFile.JSON_MAPPER.writeValueAsString(compacted(dto));
+            return ProjectJsonFile.JSON_MAPPER.writeValueAsString(withCuries(dto));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }
 
     /** A copy of {@code dto} whose IRIs are CURIEs where a declared prefix applies. */
-    public static MatchingConfigurationDto compacted(MatchingConfigurationDto dto) {
-        MatchingConfigurationDto copy = MatchingConfigurationLoader.copy(dto);
+    public static MatchingConfigurationDto withCuries(MatchingConfigurationDto dto) {
+        MatchingConfigurationDto copy = MatchingConfigurationLoader.deepCopy(dto);
         for (TypeGroupDto g : copy.typeGroups) {
-            g.equivalentTypes = compactAll(g.equivalentTypes, copy.prefixes);
+            g.equivalentTypes = compactAllToCuries(g.equivalentTypes, copy.prefixes);
             for (MatchingConceptDto c : g.concepts.values()) {
-                if (c != null) c.predicates = compactAll(c.predicates, copy.prefixes);
+                if (c != null) c.predicates = compactAllToCuries(c.predicates, copy.prefixes);
             }
         }
         return copy;
     }
 
     /** CURIE of {@code iri} with the longest matching namespace of {@code prefixes}, else the IRI. */
-    public static String compact(String iri, Map<String, String> prefixes) {
+    public static String compactToCurie(String iri, Map<String, String> prefixes) {
         if (iri == null || prefixes == null) return iri;
         String bestPrefix = null;
         String bestNamespace = "";
@@ -57,9 +57,9 @@ public final class MatchingConfigurationWriter {
         return bestPrefix == null ? iri : bestPrefix + ":" + iri.substring(bestNamespace.length());
     }
 
-    private static List<String> compactAll(List<String> iris, Map<String, String> prefixes) {
+    private static List<String> compactAllToCuries(List<String> iris, Map<String, String> prefixes) {
         List<String> out = new ArrayList<>();
-        for (String iri : iris) out.add(compact(iri, prefixes));
+        for (String iri : iris) out.add(compactToCurie(iri, prefixes));
         return out;
     }
 }

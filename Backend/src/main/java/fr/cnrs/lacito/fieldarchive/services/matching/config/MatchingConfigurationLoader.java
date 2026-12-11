@@ -37,7 +37,7 @@ public final class MatchingConfigurationLoader {
     public static final int SUPPORTED_FORMAT_VERSION = 2;
 
     /** Prefixes usable in CURIEs even when the file does not declare them. */
-    public static final Map<String, String> IMPLICIT_PREFIXES;
+    public static final Map<String, String> IMPLICIT_NAMESPACE_BY_PREFIX;
     static {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
@@ -48,10 +48,10 @@ public final class MatchingConfigurationLoader {
         m.put("skos", "http://www.w3.org/2004/02/skos/core#");
         m.put("foaf", "http://xmlns.com/foaf/0.1/");
         m.put("rico", RdfNamespaces.RICO_NAMESPACE);
-        IMPLICIT_PREFIXES = Collections.unmodifiableMap(m);
+        IMPLICIT_NAMESPACE_BY_PREFIX = Collections.unmodifiableMap(m);
     }
 
-    private static final ObjectMapper CANONICAL = JsonMapper.builder()
+    private static final ObjectMapper CANONICAL_JSON_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build();
@@ -90,8 +90,8 @@ public final class MatchingConfigurationLoader {
         JsonNode defaults = root.path("defaults");
         if (defaults.isObject()) {
             MatchingDefaultsDto d = dto.defaults;
-            d.threshold = doubleOr(defaults, "threshold", d.threshold);
-            d.minimumComparedWeight = doubleOr(defaults, "minimumComparedWeight", d.minimumComparedWeight);
+            d.threshold = doubleOrFallback(defaults, "threshold", d.threshold);
+            d.minimumComparedWeight = doubleOrFallback(defaults, "minimumComparedWeight", d.minimumComparedWeight);
             if (defaults.hasNonNull("maxProposalsPerEntity")) d.maxProposalsPerEntity = defaults.get("maxProposalsPerEntity").asInt();
             if (defaults.hasNonNull("compareUntypedEntities")) d.compareUntypedEntities = defaults.get("compareUntypedEntities").asBoolean();
             if (defaults.hasNonNull("includeSubclasses")) d.includeSubclasses = defaults.get("includeSubclasses").asBoolean();
@@ -101,13 +101,13 @@ public final class MatchingConfigurationLoader {
         JsonNode groups = root.has("typeGroups") ? root.path("typeGroups") : root.path("equivalentGroups");
         if (groups.isArray()) {
             for (JsonNode g : groups) {
-                if (g.isObject()) dto.typeGroups.add(parseGroup(g));
+                if (g.isObject()) dto.typeGroups.add(parseTypeGroup(g));
             }
         }
-        return normalize(dto);
+        return toFullForm(dto);
     }
 
-    private static TypeGroupDto parseGroup(JsonNode g) {
+    private static TypeGroupDto parseTypeGroup(JsonNode g) {
         TypeGroupDto group = new TypeGroupDto();
         group.id = textOrNull(g, "id");
         group.label = g.has("label") ? textOrNull(g, "label") : textOrNull(g, "groupLabel");
@@ -156,7 +156,7 @@ public final class MatchingConfigurationLoader {
      * ids filled in, CURIEs expanded, null collections replaced by empty ones. Never fails;
      * what cannot be fixed is left for the validator.
      */
-    public static MatchingConfigurationDto normalize(MatchingConfigurationDto dto) {
+    public static MatchingConfigurationDto toFullForm(MatchingConfigurationDto dto) {
         if (dto.prefixes == null) dto.prefixes = new LinkedHashMap<>();
         if (dto.defaults == null) dto.defaults = new MatchingDefaultsDto();
         if (dto.typeGroups == null) dto.typeGroups = new ArrayList<>();
@@ -166,18 +166,18 @@ public final class MatchingConfigurationLoader {
         }
         for (TypeGroupDto g : dto.typeGroups) {
             if (g.id == null || g.id.isBlank()) {
-                String base = slug(g.label);
+                String base = typeGroupIdFromLabel(g.label);
                 String id = base;
                 for (int i = 2; usedIds.contains(id); i++) id = base + "-" + i;
                 g.id = id;
                 usedIds.add(id);
             }
-            g.equivalentTypes = expandAll(g.equivalentTypes, dto.prefixes);
+            g.equivalentTypes = expandCuries(g.equivalentTypes, dto.prefixes);
             if (g.requiredConcepts == null) g.requiredConcepts = new ArrayList<>();
             if (g.concepts == null) g.concepts = new LinkedHashMap<>();
             for (MatchingConceptDto c : g.concepts.values()) {
                 if (c == null) continue;
-                c.predicates = expandAll(c.predicates, dto.prefixes);
+                c.predicates = expandCuries(c.predicates, dto.prefixes);
                 if (c.comparator == null || c.comparator.isBlank()) c.comparator = ComparatorKind.AUTO.jsonName();
                 if (c.weight == null) c.weight = 1.0;
                 if (c.blocking == null) c.blocking = false;
@@ -196,7 +196,7 @@ public final class MatchingConfigurationLoader {
     }
 
     /** Expands a CURIE with the declared prefixes, then the implicit ones; anything else unchanged. */
-    public static String expand(String iriOrCurie, Map<String, String> prefixes) {
+    public static String expandCurie(String iriOrCurie, Map<String, String> prefixes) {
         if (iriOrCurie == null) return null;
         String s = iriOrCurie.trim();
         if (isAbsoluteIri(s)) return s;
@@ -204,21 +204,21 @@ public final class MatchingConfigurationLoader {
         if (colon <= 0) return s;
         String prefix = s.substring(0, colon);
         String ns = prefixes != null ? prefixes.get(prefix) : null;
-        if (ns == null) ns = IMPLICIT_PREFIXES.get(prefix);
+        if (ns == null) ns = IMPLICIT_NAMESPACE_BY_PREFIX.get(prefix);
         return ns == null ? s : ns + s.substring(colon + 1);
     }
 
-    private static List<String> expandAll(List<String> values, Map<String, String> prefixes) {
+    private static List<String> expandCuries(List<String> values, Map<String, String> prefixes) {
         List<String> out = new ArrayList<>();
         if (values == null) return out;
         for (String v : values) {
-            if (v != null && !v.isBlank()) out.add(expand(v, prefixes));
+            if (v != null && !v.isBlank()) out.add(expandCurie(v, prefixes));
         }
         return out;
     }
 
     /** Lowercase ASCII slug: "Organization / Group" → "organization-group". */
-    public static String slug(String label) {
+    public static String typeGroupIdFromLabel(String label) {
         String s = TextNormalizer.fold(label == null ? "" : label).replaceAll("[^a-z0-9]+", "-");
         s = s.replaceAll("^-+|-+$", "");
         return s.isEmpty() ? "group" : s;
@@ -233,9 +233,9 @@ public final class MatchingConfigurationLoader {
      * of format version 1, so that the renaming of version 2 does not change the hash of an
      * unchanged configuration (a changed hash marks every source pair as to be run again).
      */
-    public static String hash(MatchingConfigurationDto dto) {
+    public static String configurationHashOf(MatchingConfigurationDto dto) {
         try {
-            ObjectNode canonicalTree = CANONICAL.valueToTree(dto);
+            ObjectNode canonicalTree = CANONICAL_JSON_MAPPER.valueToTree(dto);
             canonicalTree.put("formatVersion", 1);
             JsonNode typeGroups = canonicalTree.remove("typeGroups");
             if (typeGroups != null) {
@@ -246,8 +246,8 @@ public final class MatchingConfigurationLoader {
                 }
                 canonicalTree.set("equivalentGroups", typeGroups);
             }
-            Object canonicalMaps = CANONICAL.convertValue(canonicalTree, Object.class);
-            byte[] bytes = CANONICAL.writeValueAsString(canonicalMaps).getBytes(StandardCharsets.UTF_8);
+            Object canonicalMaps = CANONICAL_JSON_MAPPER.convertValue(canonicalTree, Object.class);
+            byte[] bytes = CANONICAL_JSON_MAPPER.writeValueAsString(canonicalMaps).getBytes(StandardCharsets.UTF_8);
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
             return "sha256:" + HexFormat.of().formatHex(digest);
         } catch (JsonProcessingException | NoSuchAlgorithmException e) {
@@ -259,8 +259,8 @@ public final class MatchingConfigurationLoader {
     public static CompiledMatchingConfiguration compile(MatchingConfigurationDto dto) {
         MatchingDefaultsDto d = dto.defaults;
         MatchingDefaults defaults = new MatchingDefaults(
-                orDefault(d.threshold, 0.75),
-                orDefault(d.minimumComparedWeight, 2.0),
+                valueOrDefault(d.threshold, 0.75),
+                valueOrDefault(d.minimumComparedWeight, 2.0),
                 d.maxProposalsPerEntity != null ? d.maxProposalsPerEntity : 5,
                 d.compareUntypedEntities != null && d.compareUntypedEntities,
                 d.includeSubclasses == null || d.includeSubclasses,
@@ -272,7 +272,7 @@ public final class MatchingConfigurationLoader {
             g.concepts.forEach((key, c) -> concepts.add(new MatchingConcept(
                     key,
                     List.copyOf(c.predicates),
-                    ComparatorKind.fromJson(c.comparator).orElse(ComparatorKind.AUTO),
+                    ComparatorKind.fromJsonName(c.comparator).orElse(ComparatorKind.AUTO),
                     c.weight,
                     c.blocking,
                     Map.copyOf(c.options))));
@@ -286,11 +286,11 @@ public final class MatchingConfigurationLoader {
                     Set.copyOf(g.requiredConcepts),
                     List.copyOf(concepts)));
         }
-        return new CompiledMatchingConfiguration(defaults, List.copyOf(groups), hash(dto), dto);
+        return new CompiledMatchingConfiguration(defaults, List.copyOf(groups), configurationHashOf(dto), dto);
     }
 
     /** Deep copy through JSON. */
-    public static MatchingConfigurationDto copy(MatchingConfigurationDto dto) {
+    public static MatchingConfigurationDto deepCopy(MatchingConfigurationDto dto) {
         return ProjectJsonFile.JSON_MAPPER.convertValue(dto, MatchingConfigurationDto.class);
     }
 
@@ -298,11 +298,11 @@ public final class MatchingConfigurationLoader {
     //  JSON helpers
     // =========================
 
-    private static double orDefault(Double v, double d) {
+    private static double valueOrDefault(Double v, double d) {
         return v != null ? v : d;
     }
 
-    private static Double doubleOr(JsonNode node, String field, Double fallback) {
+    private static Double doubleOrFallback(JsonNode node, String field, Double fallback) {
         return node.hasNonNull(field) ? Double.valueOf(node.get(field).asDouble()) : fallback;
     }
 

@@ -28,7 +28,7 @@ public final class OrphanDetector {
 
     public boolean isOrphan(EntityNode node) {
         return cache.computeIfAbsent(node, n -> {
-            IRI graph = graphBySource.get(n.dataSource());
+            IRI graph = graphBySource.get(n.dataSourceShortName());
             if (graph == null) return true;
             return !connection.hasStatement(VALUE_FACTORY.createIRI(n.iri()), null, null, false, graph);
         });

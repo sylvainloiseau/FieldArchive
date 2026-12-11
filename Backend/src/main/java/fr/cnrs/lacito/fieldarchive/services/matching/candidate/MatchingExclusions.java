@@ -24,45 +24,45 @@ public final class MatchingExclusions {
 
     public enum ExclusionReason { ALREADY_MATCHED, IDENTICAL_IRI, REJECTED, INVARIANT }
 
-    private final SourcePair pair;
+    private final SourcePair sourcePair;
     private final MatchClusters clusters;
-    private final Set<String> rejectedPairs = new HashSet<>();
+    private final Set<String> rejectedIriPairKeys = new HashSet<>();
     private final List<MatchLink> rejectedLinks = new ArrayList<>();
 
-    private MatchingExclusions(SourcePair pair, MatchClusters clusters) {
-        this.pair = pair;
+    private MatchingExclusions(SourcePair sourcePair, MatchClusters clusters) {
+        this.sourcePair = sourcePair;
         this.clusters = clusters;
     }
 
-    public static MatchingExclusions forPair(SourcePair pair, Collection<? extends MatchLink> links, MatchClusters clusters) {
-        MatchingExclusions e = new MatchingExclusions(pair, clusters);
+    public static MatchingExclusions forSourcePair(SourcePair sourcePair, Collection<? extends MatchLink> links, MatchClusters clusters) {
+        MatchingExclusions e = new MatchingExclusions(sourcePair, clusters);
         for (MatchLink l : links) {
             if (l.status != MatchStatus.REJECTED) continue;
             e.rejectedLinks.add(l);
-            if (pair.first().equals(l.entityA.dataSourceShortName) && pair.second().equals(l.entityB.dataSourceShortName)) {
-                e.rejectedPairs.add(l.entityA.iri + "\u0000" + l.entityB.iri);
+            if (sourcePair.dataSourceShortNameA().equals(l.entityA.dataSourceShortName) && sourcePair.dataSourceShortNameB().equals(l.entityB.dataSourceShortName)) {
+                e.rejectedIriPairKeys.add(l.entityA.iri + "\u0000" + l.entityB.iri);
             }
         }
         return e;
     }
 
     /** Rule 1: the entity already has a counterpart in {@code otherSource}. */
-    public boolean isMatchedIn(EntityProfile p, String otherSource) {
-        return clusters.memberIn(p.node(), otherSource).isPresent();
+    public boolean hasCounterpartIn(EntityProfile p, String otherSource) {
+        return clusters.nodeOfSameClusterIn(p.node(), otherSource).isPresent();
     }
 
     /** Rules 2–4 for a ({@code a} from the first source, {@code b} from the second). */
-    public Optional<ExclusionReason> reasonFor(EntityProfile a, EntityProfile b) {
+    public Optional<ExclusionReason> exclusionReasonFor(EntityProfile a, EntityProfile b) {
         if (a.iri().equals(b.iri())) return Optional.of(ExclusionReason.IDENTICAL_IRI);
-        if (rejectedPairs.contains(a.iri() + "\u0000" + b.iri())) return Optional.of(ExclusionReason.REJECTED);
+        if (rejectedIriPairKeys.contains(a.iri() + "\u0000" + b.iri())) return Optional.of(ExclusionReason.REJECTED);
         EntityNode na = a.node(), nb = b.node();
         if (clusters.clusterOf(na).size() > 1 || clusters.clusterOf(nb).size() > 1) {
-            if (!clusters.mergeViolations(na, nb, rejectedLinks, null).isEmpty()) return Optional.of(ExclusionReason.INVARIANT);
+            if (!clusters.invariantViolationsOfLinking(na, nb, rejectedLinks, null).isEmpty()) return Optional.of(ExclusionReason.INVARIANT);
         }
         return Optional.empty();
     }
 
-    public SourcePair pair() {
-        return pair;
+    public SourcePair sourcePair() {
+        return sourcePair;
     }
 }

@@ -22,13 +22,13 @@ public final class MatchingConfigurationValidator {
     /** What the validator may know about the open project. Any method may return null (unknown). */
     public interface ProjectVocabulary {
         /** Types declared by the DefinedOntologies. */
-        Set<String> definedTypes();
+        Set<String> definedTypeIris();
         /** Types used in the data graphs. */
-        Set<String> usedTypes();
+        Set<String> usedTypeIris();
         /** Predicates used in the data graphs. */
-        Set<String> usedPredicates();
+        Set<String> usedPredicateIris();
         /** Group ids referenced by stored links. */
-        Set<String> referencedGroupIds();
+        Set<String> typeGroupIdsReferencedByLinks();
     }
 
     private MatchingConfigurationValidator() {}
@@ -51,20 +51,20 @@ public final class MatchingConfigurationValidator {
                 r.error(path, "NULL_GROUP", "Empty group.");
                 continue;
             }
-            validateGroup(g, path, dto, r, data);
+            validateTypeGroup(g, path, dto, r, data);
             if (g.id != null && !ids.add(g.id)) {
                 r.error(path + ".id", "DUPLICATE_ID", "The id \"" + g.id + "\" is used by two groups.");
             }
             for (String t : g.equivalentTypes) {
-                String other = typeToGroup.putIfAbsent(t, label(g));
-                if (other != null && !other.equals(label(g))) {
+                String other = typeToGroup.putIfAbsent(t, typeGroupLabelOf(g));
+                if (other != null && !other.equals(typeGroupLabelOf(g))) {
                     r.warning(path + ".equivalentTypes", "TYPE_IN_TWO_GROUPS",
                             t + " is also declared in group \"" + other + "\"; the most specific group is used.");
                 }
             }
         }
-        if (data != null && data.referencedGroupIds() != null) {
-            for (String referenced : data.referencedGroupIds()) {
+        if (data != null && data.typeGroupIdsReferencedByLinks() != null) {
+            for (String referenced : data.typeGroupIdsReferencedByLinks()) {
                 if (referenced != null && !ids.contains(referenced)) {
                     r.warning("typeGroups", "REFERENCED_GROUP_REMOVED",
                             "Stored links refer to the group id \"" + referenced + "\", which no longer exists.");
@@ -76,7 +76,7 @@ public final class MatchingConfigurationValidator {
 
     private static void validateDefaults(MatchingDefaultsDto d, ValidationReportDto r) {
         if (d == null) return;
-        checkUnit(d.threshold, "defaults.threshold", r);
+        checkUnitInterval(d.threshold, "defaults.threshold", r);
         if (d.minimumComparedWeight != null && d.minimumComparedWeight < 0) {
             r.error("defaults.minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
         }
@@ -88,7 +88,7 @@ public final class MatchingConfigurationValidator {
         }
     }
 
-    private static void validateGroup(TypeGroupDto g, String path, MatchingConfigurationDto dto,
+    private static void validateTypeGroup(TypeGroupDto g, String path, MatchingConfigurationDto dto,
                                       ValidationReportDto r, ProjectVocabulary data) {
         if (g.id == null || !GROUP_ID.matcher(g.id).matches()) {
             r.error(path + ".id", "INVALID_ID", "The id must be lowercase letters, digits and dashes.");
@@ -103,13 +103,13 @@ public final class MatchingConfigurationValidator {
             if (!MatchingConfigurationLoader.isAbsoluteIri(t)) {
                 r.error(path + ".equivalentTypes", "INVALID_IRI",
                         "\"" + t + "\" is neither an IRI nor a CURIE with a declared prefix.");
-            } else if (data != null && data.definedTypes() != null && data.usedTypes() != null
-                    && !data.definedTypes().contains(t) && !data.usedTypes().contains(t)) {
+            } else if (data != null && data.definedTypeIris() != null && data.usedTypeIris() != null
+                    && !data.definedTypeIris().contains(t) && !data.usedTypeIris().contains(t)) {
                 r.warning(path + ".equivalentTypes", "UNKNOWN_TYPE",
                         t + " is not defined by a known ontology and not used in the project's data.");
             }
         }
-        checkUnit(g.threshold, path + ".threshold", r);
+        checkUnitInterval(g.threshold, path + ".threshold", r);
         if (g.minimumComparedWeight != null && g.minimumComparedWeight < 0) {
             r.error(path + ".minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
         }
@@ -140,12 +140,12 @@ public final class MatchingConfigurationValidator {
                 if (!MatchingConfigurationLoader.isAbsoluteIri(p)) {
                     r.error(cpath + ".predicates", "INVALID_IRI",
                             "\"" + p + "\" is neither an IRI nor a CURIE with a declared prefix.");
-                } else if (data != null && data.usedPredicates() != null && !data.usedPredicates().contains(p)) {
+                } else if (data != null && data.usedPredicateIris() != null && !data.usedPredicateIris().contains(p)) {
                     r.warning(cpath + ".predicates", "UNUSED_PREDICATE",
-                            MatchingConfigurationWriter.compact(p, dto.prefixes) + " is not used in the project's data.");
+                            MatchingConfigurationWriter.compactToCurie(p, dto.prefixes) + " is not used in the project's data.");
                 }
             }
-            Optional<ComparatorKind> kind = ComparatorKind.fromJson(c.comparator);
+            Optional<ComparatorKind> kind = ComparatorKind.fromJsonName(c.comparator);
             if (kind.isEmpty()) {
                 r.error(cpath + ".comparator", "UNKNOWN_COMPARATOR", "Unknown comparator \"" + c.comparator + "\".");
             } else {
@@ -173,7 +173,7 @@ public final class MatchingConfigurationValidator {
 
     private static void validateOptions(ComparatorKind kind, Map<String, Object> options, String path, ValidationReportDto r) {
         for (Map.Entry<String, Object> o : options.entrySet()) {
-            ComparatorKind.ComparatorOptionType type = kind.options().get(o.getKey());
+            ComparatorKind.ComparatorOptionType type = kind.optionTypeByName().get(o.getKey());
             if (type == null) {
                 r.error(path + "." + o.getKey(), "UNKNOWN_OPTION",
                         "The " + kind.jsonName() + " comparator has no option \"" + o.getKey() + "\".");
@@ -196,11 +196,11 @@ public final class MatchingConfigurationValidator {
         }
     }
 
-    private static void checkUnit(Double v, String path, ValidationReportDto r) {
+    private static void checkUnitInterval(Double v, String path, ValidationReportDto r) {
         if (v != null && (v < 0 || v > 1)) r.error(path, "OUT_OF_RANGE", "Must be between 0 and 1.");
     }
 
-    private static String label(TypeGroupDto g) {
+    private static String typeGroupLabelOf(TypeGroupDto g) {
         return g.label != null ? g.label : String.valueOf(g.id);
     }
 }

@@ -15,11 +15,11 @@ public class LinkedEntityComparator implements ValueComparator {
     public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
         if (a.iri() != null && b.iri() != null) {
             boolean same = a.iri().equals(b.iri())
-                    || ctx.sameEntity() != null && ctx.sameEntity().test(a.iri(), b.iri());
+                    || ctx.denoteSameEntity() != null && ctx.denoteSameEntity().test(a.iri(), b.iri());
             if (same) return OptionalDouble.of(1.0);
         }
         if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        OptionalDouble similarity = NameComparator.similarity(a.text(), b.text());
+        OptionalDouble similarity = NameComparator.nameSimilarity(a.text(), b.text());
         if (similarity.isEmpty()) return similarity;
         double factor = ctx.concept() != null ? ctx.concept().numberOption("labelFactor", DEFAULT_LABEL_FACTOR) : DEFAULT_LABEL_FACTOR;
         return OptionalDouble.of(factor * similarity.getAsDouble());

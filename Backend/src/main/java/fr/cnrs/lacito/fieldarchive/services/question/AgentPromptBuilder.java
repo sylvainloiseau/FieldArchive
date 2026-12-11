@@ -215,8 +215,8 @@ public class AgentPromptBuilder {
     }
 
     /** Values of a configuration list, expanded with the ontology's namespace; RiC-O entries that don't exist are left out. */
-    private List<String> configuredSectionCuries(Object configurationSection, String namespaceWithSeparator, boolean isRico, Map<String, String> namespaceByPrefix) {
-        List<String> configuredValues = OntologyService.configuredSectionValues(configurationSection);
+    private List<String> configuredSectionCuries(Object configuredValuesNode, String namespaceWithSeparator, boolean isRico, Map<String, String> namespaceByPrefix) {
+        List<String> configuredValues = OntologyService.configuredSectionValues(configuredValuesNode);
         List<String> curies = new ArrayList<>();
         for (Object configuredValue : configuredValues) {
             String configuredText = String.valueOf(configuredValue);

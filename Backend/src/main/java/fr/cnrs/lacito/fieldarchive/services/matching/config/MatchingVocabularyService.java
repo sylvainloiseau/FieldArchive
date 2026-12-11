@@ -43,119 +43,119 @@ public class MatchingVocabularyService {
             XSD.NON_NEGATIVE_INTEGER.stringValue(), XSD.POSITIVE_INTEGER.stringValue(), XSD.SHORT.stringValue());
 
     private final OntologyService ontologyService;
-    private final DataSourceDescriptorReader catalog;
-    private final MatchingFileStore store;
-    private final MatchingConfigurationService configurationService;
+    private final DataSourceDescriptorReader dataSourceDescriptorReader;
+    private final MatchingFileStore matchingFileStore;
+    private final MatchingConfigurationService matchingConfigurationService;
 
-    private Set<String> usedTypesCache;
-    private Set<String> usedPredicatesCache;
-    private String cacheProject;
+    private Set<String> cachedUsedTypeIris;
+    private Set<String> cachedUsedPredicateIris;
+    private String cachedProjectName;
 
-    public MatchingVocabularyService(OntologyService ontologyService, DataSourceDescriptorReader catalog, MatchingFileStore store,
-                                     MatchingConfigurationService configurationService) {
+    public MatchingVocabularyService(OntologyService ontologyService, DataSourceDescriptorReader dataSourceDescriptorReader, MatchingFileStore matchingFileStore,
+                                     MatchingConfigurationService matchingConfigurationService) {
         this.ontologyService = ontologyService;
-        this.catalog = catalog;
-        this.store = store;
-        this.configurationService = configurationService;
+        this.dataSourceDescriptorReader = dataSourceDescriptorReader;
+        this.matchingFileStore = matchingFileStore;
+        this.matchingConfigurationService = matchingConfigurationService;
     }
 
     @EventListener
-    public synchronized void onDataChanged(ProjectDataChangedEvent event) {
-        usedTypesCache = null;
-        usedPredicatesCache = null;
+    public synchronized void onProjectDataChanged(ProjectDataChangedEvent event) {
+        cachedUsedTypeIris = null;
+        cachedUsedPredicateIris = null;
     }
 
     // =========================
     //  Validation context
     // =========================
 
-    public MatchingConfigurationValidator.ProjectVocabulary dataContext() {
+    public MatchingConfigurationValidator.ProjectVocabulary projectVocabulary() {
         if (!ProjectContext.isProjectOpen()) return null;
-        Set<String> defined = definedTypes().keySet();
-        Set<String> usedTypes = usedTypes();
-        Set<String> usedPredicates = usedPredicates();
-        Set<String> referenced = new HashSet<>();
-        for (MatchLink l : store.read(ProjectContext.getOpenProjectName()).links) {
-            if (l.typeGroupId != null) referenced.add(l.typeGroupId);
+        Set<String> definedTypeIris = definedTypeByIri().keySet();
+        Set<String> usedTypeIris = usedTypeIris();
+        Set<String> usedPredicateIris = usedPredicateIris();
+        Set<String> referencedTypeGroupIds = new HashSet<>();
+        for (MatchLink link : matchingFileStore.readMatchingFile(ProjectContext.getOpenProjectName()).links) {
+            if (link.typeGroupId != null) referencedTypeGroupIds.add(link.typeGroupId);
         }
         return new MatchingConfigurationValidator.ProjectVocabulary() {
-            public Set<String> definedTypes() { return defined; }
-            public Set<String> usedTypes() { return usedTypes; }
-            public Set<String> usedPredicates() { return usedPredicates; }
-            public Set<String> referencedGroupIds() { return referenced; }
+            public Set<String> definedTypeIris() { return definedTypeIris; }
+            public Set<String> usedTypeIris() { return usedTypeIris; }
+            public Set<String> usedPredicateIris() { return usedPredicateIris; }
+            public Set<String> typeGroupIdsReferencedByLinks() { return referencedTypeGroupIds; }
         };
     }
 
-    private synchronized Set<String> usedTypes() {
+    private synchronized Set<String> usedTypeIris() {
         refreshCaches();
-        return usedTypesCache;
+        return cachedUsedTypeIris;
     }
 
-    private synchronized Set<String> usedPredicates() {
+    private synchronized Set<String> usedPredicateIris() {
         refreshCaches();
-        return usedPredicatesCache;
+        return cachedUsedPredicateIris;
     }
 
     private void refreshCaches() {
         String project = ProjectContext.getOpenProjectName();
-        if (usedTypesCache != null && Objects.equals(project, cacheProject)) return;
-        Set<String> types = new HashSet<>(), predicates = new HashSet<>();
+        if (cachedUsedTypeIris != null && Objects.equals(project, cachedProjectName)) return;
+        Set<String> typeIris = new HashSet<>(), predicateIris = new HashSet<>();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
-                String g = s.graph().stringValue();
-                for (BindingSet bs : select(connection, "SELECT DISTINCT ?t WHERE { GRAPH <" + g + "> { ?s a ?t } }")) {
-                    types.add(bs.getValue("t").stringValue());
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : dataSourceDescriptorReader.listDataSourceDescriptors()) {
+                String g = s.graphIri().stringValue();
+                for (BindingSet bs : selectRows(connection, "SELECT DISTINCT ?t WHERE { GRAPH <" + g + "> { ?s a ?t } }")) {
+                    typeIris.add(bs.getValue("t").stringValue());
                 }
-                for (BindingSet bs : select(connection, "SELECT DISTINCT ?p WHERE { GRAPH <" + g + "> { ?s ?p ?o } }")) {
-                    predicates.add(bs.getValue("p").stringValue());
+                for (BindingSet bs : selectRows(connection, "SELECT DISTINCT ?p WHERE { GRAPH <" + g + "> { ?s ?p ?o } }")) {
+                    predicateIris.add(bs.getValue("p").stringValue());
                 }
             }
         }
-        usedTypesCache = types;
-        usedPredicatesCache = predicates;
-        cacheProject = project;
+        cachedUsedTypeIris = typeIris;
+        cachedUsedPredicateIris = predicateIris;
+        cachedProjectName = project;
     }
 
     // =========================
     //  Types
     // =========================
 
-    public List<TypeCandidateDto> types() {
-        requireProject();
-        Map<String, String> prefixes = prefixes();
+    public List<TypeCandidateDto> listTypeCandidates() {
+        requireProjectOpen();
+        Map<String, String> namespaceByPrefix = namespaceByPrefix();
         Map<String, TypeCandidateDto> out = new LinkedHashMap<>();
-        definedTypes().forEach((iri, info) -> {
+        definedTypeByIri().forEach((iri, info) -> {
             TypeCandidateDto t = new TypeCandidateDto();
             t.iri = iri;
-            t.curie = MatchingConfigurationWriter.compact(iri, prefixes);
+            t.curie = MatchingConfigurationWriter.compactToCurie(iri, namespaceByPrefix);
             t.label = info[0];
             t.ontologyNamespace = info[1];
             t.isDefined = true;
             out.put(iri, t);
         });
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
-                String q = "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { GRAPH <" + s.graph().stringValue()
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : dataSourceDescriptorReader.listDataSourceDescriptors()) {
+                String q = "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { GRAPH <" + s.graphIri().stringValue()
                         + "> { ?s a ?t } FILTER(isIRI(?t)) } GROUP BY ?t";
-                for (BindingSet bs : select(connection, q)) {
+                for (BindingSet bs : selectRows(connection, q)) {
                     String iri = bs.getValue("t").stringValue();
                     TypeCandidateDto t = out.computeIfAbsent(iri, k -> {
                         TypeCandidateDto x = new TypeCandidateDto();
                         x.iri = k;
-                        x.curie = MatchingConfigurationWriter.compact(k, prefixes);
+                        x.curie = MatchingConfigurationWriter.compactToCurie(k, namespaceByPrefix);
                         return x;
                     });
-                    t.usageCountByDataSourceShortName.put(s.shortName(), longValue(bs.getValue("n")));
+                    t.usageCountByDataSourceShortName.put(s.shortName(), longValueOf(bs.getValue("n")));
                 }
             }
         }
         List<TypeCandidateDto> list = new ArrayList<>(out.values());
-        list.sort(Comparator.comparingLong((TypeCandidateDto t) -> -total(t.usageCountByDataSourceShortName)).thenComparing(t -> t.curie));
+        list.sort(Comparator.comparingLong((TypeCandidateDto t) -> -totalUsageCount(t.usageCountByDataSourceShortName)).thenComparing(t -> t.curie));
         return list;
     }
 
     /** IRI → [label, ontology namespace] of every class of the DefinedOntologies. */
-    private Map<String, String[]> definedTypes() {
+    private Map<String, String[]> definedTypeByIri() {
         Map<String, String[]> out = new LinkedHashMap<>();
         for (String ns : ontologyService.getOntologyParametersByNamespaceKey().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
@@ -171,29 +171,29 @@ public class MatchingVocabularyService {
     //  Predicates
     // =========================
 
-    public List<PredicateCandidateDto> predicates(List<String> typeIris) {
-        requireProject();
-        Map<String, String> prefixes = prefixes();
-        Set<String> types = expandTypes(typeIris, prefixes, true);
+    public List<PredicateCandidateDto> listPredicateCandidates(List<String> typeIris) {
+        requireProjectOpen();
+        Map<String, String> namespaceByPrefix = namespaceByPrefix();
+        Set<String> expandedTypeIris = expandTypeIris(typeIris, namespaceByPrefix, true);
         Map<String, PredicateCandidateDto> out = new LinkedHashMap<>();
         Map<String, long[]> lengths = new HashMap<>();          // predicate → [total length, literal count]
         Map<String, Map<String, Integer>> kinds = new HashMap<>();
 
-        if (!types.isEmpty()) {
+        if (!expandedTypeIris.isEmpty()) {
             try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-                for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
-                    String q = "SELECT ?s ?p ?o WHERE { GRAPH <" + s.graph().stringValue() + "> { ?s a ?t . VALUES ?t { "
-                            + values(types) + "} ?s ?p ?o } } LIMIT " + MAX_ROWS;
+                for (DataSourceDescriptorReader.DataSourceDescriptor s : dataSourceDescriptorReader.listDataSourceDescriptors()) {
+                    String q = "SELECT ?s ?p ?o WHERE { GRAPH <" + s.graphIri().stringValue() + "> { ?s a ?t . VALUES ?t { "
+                            + sparqlIriList(expandedTypeIris) + "} ?s ?p ?o } } LIMIT " + MAX_ROWS;
                     Map<String, Set<String>> subjects = new HashMap<>();
-                    for (BindingSet bs : select(connection, q)) {
+                    for (BindingSet bs : selectRows(connection, q)) {
                         String p = bs.getValue("p").stringValue();
                         if (p.equals(RDF.TYPE.stringValue())) continue;
                         Value o = bs.getValue("o");
                         subjects.computeIfAbsent(p, k -> new HashSet<>()).add(bs.getValue("s").stringValue());
-                        PredicateCandidateDto d = out.computeIfAbsent(p, k -> newPredicate(k, prefixes));
+                        PredicateCandidateDto d = out.computeIfAbsent(p, k -> newPredicateCandidate(k, namespaceByPrefix));
                         String kind = o instanceof IRI ? "iri"
-                                : o instanceof Literal l ? "literal:" + MatchingConfigurationWriter.compact(
-                                l.getDatatype().stringValue(), prefixes) : "other";
+                                : o instanceof Literal l ? "literal:" + MatchingConfigurationWriter.compactToCurie(
+                                l.getDatatype().stringValue(), namespaceByPrefix) : "other";
                         kinds.computeIfAbsent(p, k -> new HashMap<>()).merge(kind, 1, Integer::sum);
                         if (o instanceof Literal l) {
                             long[] acc = lengths.computeIfAbsent(p, k -> new long[2]);
@@ -201,7 +201,7 @@ public class MatchingVocabularyService {
                             acc[1]++;
                         }
                         if (d.sampleValues.size() < 3) {
-                            String sample = o instanceof Literal l ? l.getLabel() : MatchingConfigurationWriter.compact(o.stringValue(), prefixes);
+                            String sample = o instanceof Literal l ? l.getLabel() : MatchingConfigurationWriter.compactToCurie(o.stringValue(), namespaceByPrefix);
                             if (!d.sampleValues.contains(sample)) d.sampleValues.add(sample.length() > 80 ? sample.substring(0, 80) + "…" : sample);
                         }
                     }
@@ -217,16 +217,16 @@ public class MatchingVocabularyService {
         }
 
         // properties declared on these types (or their superclasses) by the DefinedOntologies
-        Set<String> domains = withAncestors(types);
+        Set<String> domains = withSuperclassIris(expandedTypeIris);
         for (String ns : ontologyService.getOntologyParametersByNamespaceKey().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
             if (schema == null || schema.getPropertyDefinitions() == null) continue;
             for (OntologyPropertyDto p : schema.getPropertyDefinitions()) {
                 if (p.getIri() == null || p.getDomainIri() == null || !domains.contains(p.getDomainIri())) continue;
                 PredicateCandidateDto d = out.computeIfAbsent(p.getIri(), k -> {
-                    PredicateCandidateDto x = newPredicate(k, prefixes);
+                    PredicateCandidateDto x = newPredicateCandidate(k, namespaceByPrefix);
                     x.kind = p.getKind() == PropertyKind.OBJECT_PROPERTY ? "iri"
-                            : p.getDatatypeIri() != null ? "literal:" + MatchingConfigurationWriter.compact(p.getDatatypeIri(), prefixes)
+                            : p.getDatatypeIri() != null ? "literal:" + MatchingConfigurationWriter.compactToCurie(p.getDatatypeIri(), namespaceByPrefix)
                             : "unknown";
                     return x;
                 });
@@ -234,25 +234,25 @@ public class MatchingVocabularyService {
                 if (d.label == null) d.label = p.getLabel();
             }
         }
-        for (PredicateCandidateDto d : out.values()) d.suggestedComparator = suggestComparator(d);
+        for (PredicateCandidateDto d : out.values()) d.suggestedComparator = suggestComparatorFor(d);
 
         List<PredicateCandidateDto> list = new ArrayList<>(out.values());
-        list.sort(Comparator.comparingLong((PredicateCandidateDto d) -> -total(d.usageCountByDataSourceShortName)).thenComparing(d -> d.curie));
+        list.sort(Comparator.comparingLong((PredicateCandidateDto d) -> -totalUsageCount(d.usageCountByDataSourceShortName)).thenComparing(d -> d.curie));
         return list;
     }
 
-    private static PredicateCandidateDto newPredicate(String iri, Map<String, String> prefixes) {
+    private static PredicateCandidateDto newPredicateCandidate(String iri, Map<String, String> namespaceByPrefix) {
         PredicateCandidateDto d = new PredicateCandidateDto();
         d.iri = iri;
-        d.curie = MatchingConfigurationWriter.compact(iri, prefixes);
+        d.curie = MatchingConfigurationWriter.compactToCurie(iri, namespaceByPrefix);
         return d;
     }
 
-    static String suggestComparator(PredicateCandidateDto d) {
+    static String suggestComparatorFor(PredicateCandidateDto d) {
         String kind = d.kind == null ? "unknown" : d.kind;
         if (kind.equals("iri")) return ComparatorKind.LINKED_ENTITY.jsonName();
         if (kind.startsWith("literal:")) {
-            String datatype = MatchingConfigurationLoader.expand(kind.substring("literal:".length()), Map.of());
+            String datatype = MatchingConfigurationLoader.expandCurie(kind.substring("literal:".length()), Map.of());
             if (DATE_TYPES.contains(datatype)) return ComparatorKind.DATE.jsonName();
             if (NUMBER_TYPES.contains(datatype)) return ComparatorKind.NUMBER.jsonName();
         }
@@ -265,35 +265,35 @@ public class MatchingVocabularyService {
     //  Coverage
     // =========================
 
-    public GroupCoverageDto coverage(CoverageRequest request) {
-        requireProject();
+    public GroupCoverageDto computeTypeGroupCoverage(CoverageRequest request) {
+        requireProjectOpen();
         if (request == null || request.group == null) throw new BadRequestException("A group is required.");
-        Map<String, String> prefixes = new LinkedHashMap<>(prefixes());
-        if (request.prefixes != null) prefixes.putAll(request.prefixes);
+        Map<String, String> namespaceByPrefix = new LinkedHashMap<>(namespaceByPrefix());
+        if (request.prefixes != null) namespaceByPrefix.putAll(request.prefixes);
         boolean subclasses = request.includeSubclasses == null || request.includeSubclasses;
-        Set<String> types = expandTypes(request.group.equivalentTypes, prefixes, subclasses);
+        Set<String> typeIris = expandTypeIris(request.group.equivalentTypes, namespaceByPrefix, subclasses);
         GroupCoverageDto out = new GroupCoverageDto();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : dataSourceDescriptorReader.listDataSourceDescriptors()) {
                 SourceCoverageDto sc = new SourceCoverageDto();
                 sc.dataSourceShortName = s.shortName();
-                String g = s.graph().stringValue();
-                if (!types.isEmpty()) {
-                    String typed = "GRAPH <" + g + "> { ?s a ?t . VALUES ?t { " + values(types) + "} }";
-                    sc.entityCount = count(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed + " }");
+                String g = s.graphIri().stringValue();
+                if (!typeIris.isEmpty()) {
+                    String typed = "GRAPH <" + g + "> { ?s a ?t . VALUES ?t { " + sparqlIriList(typeIris) + "} }";
+                    sc.entityCount = countResult(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed + " }");
                     if (request.group.concepts != null) {
                         for (Map.Entry<String, MatchingConceptDto> e : request.group.concepts.entrySet()) {
                             ConceptCoverageDto cc = new ConceptCoverageDto();
-                            List<String> predicates = new ArrayList<>();
+                            List<String> predicateIris = new ArrayList<>();
                             if (e.getValue() != null && e.getValue().predicates != null) {
                                 for (String p : e.getValue().predicates) {
-                                    String iri = MatchingConfigurationLoader.expand(p, prefixes);
-                                    if (MatchingConfigurationLoader.isAbsoluteIri(iri)) predicates.add(iri);
+                                    String iri = MatchingConfigurationLoader.expandCurie(p, namespaceByPrefix);
+                                    if (MatchingConfigurationLoader.isAbsoluteIri(iri)) predicateIris.add(iri);
                                 }
                             }
-                            if (!predicates.isEmpty() && sc.entityCount > 0) {
-                                cc.entitiesWithValue = count(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed
-                                        + " GRAPH <" + g + "> { ?s ?p ?o . VALUES ?p { " + values(new LinkedHashSet<>(predicates)) + "} } }");
+                            if (!predicateIris.isEmpty() && sc.entityCount > 0) {
+                                cc.entitiesWithValue = countResult(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed
+                                        + " GRAPH <" + g + "> { ?s ?p ?o . VALUES ?p { " + sparqlIriList(new LinkedHashSet<>(predicateIris)) + "} } }");
                                 cc.percent = Math.round(1000.0 * cc.entitiesWithValue / sc.entityCount) / 10.0;
                             }
                             sc.concepts.put(e.getKey(), cc);
@@ -310,21 +310,21 @@ public class MatchingVocabularyService {
     //  Helpers
     // =========================
 
-    private Map<String, String> prefixes() {
-        Map<String, String> out = new LinkedHashMap<>(MatchingConfigurationLoader.IMPLICIT_PREFIXES);
+    private Map<String, String> namespaceByPrefix() {
+        Map<String, String> out = new LinkedHashMap<>(MatchingConfigurationLoader.IMPLICIT_NAMESPACE_BY_PREFIX);
         try {
-            out.putAll(configurationService.currentConfiguration().prefixes);
+            out.putAll(matchingConfigurationService.currentConfigurationDto().prefixes);
         } catch (RuntimeException ignored) {
             // an unreadable project configuration: the implicit prefixes are enough here
         }
         return out;
     }
 
-    private Set<String> expandTypes(List<String> typeIris, Map<String, String> prefixes, boolean subclasses) {
+    private Set<String> expandTypeIris(List<String> typeIris, Map<String, String> namespaceByPrefix, boolean subclasses) {
         Set<String> out = new LinkedHashSet<>();
         if (typeIris == null) return out;
         for (String t : typeIris) {
-            String iri = MatchingConfigurationLoader.expand(t, prefixes);
+            String iri = MatchingConfigurationLoader.expandCurie(t, namespaceByPrefix);
             if (!MatchingConfigurationLoader.isAbsoluteIri(iri)) continue;
             if (subclasses) out.addAll(ontologyService.typeIriAndSubtypeIris(iri));
             else out.add(iri);
@@ -333,7 +333,7 @@ public class MatchingVocabularyService {
     }
 
     /** The types and every superclass known from the DefinedOntologies. */
-    private Set<String> withAncestors(Set<String> types) {
+    private Set<String> withSuperclassIris(Set<String> typeIris) {
         Map<String, List<String>> supers = new HashMap<>();
         for (String ns : ontologyService.getOntologyParametersByNamespaceKey().keySet()) {
             OntologySchemaDto schema = ontologyService.getOntologySchema(ns);
@@ -341,21 +341,21 @@ public class MatchingVocabularyService {
                 schema.getSuperclassIrisByClassIri().forEach((c, s) -> supers.computeIfAbsent(c, k -> new ArrayList<>()).addAll(s));
             }
         }
-        Set<String> out = new LinkedHashSet<>(types);
-        Deque<String> todo = new ArrayDeque<>(types);
+        Set<String> out = new LinkedHashSet<>(typeIris);
+        Deque<String> todo = new ArrayDeque<>(typeIris);
         while (!todo.isEmpty()) {
             for (String s : supers.getOrDefault(todo.pop(), List.of())) if (out.add(s)) todo.push(s);
         }
         return out;
     }
 
-    private static String values(Collection<String> iris) {
+    private static String sparqlIriList(Collection<String> iris) {
         StringBuilder sb = new StringBuilder();
         for (String i : iris) sb.append('<').append(i).append("> ");
         return sb.toString();
     }
 
-    private static List<BindingSet> select(RepositoryConnection connection, String q) {
+    private static List<BindingSet> selectRows(RepositoryConnection connection, String q) {
         List<BindingSet> out = new ArrayList<>();
         try (TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
             for (BindingSet bs : r) out.add(bs);
@@ -363,22 +363,22 @@ public class MatchingVocabularyService {
         return out;
     }
 
-    private static long count(RepositoryConnection connection, String q) {
-        List<BindingSet> rows = select(connection, q);
-        return rows.isEmpty() ? 0 : longValue(rows.get(0).getValue("n"));
+    private static long countResult(RepositoryConnection connection, String q) {
+        List<BindingSet> rows = selectRows(connection, q);
+        return rows.isEmpty() ? 0 : longValueOf(rows.get(0).getValue("n"));
     }
 
-    private static long longValue(Value v) {
+    private static long longValueOf(Value v) {
         return v instanceof Literal l ? l.longValue() : 0;
     }
 
-    private static long total(Map<String, Long> usage) {
+    private static long totalUsageCount(Map<String, Long> usage) {
         long n = 0;
         for (long v : usage.values()) n += v;
         return n;
     }
 
-    private static void requireProject() {
+    private static void requireProjectOpen() {
         if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
     }
 }

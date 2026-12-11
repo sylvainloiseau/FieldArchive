@@ -14,21 +14,21 @@ import java.util.*;
  */
 public final class MatchClusters {
 
-    public static final String IDENTICAL_PREFIX = "identical:";
+    public static final String IDENTICAL_IRI_EDGE_PREFIX = "identical:";
 
     /** One edge of a path: a link id or {@code identical:<iri>}, between two nodes. */
-    public record PathStep(String edgeId, EntityNode from, EntityNode to) {
-        public boolean isIdentical() {
-            return edgeId.startsWith(IDENTICAL_PREFIX);
+    public record PathStep(String edgeId, EntityNode fromNode, EntityNode toNode) {
+        public boolean isIdenticalIriEdge() {
+            return edgeId.startsWith(IDENTICAL_IRI_EDGE_PREFIX);
         }
     }
 
-    private record ClusterEdge(String id, EntityNode other) {}
+    private record ClusterEdge(String edgeId, EntityNode otherNode) {}
 
-    private final Map<EntityNode, EntityNode> parent = new HashMap<>();
-    private final Map<EntityNode, List<ClusterEdge>> adjacency = new HashMap<>();
+    private final Map<EntityNode, EntityNode> parentNodeByNode = new HashMap<>();
+    private final Map<EntityNode, List<ClusterEdge>> edgesByNode = new HashMap<>();
     private final Map<String, Set<EntityNode>> nodesByIri = new HashMap<>();
-    private Map<EntityNode, Set<EntityNode>> members;
+    private Map<EntityNode, Set<EntityNode>> clusterMembersByRoot;
 
     private MatchClusters() {}
 
@@ -46,42 +46,42 @@ public final class MatchClusters {
         identicalIris.forEach((iri, sources) -> {
             List<String> sorted = new ArrayList<>(new TreeSet<>(sources));
             for (int i = 1; i < sorted.size(); i++) {
-                c.addEdge(IDENTICAL_PREFIX + iri, new EntityNode(sorted.get(i - 1), iri), new EntityNode(sorted.get(i), iri));
+                c.addEdge(IDENTICAL_IRI_EDGE_PREFIX + iri, new EntityNode(sorted.get(i - 1), iri), new EntityNode(sorted.get(i), iri));
             }
         });
         return c;
     }
 
     private void addEdge(String id, EntityNode x, EntityNode y) {
-        adjacency.computeIfAbsent(x, k -> new ArrayList<>()).add(new ClusterEdge(id, y));
-        adjacency.computeIfAbsent(y, k -> new ArrayList<>()).add(new ClusterEdge(id, x));
+        edgesByNode.computeIfAbsent(x, k -> new ArrayList<>()).add(new ClusterEdge(id, y));
+        edgesByNode.computeIfAbsent(y, k -> new ArrayList<>()).add(new ClusterEdge(id, x));
         nodesByIri.computeIfAbsent(x.iri(), k -> new HashSet<>()).add(x);
         nodesByIri.computeIfAbsent(y.iri(), k -> new HashSet<>()).add(y);
         union(x, y);
-        members = null;
+        clusterMembersByRoot = null;
     }
 
-    private EntityNode find(EntityNode n) {
-        EntityNode p = parent.get(n);
+    private EntityNode findRoot(EntityNode n) {
+        EntityNode p = parentNodeByNode.get(n);
         if (p == null) return n;
-        EntityNode root = find(p);
-        parent.put(n, root);
+        EntityNode root = findRoot(p);
+        parentNodeByNode.put(n, root);
         return root;
     }
 
     private void union(EntityNode x, EntityNode y) {
-        EntityNode rx = find(x), ry = find(y);
-        if (!rx.equals(ry)) parent.put(rx, ry);
+        EntityNode rx = findRoot(x), ry = findRoot(y);
+        if (!rx.equals(ry)) parentNodeByNode.put(rx, ry);
     }
 
-    private Map<EntityNode, Set<EntityNode>> members() {
-        if (members == null) {
-            members = new HashMap<>();
-            for (EntityNode n : adjacency.keySet()) {
-                members.computeIfAbsent(find(n), k -> new LinkedHashSet<>()).add(n);
+    private Map<EntityNode, Set<EntityNode>> clusterMembersByRoot() {
+        if (clusterMembersByRoot == null) {
+            clusterMembersByRoot = new HashMap<>();
+            for (EntityNode n : edgesByNode.keySet()) {
+                clusterMembersByRoot.computeIfAbsent(findRoot(n), k -> new LinkedHashSet<>()).add(n);
             }
         }
-        return members;
+        return clusterMembersByRoot;
     }
 
     // =========================
@@ -90,63 +90,63 @@ public final class MatchClusters {
 
     /** The nodes of {@code n}'s cluster, {@code n} included. */
     public Set<EntityNode> clusterOf(EntityNode n) {
-        Set<EntityNode> m = members().get(find(n));
+        Set<EntityNode> m = clusterMembersByRoot().get(findRoot(n));
         return m != null ? Collections.unmodifiableSet(m) : Set.of(n);
     }
 
-    public boolean sameCluster(EntityNode x, EntityNode y) {
-        return x.equals(y) || find(x).equals(find(y));
+    public boolean areInSameCluster(EntityNode x, EntityNode y) {
+        return x.equals(y) || findRoot(x).equals(findRoot(y));
     }
 
     /** The node of {@code n}'s cluster belonging to {@code dataSource}, if any. */
-    public Optional<EntityNode> memberIn(EntityNode n, String dataSource) {
+    public Optional<EntityNode> nodeOfSameClusterIn(EntityNode n, String dataSource) {
         for (EntityNode m : clusterOf(n)) {
-            if (m.dataSource().equals(dataSource)) return Optional.of(m);
+            if (m.dataSourceShortName().equals(dataSource)) return Optional.of(m);
         }
         return Optional.empty();
     }
 
     /** Whether two IRIs denote the same entity: equal, or in the same cluster through any of their nodes. */
-    public boolean sameEntity(String iri1, String iri2) {
+    public boolean denoteSameEntity(String iri1, String iri2) {
         if (iri1.equals(iri2)) return true;
         Set<EntityNode> n1 = nodesByIri.get(iri1);
         Set<EntityNode> n2 = nodesByIri.get(iri2);
         if (n1 == null || n2 == null) return false;
-        EntityNode root = find(n1.iterator().next());
-        for (EntityNode n : n2) if (find(n).equals(root)) return true;
+        EntityNode root = findRoot(n1.iterator().next());
+        for (EntityNode n : n2) if (findRoot(n).equals(root)) return true;
         return false;
     }
 
     /** Clusters with at least {@code minSize} nodes. */
-    public List<Set<EntityNode>> clusters(int minSize) {
+    public List<Set<EntityNode>> clustersOfMinimumSize(int minSize) {
         List<Set<EntityNode>> out = new ArrayList<>();
-        for (Set<EntityNode> m : members().values()) if (m.size() >= minSize) out.add(m);
+        for (Set<EntityNode> m : clusterMembersByRoot().values()) if (m.size() >= minSize) out.add(m);
         return out;
     }
 
     /** Shortest path between two nodes of the same cluster (empty if they are not connected). */
-    public List<PathStep> path(EntityNode from, EntityNode to) {
-        if (from.equals(to) || !sameCluster(from, to)) return List.of();
+    public List<PathStep> shortestPath(EntityNode from, EntityNode to) {
+        if (from.equals(to) || !areInSameCluster(from, to)) return List.of();
         Map<EntityNode, PathStep> reachedBy = new HashMap<>();
         Deque<EntityNode> queue = new ArrayDeque<>(List.of(from));
         Set<EntityNode> seen = new HashSet<>(List.of(from));
         while (!queue.isEmpty()) {
             EntityNode n = queue.poll();
             if (n.equals(to)) break;
-            List<ClusterEdge> edges = new ArrayList<>(adjacency.getOrDefault(n, List.of()));
-            edges.sort(Comparator.comparing(ClusterEdge::id));     // deterministic paths
+            List<ClusterEdge> edges = new ArrayList<>(edgesByNode.getOrDefault(n, List.of()));
+            edges.sort(Comparator.comparing(ClusterEdge::edgeId));     // deterministic paths
             for (ClusterEdge e : edges) {
-                if (seen.add(e.other())) {
-                    reachedBy.put(e.other(), new PathStep(e.id(), n, e.other()));
-                    queue.add(e.other());
+                if (seen.add(e.otherNode())) {
+                    reachedBy.put(e.otherNode(), new PathStep(e.edgeId(), n, e.otherNode()));
+                    queue.add(e.otherNode());
                 }
             }
         }
-        LinkedList<PathStep> path = new LinkedList<>();
-        for (EntityNode n = to; reachedBy.containsKey(n); n = reachedBy.get(n).from()) {
-            path.addFirst(reachedBy.get(n));
+        LinkedList<PathStep> pathSteps = new LinkedList<>();
+        for (EntityNode n = to; reachedBy.containsKey(n); n = reachedBy.get(n).fromNode()) {
+            pathSteps.addFirst(reachedBy.get(n));
         }
-        return path;
+        return pathSteps;
     }
 
     // =========================
@@ -160,19 +160,19 @@ public final class MatchClusters {
      * @param rejected       the REJECTED links to respect
      * @param ignoredLinkId  a rejected link not to count (the link being accepted itself), or null
      */
-    public List<String> mergeViolations(EntityNode a, EntityNode b, Collection<? extends MatchLink> rejected, String ignoredLinkId) {
+    public List<String> invariantViolationsOfLinking(EntityNode a, EntityNode b, Collection<? extends MatchLink> rejected, String ignoredLinkId) {
         List<String> out = new ArrayList<>();
-        if (a.dataSource().equals(b.dataSource())) {
-            out.add("Both entities belong to the data source \"" + a.dataSource() + "\".");
+        if (a.dataSourceShortName().equals(b.dataSourceShortName())) {
+            out.add("Both entities belong to the data source \"" + a.dataSourceShortName() + "\".");
             return out;
         }
-        if (sameCluster(a, b)) return out;
+        if (areInSameCluster(a, b)) return out;
         Set<EntityNode> ca = clusterOf(a), cb = clusterOf(b);
         for (EntityNode x : ca) {
             for (EntityNode y : cb) {
-                if (x.dataSource().equals(y.dataSource()) && !x.iri().equals(y.iri())) {
+                if (x.dataSourceShortName().equals(y.dataSourceShortName()) && !x.iri().equals(y.iri())) {
                     out.add(x + " and " + y + " would both be the same entity, but they belong to the same data source \""
-                            + x.dataSource() + "\".");
+                            + x.dataSourceShortName() + "\".");
                 }
             }
         }
@@ -187,11 +187,11 @@ public final class MatchClusters {
     }
 
     /** Inconsistencies present in the current links (possible after a sync or an identical IRI). */
-    public List<ConflictDto> conflicts(Collection<? extends MatchLink> links) {
+    public List<ConflictDto> conflictsIn(Collection<? extends MatchLink> links) {
         List<ConflictDto> out = new ArrayList<>();
-        for (Set<EntityNode> cluster : clusters(2)) {
+        for (Set<EntityNode> cluster : clustersOfMinimumSize(2)) {
             Map<String, Set<EntityNode>> bySource = new TreeMap<>();
-            for (EntityNode n : cluster) bySource.computeIfAbsent(n.dataSource(), k -> new LinkedHashSet<>()).add(n);
+            for (EntityNode n : cluster) bySource.computeIfAbsent(n.dataSourceShortName(), k -> new LinkedHashSet<>()).add(n);
             bySource.forEach((source, nodes) -> {
                 if (nodes.size() > 1) {
                     ConflictDto c = new ConflictDto();
@@ -210,7 +210,7 @@ public final class MatchClusters {
             });
         }
         for (MatchLink l : links) {
-            if (l.status == MatchStatus.REJECTED && sameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
+            if (l.status == MatchStatus.REJECTED && areInSameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
                 ConflictDto c = new ConflictDto();
                 c.kind = "REJECTED_INSIDE_CLUSTER";
                 c.nodes.add(l.entityA);

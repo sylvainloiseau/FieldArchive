@@ -10,8 +10,8 @@ public final class ProposalSelection {
 
     public static final Comparator<PairScore> BEST_FIRST = Comparator
             .comparingDouble(PairScore::score).reversed()
-            .thenComparing(s -> s.pair().a().iri())
-            .thenComparing(s -> s.pair().b().iri());
+            .thenComparing(s -> s.candidatePair().profileA().iri())
+            .thenComparing(s -> s.candidatePair().profileB().iri());
 
     private ProposalSelection() {}
 
@@ -25,8 +25,8 @@ public final class ProposalSelection {
         Map<EntityNode, Integer> rank = new HashMap<>();
         List<PairScore> out = new ArrayList<>();
         for (PairScore s : sorted) {
-            int ra = rank.merge(s.pair().a().node(), 1, Integer::sum);
-            int rb = rank.merge(s.pair().b().node(), 1, Integer::sum);
+            int ra = rank.merge(s.candidatePair().profileA().node(), 1, Integer::sum);
+            int rb = rank.merge(s.candidatePair().profileB().node(), 1, Integer::sum);
             if (ra <= maxPerEntity || rb <= maxPerEntity) out.add(s);
         }
         return out;

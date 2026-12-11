@@ -18,26 +18,26 @@ public class MatchingFileStore {
 
     public static final String FILE_NAME = "data_matching.json";
 
-    private final ProjectJsonFile<MatchingFile> file;
+    private final ProjectJsonFile<MatchingFile> matchingJsonFile;
 
     public MatchingFileStore(ApplicationConfigurationDirectory applicationConfigurationDirectory) {
-        this.file = new ProjectJsonFile<>(applicationConfigurationDirectory, FILE_NAME, MatchingFile.class, MatchingFile::new);
+        this.matchingJsonFile = new ProjectJsonFile<>(applicationConfigurationDirectory, FILE_NAME, MatchingFile.class, MatchingFile::new);
     }
 
-    public MatchingFile read(String projectName) {
-        MatchingFile f = file.read(projectName);
+    public MatchingFile readMatchingFile(String projectName) {
+        MatchingFile f = matchingJsonFile.read(projectName);
         if (f.links == null) f.links = new ArrayList<>();
         if (f.runs == null) f.runs = new java.util.LinkedHashMap<>();
         f.links.removeIf(l -> l == null || l.entityA == null || l.entityB == null || l.status == null);
         return f;
     }
 
-    public void write(String projectName, MatchingFile f) {
-        file.write(projectName, f);
+    public void writeMatchingFile(String projectName, MatchingFile f) {
+        matchingJsonFile.write(projectName, f);
     }
 
-    public String lastWarning() {
-        return file.lastUnreadableFileWarning();
+    public String lastUnreadableFileWarning() {
+        return matchingJsonFile.lastUnreadableFileWarning();
     }
 
     // =========================
@@ -46,22 +46,22 @@ public class MatchingFileStore {
 
     /** Key of an unordered pair of nodes (the canonical order is applied). */
     public static String nodePairKey(EntityNode x, EntityNode y) {
-        boolean swap = x.dataSource().compareTo(y.dataSource()) > 0
-                || x.dataSource().equals(y.dataSource()) && x.iri().compareTo(y.iri()) > 0;
+        boolean swap = x.dataSourceShortName().compareTo(y.dataSourceShortName()) > 0
+                || x.dataSourceShortName().equals(y.dataSourceShortName()) && x.iri().compareTo(y.iri()) > 0;
         EntityNode a = swap ? y : x, b = swap ? x : y;
-        return a.dataSource() + "\u0000" + a.iri() + "\u0000" + b.dataSource() + "\u0000" + b.iri();
+        return a.dataSourceShortName() + "\u0000" + a.iri() + "\u0000" + b.dataSourceShortName() + "\u0000" + b.iri();
     }
 
     public static String nodePairKey(MatchLink l) {
         return nodePairKey(EntityNode.of(l.entityA), EntityNode.of(l.entityB));
     }
 
-    public static SourcePair pairOf(MatchLink l) {
+    public static SourcePair sourcePairOf(MatchLink l) {
         return SourcePair.of(l.entityA.dataSourceShortName, l.entityB.dataSourceShortName);
     }
 
     /** Puts {@code a} and {@code b} in the canonical order of their pair. */
-    public static void canonicalize(MatchLink l) {
+    public static void putNodesInSourcePairOrder(MatchLink l) {
         if (l.entityA.dataSourceShortName.compareTo(l.entityB.dataSourceShortName) > 0) {
             EntityNodeDto swap = l.entityA;
             l.entityA = l.entityB;
@@ -69,11 +69,11 @@ public class MatchingFileStore {
         }
     }
 
-    public static Optional<MatchLink> find(MatchingFile f, String linkId) {
+    public static Optional<MatchLink> findLinkById(MatchingFile f, String linkId) {
         return f.links.stream().filter(l -> l.id.equals(linkId)).findFirst();
     }
 
-    public static Optional<MatchLink> findByNodes(MatchingFile f, EntityNode x, EntityNode y) {
+    public static Optional<MatchLink> findLinkByNodes(MatchingFile f, EntityNode x, EntityNode y) {
         String key = nodePairKey(x, y);
         return f.links.stream().filter(l -> nodePairKey(l).equals(key)).findFirst();
     }

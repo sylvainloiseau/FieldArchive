@@ -18,28 +18,28 @@ import java.util.*;
 @Component
 public class IdenticalIriFinder {
 
-    private final DataSourceDescriptorReader catalog;
-    private Map<String, Set<String>> cache;
-    private String cachedProject;
+    private final DataSourceDescriptorReader dataSourceDescriptorReader;
+    private Map<String, Set<String>> cachedDataSourceShortNamesByIri;
+    private String cachedProjectName;
 
-    public IdenticalIriFinder(DataSourceDescriptorReader catalog) {
-        this.catalog = catalog;
+    public IdenticalIriFinder(DataSourceDescriptorReader dataSourceDescriptorReader) {
+        this.dataSourceDescriptorReader = dataSourceDescriptorReader;
     }
 
     @EventListener
-    public synchronized void onDataChanged(ProjectDataChangedEvent event) {
-        cache = null;
+    public synchronized void onProjectDataChanged(ProjectDataChangedEvent event) {
+        cachedDataSourceShortNamesByIri = null;
     }
 
     /** IRI → short names of the data sources in which it is a subject (two or more). */
-    public synchronized Map<String, Set<String>> identicalIris() {
+    public synchronized Map<String, Set<String>> dataSourceShortNamesByIdenticalIri() {
         String project = ProjectContext.getOpenProjectName();
-        if (cache != null && Objects.equals(project, cachedProject)) return cache;
+        if (cachedDataSourceShortNamesByIri != null && Objects.equals(project, cachedProjectName)) return cachedDataSourceShortNamesByIri;
         Map<String, String> graphToSource = new HashMap<>();
         StringBuilder values = new StringBuilder();
-        for (DataSourceDescriptorReader.DataSourceDescriptor ds : catalog.list()) {
-            graphToSource.put(ds.graph().stringValue(), ds.shortName());
-            values.append('<').append(ds.graph().stringValue()).append("> ");
+        for (DataSourceDescriptorReader.DataSourceDescriptor ds : dataSourceDescriptorReader.listDataSourceDescriptors()) {
+            graphToSource.put(ds.graphIri().stringValue(), ds.shortName());
+            values.append('<').append(ds.graphIri().stringValue()).append("> ");
         }
         Map<String, Set<String>> out = new HashMap<>();
         if (graphToSource.size() >= 2) {
@@ -58,8 +58,8 @@ public class IdenticalIriFinder {
                 if (sources.size() > 1) out.put(iri, sources);
             });
         }
-        cache = out;
-        cachedProject = project;
+        cachedDataSourceShortNamesByIri = out;
+        cachedProjectName = project;
         return out;
     }
 }

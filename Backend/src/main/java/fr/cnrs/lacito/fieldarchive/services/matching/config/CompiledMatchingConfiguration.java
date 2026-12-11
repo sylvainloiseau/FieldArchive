@@ -12,19 +12,19 @@ import java.util.Set;
  * {@link MatchingConfigurationDto} by {@link MatchingConfigurationLoader#compile}.
  */
 public record CompiledMatchingConfiguration(MatchingDefaults defaults,
-                                    List<TypeGroup> groups,
-                                    String hash,
-                                    MatchingConfigurationDto source) {
+                                    List<TypeGroup> typeGroups,
+                                    String configurationHash,
+                                    MatchingConfigurationDto configurationDto) {
 
-    public Optional<TypeGroup> group(String id) {
-        return groups.stream().filter(g -> g.id().equals(id)).findFirst();
+    public Optional<TypeGroup> typeGroup(String id) {
+        return typeGroups.stream().filter(g -> g.id().equals(id)).findFirst();
     }
 
     /** Every predicate of every concept, in configuration order. */
-    public Set<String> allPredicates() {
+    public Set<String> allPredicateIris() {
         Set<String> out = new LinkedHashSet<>();
-        for (TypeGroup g : groups) {
-            for (MatchingConcept c : g.concepts()) out.addAll(c.predicates());
+        for (TypeGroup g : typeGroups) {
+            for (MatchingConcept c : g.concepts()) out.addAll(c.predicateIris());
         }
         return out;
     }

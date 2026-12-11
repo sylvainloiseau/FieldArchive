@@ -120,7 +120,7 @@ class MatchingServiceScenarioTest {
     }
 
     void act(MatchLinkDto l, LinkAction action) {
-        service.changeLinkStatus(l.id, action, null, false);
+        service.applyLinkAction(l.id, action, null, false);
     }
 
     long sameAsTriples() {
@@ -184,7 +184,7 @@ class MatchingServiceScenarioTest {
         run("archive", "gramps");
         MatchLinkDto a1p002 = proposal("archive", "gramps", "A1|P002");
         assertThat(a1p002.score).isCloseTo(0.94, within(0.0001));
-        LinkChangeResultDto r = service.changeLinkStatus(a1p002.id, LinkAction.ACCEPT, null, false);
+        LinkChangeResultDto r = service.applyLinkAction(a1p002.id, LinkAction.ACCEPT, null, false);
 
         assertThat(r.inferredAdded).hasSize(1);
         MatchLinkDto inferred = r.inferredAdded.get(0);
@@ -201,15 +201,15 @@ class MatchingServiceScenarioTest {
         assertThatThrownBy(() -> act(inferred, LinkAction.REJECT)).isInstanceOf(ConflictException.class);
 
         // undo: dry run first, then apply
-        LinkChangeResultDto dry = service.changeLinkStatus(a1p002.id, LinkAction.UNDO, null, true);
+        LinkChangeResultDto dry = service.applyLinkAction(a1p002.id, LinkAction.UNDO, null, true);
         assertThat(dry.wasApplied).isFalse();
         assertThat(dry.inferredRemoved).hasSize(1);
         assertThat(links("archive", "tropy", MatchStatus.INFERRED)).hasSize(1);   // nothing changed yet
-        service.changeLinkStatus(a1p002.id, LinkAction.UNDO, null, false);
+        service.applyLinkAction(a1p002.id, LinkAction.UNDO, null, false);
         assertThat(links("archive", "tropy", MatchStatus.INFERRED)).isEmpty();
         assertThat(sameAsTriples()).isEqualTo(4);
 
-        SourcePairOverviewDto archiveTropy = service.getOverview().sourcePairs.stream()
+        SourcePairOverviewDto archiveTropy = service.getMatchingOverview().sourcePairs.stream()
                 .filter(p -> p.sourcePairKey.equals("archive⇄tropy")).findFirst().orElseThrow();
         assertThat(archiveTropy.staleReasons).contains("decisionsRevoked");
     }
@@ -265,7 +265,7 @@ class MatchingServiceScenarioTest {
         assertThat(manual.status).isEqualTo(MatchStatus.MANUAL);
         assertThat(manual.entityA.dataSourceShortName).isEqualTo("gramps");     // canonical order
         assertThat(manual.typeGroupId).isEqualTo("person");
-        service.changeLinkStatus(manual.id, LinkAction.UNDO, null, false);
+        service.applyLinkAction(manual.id, LinkAction.UNDO, null, false);
         assertThat(links("gramps", "tropy", MatchStatus.MANUAL)).isEmpty();
     }
 
@@ -277,8 +277,8 @@ class MatchingServiceScenarioTest {
             var valueFactory = SimpleValueFactory.getInstance();
             connection.remove(valueFactory.createIRI("http://gramps.local/P002"), null, null, valueFactory.createIRI("urn:datasource:gramps"));
         }
-        identicalIriFinder.onDataChanged(new ProjectDataChangedEvent(PROJECT));
-        service.onDataChanged(new ProjectDataChangedEvent(PROJECT));
+        identicalIriFinder.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT));
+        service.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT));
         MatchLinkDto accepted = links("gramps", "tropy", MatchStatus.ACCEPTED).stream()
                 .filter(l -> local(l.entityA.iri).equals("P002")).findFirst().orElseThrow();
         assertThat(accepted.isOrphanA).isTrue();
@@ -300,12 +300,12 @@ class MatchingServiceScenarioTest {
     @Test
     void aConfigurationChangeMakesPairsStale() {
         run("gramps", "tropy");
-        SourcePairOverviewDto before = service.getOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
+        SourcePairOverviewDto before = service.getMatchingOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
         assertThat(before.staleReasons).doesNotContain("configurationChanged");
-        var dto = configurationService.currentConfiguration();
+        var dto = configurationService.currentConfigurationDto();
         dto.defaults.threshold = 0.8;
-        configurationService.save(dto);
-        SourcePairOverviewDto after = service.getOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
+        configurationService.saveConfiguration(dto);
+        SourcePairOverviewDto after = service.getMatchingOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
         assertThat(after.staleReasons).contains("configurationChanged");
     }
 }
