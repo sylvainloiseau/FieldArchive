@@ -386,3 +386,48 @@ follow the kind of screen they are:
 | Dialog (opened with `MatDialog`) | ends with `-dialog` / `DialogComponent`, named after the dialog above | `type-selector-dialog`, `PropertySelectorDialogComponent` |
 | Part of a page | no suffix, or one saying what it is (`-list`, `-panel`, `-editor`, `-input`, `-badge`) | `entity-list`, `matching-review-panel`, `type-group-editor` |
 | Both a page and a dialog | no suffix | `file-viewer` |
+
+### Backend
+
+The backend follows the same principle (plan: `.claude/plans/backend-naming.md`). Classes:
+
+| Kind | Rule |
+|---|---|
+| REST controller | `<Area>Controller`, named after its root path (`/projects` → `ProjectController`) |
+| Spring service doing RDF4J or file work | `<Concept>Service`, named after a concept of this glossary |
+| Class reading and writing one project file | `<content of the file>Store` (`ApiKeyStore`) |
+| Stateless helper | a noun saying what it does: `…Loader`, `…Writer`, `…Validator`, `…Extractor`, `…Resolver`, `…Builder` |
+| Response / request body | `…Dto` / `…Request`, see *HTTP contract* in `CLAUDE.md` |
+| Nested record or enum | named after its concept, never `Result`, `Info`, `Data`, `Ctx`, or a bare `Kind` / `Status` |
+| Exception | `…Exception`, in the package `exception` |
+| Prefixes | no `Rdf`, `Nl`, `Builtin` prefix unless it tells two classes of one concept apart (`RdfFileImporter` / `PluginImporter`) |
+
+Variables, fields and parameters are named after what they hold:
+
+| What it holds | Name | Never |
+|---|---|---|
+| An IRI as a string | `…Iri` (`typeIri`), `…Iris` for a collection | `uri`, `url`, `key`, `type` |
+| A named graph (RDF4J `IRI`) | `…Graph` (`internalGraph`, `metadataGraph`); helpers returning one end with `Ctx()` (`projectPropertyGraphCtx`) | `ctx` for a variable |
+| The subject describing a data source in the metadata graph | `…Descriptor` (`internalDataSourceDescriptor`) | `ds` |
+| A data source's short name | `dataSourceShortName` (`…A` / `…B` for the two sides of a source pair) | `dataSource`, `source`, `name` |
+| A project's name | `projectName` | `project`, `name` |
+| Internal / external | `dataSourceKind` (`DataSourceKind`); the stored literal `storedKind` | `type` |
+| An entity's *name* | `name`; with its fallbacks (*display name*) `displayName` | `label`, which is kept for `rdfs:label` and for labels shown in the UI |
+| A namespace | `namespace`; without its trailing `#` / `/` `normalizedNamespace`; as written in `configuration.json` `namespaceKey` | `prefix` |
+| A CURIE prefix → namespace map | `namespaceByPrefix` | `prefixes` |
+| A project's IRI prefix | `iriPrefix` | `prefix` alone |
+| A map | `<value>By<key>` (`graphIriByDataSourceShortName`) | `byName`, `cache`, `map` |
+| A number of things | `…Count` | a plural noun (`subjects`) |
+| A boolean | `is…`, `has…`, `are…`, `was…`, `can…` | a noun (`iri`, `plugin`, `local`) |
+| A duration | with its unit (`…Seconds`, `…InMilliseconds`) | `started`, `deadline` alone |
+| An agent | `agentId` | `provider` |
+| Constants | `UPPER_SNAKE_CASE`: `JSON_MAPPER`, `VALUE_FACTORY`, `LOGGER` | `JSON`, `vf`, `log` |
+| Connections, statements, loop variables | `connection`, `statement`, the element's name (`link`, `profile`) | one letter, except `i` / `j` indexes and one-line lambdas |
+
+One word, one meaning: `ctx` is not used for variables (it meant a named graph, a domain class,
+a comparison context and a request context); `prefix` is a CURIE prefix only; `type` is an
+`rdf:type` class only; `key` is a composed map key only (`sourcePairKey`), never an IRI, a UUID
+or a concept name. Methods: `get…` for one thing that must exist, `find…` for one that may not,
+`list…` for a collection, `…Of(x)` for a derived value, `to…` for a conversion, `require…` /
+`validate…` for checks that throw, `on<Event>` for event listeners; an overload only for the same
+operation on two representations of the same input.
