@@ -24,16 +24,16 @@ import java.util.Set;
  */
 public final class EntityProfileLoader {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     private EntityProfileLoader() {}
 
-    public static EntityProfiles loadProfiles(RepositoryConnection conn, String dataSource, IRI graph,
+    public static EntityProfiles loadProfiles(RepositoryConnection connection, String dataSource, IRI graph,
                                               CompiledMatchingConfiguration configuration) {
         EntityProfiles out = new EntityProfiles(dataSource);
         Map<String, EntityProfile> byIri = new HashMap<>();
 
-        try (RepositoryResult<Statement> st = conn.getStatements(null, RDF.TYPE, null, false, graph)) {
+        try (RepositoryResult<Statement> st = connection.getStatements(null, RDF.TYPE, null, false, graph)) {
             for (Statement s : st) {
                 if (s.getSubject() instanceof IRI subject && s.getObject() instanceof IRI type) {
                     byIri.computeIfAbsent(subject.stringValue(), k -> new EntityProfile(new EntityNode(dataSource, k)))
@@ -42,7 +42,7 @@ public final class EntityProfileLoader {
             }
         }
         for (String predicate : predicatesToRead(configuration)) {
-            try (RepositoryResult<Statement> st = conn.getStatements(null, vf.createIRI(predicate), null, false, graph)) {
+            try (RepositoryResult<Statement> st = connection.getStatements(null, VALUE_FACTORY.createIRI(predicate), null, false, graph)) {
                 for (Statement s : st) {
                     if (s.getSubject() instanceof IRI subject) {
                         byIri.computeIfAbsent(subject.stringValue(), k -> new EntityProfile(new EntityNode(dataSource, k)))
@@ -61,12 +61,12 @@ public final class EntityProfileLoader {
     }
 
     /** One entity's profile in one graph, or null when the graph says nothing about it. */
-    public static EntityProfile loadProfile(RepositoryConnection conn, String dataSource, IRI graph, String iri,
+    public static EntityProfile loadProfile(RepositoryConnection connection, String dataSource, IRI graph, String iri,
                                             CompiledMatchingConfiguration configuration) {
-        IRI subject = vf.createIRI(iri);
-        if (!conn.hasStatement(subject, null, null, false, graph)) return null;
+        IRI subject = VALUE_FACTORY.createIRI(iri);
+        if (!connection.hasStatement(subject, null, null, false, graph)) return null;
         EntityProfile p = new EntityProfile(new EntityNode(dataSource, iri));
-        try (RepositoryResult<Statement> st = conn.getStatements(subject, null, null, false, graph)) {
+        try (RepositoryResult<Statement> st = connection.getStatements(subject, null, null, false, graph)) {
             Set<String> wanted = predicatesToRead(configuration);
             for (Statement s : st) {
                 String predicate = s.getPredicate().stringValue();

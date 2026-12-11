@@ -34,9 +34,9 @@ import java.util.stream.Collectors;
 @Service
 public class OntologyService {
 
-    private static final Logger log = LoggerFactory.getLogger(OntologyService.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(OntologyService.class);
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     /**
      * Parses an ontology file from the classpath, guessing the RDF format from its file name.
@@ -60,11 +60,11 @@ public class OntologyService {
         try (InputStream is = resource.getInputStream()) {
             return Optional.of(Rio.parse(is, normalizeNamespace(namespace), format));
         } catch (RDFParseException e) {
-            log.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", classpathFile,
+            LOGGER.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", classpathFile,
                     format.getName(), e.getLineNumber(), e.getColumnNumber(), e.getMessage(), owlXmlHint(resource));
             return Optional.empty();
         } catch (Exception e) {
-            log.warn("Ontology file '{}' could not be read: {}", classpathFile, e.getMessage());
+            LOGGER.warn("Ontology file '{}' could not be read: {}", classpathFile, e.getMessage());
             return Optional.empty();
         }
     }
@@ -157,10 +157,10 @@ public class OntologyService {
 
         List<String> types = new ArrayList<>();
 
-        try (RepositoryConnection conn =
+        try (RepositoryConnection connection =
                      ProjectContext.getOpenProjectRepository().getConnection()) {
 
-            TupleQuery tupleQuery = conn.prepareTupleQuery(query);
+            TupleQuery tupleQuery = connection.prepareTupleQuery(query);
 
             try (TupleQueryResult result = tupleQuery.evaluate()) {
 

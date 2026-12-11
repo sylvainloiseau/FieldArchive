@@ -26,23 +26,23 @@ import java.util.Set;
 @Component
 public class InternalDataBookkeeping {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     public static final String DCTERMS_CREATED = "http://purl.org/dc/terms/created";
     public static final String DCTERMS_MODIFIED = "http://purl.org/dc/terms/modified";
 
-    private IRI pCreated() { return vf.createIRI(DCTERMS_CREATED); }
-    private IRI pModified() { return vf.createIRI(DCTERMS_MODIFIED); }
+    private IRI pCreated() { return VALUE_FACTORY.createIRI(DCTERMS_CREATED); }
+    private IRI pModified() { return VALUE_FACTORY.createIRI(DCTERMS_MODIFIED); }
 
     /** Refreshes the internal data source's modification date. */
     public void touchInternalDataSource(RepositoryConnection conn) {
-        IRI ctxMeta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
+        IRI ctxMeta = VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
         IRI ds = DataSourceService.internalDataSourceDescriptor(conn);
         if (ds == null) return;
 
         String now = OffsetDateTime.now().toString();
         conn.remove(ds, pModified(), null, ctxMeta);
-        conn.add(ds, pModified(), vf.createLiteral(now), ctxMeta);
+        conn.add(ds, pModified(), VALUE_FACTORY.createLiteral(now), ctxMeta);
     }
 
     /**
@@ -57,7 +57,7 @@ public class InternalDataBookkeeping {
                             Set<Resource> changedSubjects, Set<Resource> existedBefore) {
         if (changedSubjects.isEmpty()) return;
 
-        Literal now = vf.createLiteral(Instant.now().toString(), XSD.DATETIME);
+        Literal now = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
         for (Resource s : changedSubjects) {
             if (!(s instanceof IRI subject)) continue;
             boolean existsNow = conn.hasStatement(subject, null, null, false, internalCtx);

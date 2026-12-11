@@ -28,32 +28,32 @@ import java.util.List;
 
 @Service
 public class RicoOntologyGraphService {
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
     private static final String RICO_LABEL = "RIC-O";
     private static final String RICO_RESOURCE_PATH = "ontologies/rico.rdf";
 
     private IRI metaCtx() {
-        return vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
+        return VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
     }
 
     private IRI ricoCtx() {
-        return vf.createIRI(NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI);
+        return VALUE_FACTORY.createIRI(NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI);
     }
 
     private IRI ontologyType() {
-        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "OntologyNamespace");
+        return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "OntologyNamespace");
     }
 
     private IRI pGraph() {
-        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "graph");
+        return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "graph");
     }
 
     private IRI pBuiltIn() {
-        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "builtIn");
+        return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "builtIn");
     }
 
     private IRI ricoOntologyIri() {
-        return vf.createIRI(RdfNamespaces.RICO_NAMESPACE);
+        return VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE);
     }
 
     private void requireProjectOpen() {
@@ -65,31 +65,31 @@ public class RicoOntologyGraphService {
     public void ensureRicoLoaded() {
         requireProjectOpen();
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             IRI ctxMeta = metaCtx();
             IRI ctxRico = ricoCtx();
             IRI rico = ricoOntologyIri();
 
-            boolean graphLoaded = conn.hasStatement(null, null, null, false, ctxRico);
+            boolean graphLoaded = connection.hasStatement(null, null, null, false, ctxRico);
             boolean metadataReady =
-                    conn.hasStatement(rico, RDF.TYPE, ontologyType(), false, ctxMeta)
-                            && conn.hasStatement(rico, pBuiltIn(), vf.createLiteral(true), false, ctxMeta)
-                            && conn.hasStatement(rico, pGraph(), ctxRico, false, ctxMeta);
+                    connection.hasStatement(rico, RDF.TYPE, ontologyType(), false, ctxMeta)
+                            && connection.hasStatement(rico, pBuiltIn(), VALUE_FACTORY.createLiteral(true), false, ctxMeta)
+                            && connection.hasStatement(rico, pGraph(), ctxRico, false, ctxMeta);
 
             if (graphLoaded && metadataReady) {
                 return;
             }
 
-            conn.begin();
+            connection.begin();
             try {
                 if (!graphLoaded) {
-                    loadRicoGraphFromClasspath(conn, ctxRico);
+                    loadRicoGraphFromClasspath(connection, ctxRico);
                 }
 
-                upsertRicoMetadata(conn, rico, ctxMeta, ctxRico);
-                conn.commit();
+                upsertRicoMetadata(connection, rico, ctxMeta, ctxRico);
+                connection.commit();
             } catch (RuntimeException e) {
-                conn.rollback();
+                connection.rollback();
                 throw e;
             }
         }
@@ -97,31 +97,31 @@ public class RicoOntologyGraphService {
 
 
 
-    private void loadRicoGraphFromClasspath(RepositoryConnection conn, IRI ctxRico) {
+    private void loadRicoGraphFromClasspath(RepositoryConnection connection, IRI ctxRico) {
         ClassPathResource resource = new ClassPathResource(RICO_RESOURCE_PATH);
         if (!resource.exists()) {
             throw new RuntimeException("Fichier ontologique introuvable dans resources : " + RICO_RESOURCE_PATH);
         }
 
-        conn.clear(ctxRico);
+        connection.clear(ctxRico);
 
         try (InputStream inputStream = resource.getInputStream()) {
-            conn.add(inputStream, "https://www.ica.org/standards/RiC/ontology", RDFFormat.RDFXML, ctxRico);
+            connection.add(inputStream, "https://www.ica.org/standards/RiC/ontology", RDFFormat.RDFXML, ctxRico);
         } catch (IOException e) {
             throw new RuntimeException("Impossible de lire le fichier RiC-O : " + RICO_RESOURCE_PATH, e);
         }
     }
 
-    private void upsertRicoMetadata(RepositoryConnection conn, IRI rico, IRI ctxMeta, IRI ctxRico) {
-        conn.remove(rico, RDF.TYPE, null, ctxMeta);
-        conn.remove(rico, RDFS.LABEL, null, ctxMeta);
-        conn.remove(rico, pGraph(), null, ctxMeta);
-        conn.remove(rico, pBuiltIn(), null, ctxMeta);
+    private void upsertRicoMetadata(RepositoryConnection connection, IRI rico, IRI ctxMeta, IRI ctxRico) {
+        connection.remove(rico, RDF.TYPE, null, ctxMeta);
+        connection.remove(rico, RDFS.LABEL, null, ctxMeta);
+        connection.remove(rico, pGraph(), null, ctxMeta);
+        connection.remove(rico, pBuiltIn(), null, ctxMeta);
 
-        conn.add(rico, RDF.TYPE, ontologyType(), ctxMeta);
-        conn.add(rico, RDFS.LABEL, vf.createLiteral(RICO_LABEL), ctxMeta);
-        conn.add(rico, pGraph(), ctxRico, ctxMeta);
-        conn.add(rico, pBuiltIn(), vf.createLiteral(true), ctxMeta);
+        connection.add(rico, RDF.TYPE, ontologyType(), ctxMeta);
+        connection.add(rico, RDFS.LABEL, VALUE_FACTORY.createLiteral(RICO_LABEL), ctxMeta);
+        connection.add(rico, pGraph(), ctxRico, ctxMeta);
+        connection.add(rico, pBuiltIn(), VALUE_FACTORY.createLiteral(true), ctxMeta);
     }
 
 

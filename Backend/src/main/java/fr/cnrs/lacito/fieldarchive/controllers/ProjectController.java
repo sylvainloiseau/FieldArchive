@@ -39,7 +39,7 @@ public class ProjectController {
     /** Every project, with its metadata and whether it is the open one. */
     @GetMapping
     public List<ProjectDto> listProjectsWithDetails() {
-        return projectService.listProjectsWithDetails();
+        return projectService.listProjects();
     }
 
     /** Creates a project and opens it. */
@@ -62,7 +62,7 @@ public class ProjectController {
     /** The open project; {@code isOpen} is false (and every other field null) when none is open. */
     @GetMapping("/current")
     public ProjectDto getCurrentProject() {
-        return projectService.readCurrentProject();
+        return projectService.getOpenProject();
     }
 
     /** Renames a project and sets its description. */
@@ -76,7 +76,7 @@ public class ProjectController {
         } catch (IOException e) {
             throw new ServerErrorException("Internal error while updating project", e);
         }
-        return projectService.listProjectsWithDetails().stream()
+        return projectService.listProjects().stream()
                 .filter(project -> project.name.equals(request.newProjectName))
                 .findFirst()
                 .orElse(null);
@@ -100,7 +100,7 @@ public class ProjectController {
     @PostMapping(value = "/current/internal-source/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportResultDto importRdfFileIntoInternalSource(@RequestParam("file") MultipartFile rdfFile) {
         try (InputStream rdfStream = rdfFile.getInputStream()) {
-            String baseIri = projectService.readCurrentProject().iriPrefix;
+            String baseIri = projectService.getOpenProject().iriPrefix;
             return internalDataSourceTurtleService.importTurtleIntoInternalDataSource(rdfStream, baseIri);
         } catch (ImportException e) {
             throw new BadRequestException(e.getMessage());
@@ -130,7 +130,7 @@ public class ProjectController {
     public ProjectDto importProjectBackupZip(@RequestParam("file") MultipartFile backupZipFile) {
         try (InputStream backupStream = backupZipFile.getInputStream()) {
             backupService.restoreBackupZip(backupStream);
-            return projectService.readCurrentProject();
+            return projectService.getOpenProject();
         } catch (ImportException | IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());
         } catch (IOException e) {

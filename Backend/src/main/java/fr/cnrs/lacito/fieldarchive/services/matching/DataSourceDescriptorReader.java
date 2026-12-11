@@ -43,8 +43,8 @@ public class DataSourceDescriptorReader {
                   }
                 }""".formatted(RdfNamespaces.APP_NAMESPACE, NamedGraphs.METADATA_GRAPH_IRI);
         Map<String, DataSourceDescriptor> byName = new TreeMap<>();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection();
-             TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection();
+             TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
             for (BindingSet bs : r) {
                 if (!(bs.getValue("g") instanceof IRI graph)) continue;
                 String sn = bs.getValue("sn").stringValue();

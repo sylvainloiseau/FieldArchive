@@ -54,19 +54,19 @@ public class BuiltinAgent implements DirectAgent {
     private final RicoDigestService ricoDigest;
     private final UsageProfileService usageProfile;
     private final QuestionHistoryService history;
-    private final DataSourceService dsService;
+    private final DataSourceService dataSourceService;
     private final NamespacePrefixes prefixes;
 
     private final Map<String, String> lexiconTypes = new HashMap<>();
     private final Map<String, String> lexiconProperties = new HashMap<>();
 
     public BuiltinAgent(RdfEntityService rdfEntityService, RicoDigestService ricoDigest, UsageProfileService usageProfile,
-                        QuestionHistoryService history, DataSourceService dsService, NamespacePrefixes prefixes) {
+                        QuestionHistoryService history, DataSourceService dataSourceService, NamespacePrefixes prefixes) {
         this.rdfEntityService = rdfEntityService;
         this.ricoDigest = ricoDigest;
         this.usageProfile = usageProfile;
         this.history = history;
-        this.dsService = dsService;
+        this.dataSourceService = dataSourceService;
         this.prefixes = prefixes;
         try (InputStream is = new ClassPathResource("nlquery/builtin-lexicon.json").getInputStream()) {
             JsonNode lex = new ObjectMapper().readTree(is);
@@ -100,7 +100,7 @@ public class BuiltinAgent implements DirectAgent {
         final String question;
         final List<QuestionClarificationDto> clarifications;
         final UsageProfileService.UsageProfile profile = usageProfile.profile();
-        final IRI internal = dsService.internalDataSourceGraphIri();
+        final IRI internal = dataSourceService.internalDataSourceGraphIri();
         final List<String> lookups = new ArrayList<>();
         final Set<String> usedNamespaces = new LinkedHashSet<>();
 

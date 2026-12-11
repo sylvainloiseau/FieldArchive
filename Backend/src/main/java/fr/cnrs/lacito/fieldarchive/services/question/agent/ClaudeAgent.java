@@ -20,7 +20,7 @@ import java.util.*;
 @Component
 public class ClaudeAgent implements LlmAgent {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private final ApiKeyStore keys;
     private final String model;
@@ -103,7 +103,7 @@ public class ClaudeAgent implements LlmAgent {
 
     @SuppressWarnings("unchecked")
     private static Map<String, JsonValue> asJsonValues(JsonNode node) {
-        Map<String, Object> map = JSON.convertValue(node, Map.class);
+        Map<String, Object> map = JSON_MAPPER.convertValue(node, Map.class);
         Map<String, JsonValue> out = new LinkedHashMap<>();
         map.forEach((k, v) -> out.put(k, JsonValue.from(v)));
         return out;
@@ -185,7 +185,7 @@ public class ClaudeAgent implements LlmAgent {
                     block.toolUse().ifPresent(tu -> {
                         String args;
                         try {
-                            args = JSON.writeValueAsString(tu._input().convert(Object.class));
+                            args = JSON_MAPPER.writeValueAsString(tu._input().convert(Object.class));
                         } catch (Exception ex) {
                             args = "{}";
                         }

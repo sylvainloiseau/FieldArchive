@@ -30,10 +30,10 @@ public final class SampleProviders {
         }
         @Override public RdfConverter create(Path input, ConverterOptions options) {
             return handler -> {
-                var vf = SimpleValueFactory.getInstance();
+                var valueFactory = SimpleValueFactory.getInstance();
                 handler.startRDF();
-                handler.handleStatement(vf.createStatement(vf.createIRI(options.baseIri() + "/item"), RDFS.LABEL,
-                        vf.createLiteral(options.get("label", "item"))));
+                handler.handleStatement(valueFactory.createStatement(valueFactory.createIRI(options.baseIri() + "/item"), RDFS.LABEL,
+                        valueFactory.createLiteral(options.get("label", "item"))));
                 handler.endRDF();
             };
         }

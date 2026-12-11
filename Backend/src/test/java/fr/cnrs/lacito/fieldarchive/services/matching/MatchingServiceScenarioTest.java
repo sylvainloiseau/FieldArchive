@@ -57,9 +57,9 @@ class MatchingServiceScenarioTest {
     void openFixture() throws Exception {
         SailRepository repo = new SailRepository(new MemoryStore());
         repo.init();
-        try (RepositoryConnection conn = repo.getConnection();
+        try (RepositoryConnection connection = repo.getConnection();
              InputStream in = getClass().getResourceAsStream("/matching/fixture.trig")) {
-            conn.add(in, "", RDFFormat.TRIG);
+            connection.add(in, "", RDFFormat.TRIG);
         }
         ProjectContext.setOpenProject(repo, PROJECT);
 
@@ -124,8 +124,8 @@ class MatchingServiceScenarioTest {
     }
 
     long sameAsTriples() {
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            return conn.size(SimpleValueFactory.getInstance().createIRI(NamedGraphs.SAME_AS_GRAPH_IRI));
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            return connection.size(SimpleValueFactory.getInstance().createIRI(NamedGraphs.SAME_AS_GRAPH_IRI));
         }
     }
 
@@ -273,9 +273,9 @@ class MatchingServiceScenarioTest {
     void orphanedLinksAreFlaggedThenRemoved() {
         run("gramps", "tropy");
         act(proposal("gramps", "tropy", "P002|item2"), LinkAction.ACCEPT);
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            var vf = SimpleValueFactory.getInstance();
-            conn.remove(vf.createIRI("http://gramps.local/P002"), null, null, vf.createIRI("urn:datasource:gramps"));
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            var valueFactory = SimpleValueFactory.getInstance();
+            connection.remove(valueFactory.createIRI("http://gramps.local/P002"), null, null, valueFactory.createIRI("urn:datasource:gramps"));
         }
         identicalIriFinder.onDataChanged(new ProjectDataChangedEvent(PROJECT));
         service.onDataChanged(new ProjectDataChangedEvent(PROJECT));

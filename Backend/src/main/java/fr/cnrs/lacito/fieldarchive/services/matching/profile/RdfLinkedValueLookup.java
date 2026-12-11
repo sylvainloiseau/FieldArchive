@@ -23,36 +23,36 @@ import java.util.*;
  */
 public final class RdfLinkedValueLookup implements LinkedValueLookup {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
     private static final List<IRI> TEXT_PREDICATES;
     static {
         List<IRI> l = new ArrayList<>();
-        for (String p : RdfEntityService.LABEL_PREDICATES) l.add(vf.createIRI(p));
-        l.add(vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "textualValue"));
-        l.add(vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate"));
+        for (String p : RdfEntityService.LABEL_PREDICATES) l.add(VALUE_FACTORY.createIRI(p));
+        l.add(VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "textualValue"));
+        l.add(VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate"));
         TEXT_PREDICATES = List.copyOf(l);
     }
-    private static final IRI NORMALIZED_DATE = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "normalizedDateValue");
-    private static final IRI EXPRESSED_DATE = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate");
-    private static final IRI BEGINNING = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasBeginningDate");
-    private static final IRI END = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasEndDate");
-    private static final IRI BEGINNING_LITERAL = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "beginningDate");
-    private static final IRI END_LITERAL = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "endDate");
+    private static final IRI NORMALIZED_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "normalizedDateValue");
+    private static final IRI EXPRESSED_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate");
+    private static final IRI BEGINNING = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasBeginningDate");
+    private static final IRI END = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasEndDate");
+    private static final IRI BEGINNING_LITERAL = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "beginningDate");
+    private static final IRI END_LITERAL = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "endDate");
 
-    private final RepositoryConnection conn;
+    private final RepositoryConnection connection;
     private final Resource[] graphs;
     private final Map<String, Optional<String>> texts = new HashMap<>();
     private final Map<String, Optional<DateInterval>> dates = new HashMap<>();
 
-    public RdfLinkedValueLookup(RepositoryConnection conn, Collection<IRI> dataGraphs) {
-        this.conn = conn;
+    public RdfLinkedValueLookup(RepositoryConnection connection, Collection<IRI> dataGraphs) {
+        this.connection = connection;
         this.graphs = dataGraphs.toArray(new Resource[0]);
     }
 
     @Override
     public Optional<String> textOf(String iri) {
         return texts.computeIfAbsent(iri, k -> {
-            IRI subject = vf.createIRI(k);
+            IRI subject = VALUE_FACTORY.createIRI(k);
             for (IRI p : TEXT_PREDICATES) {
                 Optional<String> v = firstLiteral(subject, p);
                 if (v.isPresent()) return v;
@@ -64,7 +64,7 @@ public final class RdfLinkedValueLookup implements LinkedValueLookup {
     @Override
     public Optional<DateInterval> dateOf(String iri) {
         return dates.computeIfAbsent(iri, k -> {
-            IRI subject = vf.createIRI(k);
+            IRI subject = VALUE_FACTORY.createIRI(k);
             Optional<DateInterval> d = firstLiteral(subject, NORMALIZED_DATE).flatMap(PartialDate::parse);
             if (d.isEmpty()) d = firstLiteral(subject, EXPRESSED_DATE).flatMap(PartialDate::parse);
             if (d.isPresent()) return d;
@@ -80,7 +80,7 @@ public final class RdfLinkedValueLookup implements LinkedValueLookup {
     private Optional<DateInterval> boundary(IRI subject, IRI literalPredicate, IRI entityPredicate) {
         Optional<DateInterval> d = firstLiteral(subject, literalPredicate).flatMap(PartialDate::parse);
         if (d.isPresent()) return d;
-        try (RepositoryResult<Statement> st = conn.getStatements(subject, entityPredicate, null, false, graphs)) {
+        try (RepositoryResult<Statement> st = connection.getStatements(subject, entityPredicate, null, false, graphs)) {
             for (Statement s : st) {
                 if (s.getObject() instanceof IRI date && !date.equals(subject)) {
                     Optional<DateInterval> nested = firstLiteral(date, NORMALIZED_DATE).flatMap(PartialDate::parse);
@@ -93,7 +93,7 @@ public final class RdfLinkedValueLookup implements LinkedValueLookup {
     }
 
     private Optional<String> firstLiteral(IRI subject, IRI predicate) {
-        try (RepositoryResult<Statement> st = conn.getStatements(subject, predicate, null, false, graphs)) {
+        try (RepositoryResult<Statement> st = connection.getStatements(subject, predicate, null, false, graphs)) {
             for (Statement s : st) {
                 if (s.getObject() instanceof Literal l && !l.getLabel().isBlank()) return Optional.of(l.getLabel());
             }

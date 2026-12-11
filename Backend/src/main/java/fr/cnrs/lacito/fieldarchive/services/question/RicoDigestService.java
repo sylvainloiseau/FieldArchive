@@ -28,7 +28,7 @@ import java.util.*;
 @Service
 public class RicoDigestService {
 
-    private static final Logger log = LoggerFactory.getLogger(RicoDigestService.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(RicoDigestService.class);
 
     private static final String RICO_FILE = "ontologies/rico.rdf";
     private final boolean withScopeNotes;
@@ -72,7 +72,7 @@ public class RicoDigestService {
             synchronized (this) {
                 if (digest == null) {
                     digest = build();
-                    log.info("RiC-O digest: {} terms, {} characters (~{} tokens)",
+                    LOGGER.info("RiC-O digest: {} terms, {} characters (~{} tokens)",
                             digest.byIri.size(), digest.text.length(), digest.text.length() / 4);
                 }
                 d = digest;

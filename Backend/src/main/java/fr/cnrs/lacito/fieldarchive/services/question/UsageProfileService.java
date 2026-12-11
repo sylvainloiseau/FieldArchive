@@ -40,7 +40,7 @@ public class UsageProfileService {
     private static final int MAX_LITERAL_LENGTH = 40;
     private static final int QUERY_SECONDS = 10;
 
-    private final DataSourceService dsService;
+    private final DataSourceService dataSourceService;
     private final RdfEntityService rdfEntityService;
     private final RicoDigestService ricoDigest;
     private final OntologyService ontologyService;
@@ -49,9 +49,9 @@ public class UsageProfileService {
     private final AtomicLong dataVersion = new AtomicLong();
     private volatile CachedUsageProfile cached;
 
-    public UsageProfileService(DataSourceService dsService, RdfEntityService rdfEntityService,
+    public UsageProfileService(DataSourceService dataSourceService, RdfEntityService rdfEntityService,
                                RicoDigestService ricoDigest, OntologyService ontologyService, NamespacePrefixes prefixes) {
-        this.dsService = dsService;
+        this.dataSourceService = dataSourceService;
         this.rdfEntityService = rdfEntityService;
         this.ricoDigest = ricoDigest;
         this.ontologyService = ontologyService;
@@ -113,7 +113,7 @@ public class UsageProfileService {
     /** Data graphs: the internal and external data sources, never the metadata or ontology graphs. */
     private Map<String, String> dataGraphs() {
         Map<String, String> graphToSource = new LinkedHashMap<>();
-        for (DataSourceDto ds : dsService.listDataSources()) {
+        for (DataSourceDto ds : dataSourceService.listDataSources()) {
             if (ds.graphIri == null) continue;
             graphToSource.put(ds.graphIri, ds.kind == DataSourceKind.INTERNAL ? "internal" : ds.shortName);
         }
@@ -129,8 +129,8 @@ public class UsageProfileService {
     private static final String EXCLUDED_PREDICATES = "FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> && ?p != <"
             + InternalDataBookkeeping.DCTERMS_CREATED + "> && ?p != <" + InternalDataBookkeeping.DCTERMS_MODIFIED + ">) ";
 
-    private List<BindingSet> select(RepositoryConnection conn, String sparql) {
-        TupleQuery q = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+    private List<BindingSet> select(RepositoryConnection connection, String sparql) {
+        TupleQuery q = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
         q.setMaxExecutionTime(QUERY_SECONDS);
         List<BindingSet> out = new ArrayList<>();
         try (TupleQueryResult r = q.evaluate()) {
@@ -152,19 +152,19 @@ public class UsageProfileService {
         Set<String> vocabularyTypes = vocabularyTypes();
         Set<String> namespaces = new LinkedHashSet<>();
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (BindingSet bs : select(conn, "SELECT DISTINCT ?p WHERE { " + g + "GRAPH ?g { ?s ?p ?o } }")) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            for (BindingSet bs : select(connection, "SELECT DISTINCT ?p WHERE { " + g + "GRAPH ?g { ?s ?p ?o } }")) {
                 profile.dataPredicates.add(bs.getValue("p").stringValue());
             }
 
-            List<BindingSet> typeRows = select(conn, "SELECT ?type (COUNT(DISTINCT ?s) AS ?n) WHERE { " + g
+            List<BindingSet> typeRows = select(connection, "SELECT ?type (COUNT(DISTINCT ?s) AS ?n) WHERE { " + g
                     + "GRAPH ?g { ?s a ?type } } GROUP BY ?type ORDER BY DESC(?n) LIMIT " + MAX_TYPES);
             for (BindingSet row : typeRows) {
                 TypeUsage t = new TypeUsage();
                 t.type = row.getValue("type").stringValue();
                 t.count = longOf(row, "n");
                 namespaces.add(NamespacePrefixes.namespaceOf(t.type));
-                t.predicates = describeType(conn, g, graphs, t.type, null, vocabularyTypes, namespaces);
+                t.predicates = describeType(connection, g, graphs, t.type, null, vocabularyTypes, namespaces);
                 profile.types.add(t);
             }
         }
@@ -174,14 +174,14 @@ public class UsageProfileService {
     }
 
     /** Usage of every predicate (or of one, when {@code onlyPredicate} is set) on the entities of a type. */
-    private List<PredicateUsage> describeType(RepositoryConnection conn, String g, Map<String, String> graphs, String type,
+    private List<PredicateUsage> describeType(RepositoryConnection connection, String g, Map<String, String> graphs, String type,
                                               String onlyPredicate, Set<String> vocabularyTypes, Set<String> namespaces) {
         String subject = "?s a <" + type + "> . ";
         String predicateFilter = onlyPredicate != null ? "VALUES ?p { <" + onlyPredicate + "> } " : "";
         String base = subject + g + predicateFilter + "GRAPH ?g { ?s ?p ?o } " + EXCLUDED_PREDICATES;
 
         Map<String, PredicateUsage> byPredicate = new LinkedHashMap<>();
-        for (BindingSet bs : select(conn, "SELECT ?p (COUNT(DISTINCT ?s) AS ?n) WHERE { " + base
+        for (BindingSet bs : select(connection, "SELECT ?p (COUNT(DISTINCT ?s) AS ?n) WHERE { " + base
                 + "} GROUP BY ?p ORDER BY DESC(?n) LIMIT " + MAX_PREDICATES)) {
             PredicateUsage pu = new PredicateUsage();
             pu.predicate = bs.getValue("p").stringValue();
@@ -191,12 +191,12 @@ public class UsageProfileService {
         }
         if (byPredicate.isEmpty()) return List.of();
 
-        for (BindingSet bs : select(conn, "SELECT DISTINCT ?p ?g WHERE { " + base + "}")) {
+        for (BindingSet bs : select(connection, "SELECT DISTINCT ?p ?g WHERE { " + base + "}")) {
             PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
             if (pu != null) pu.sources.add(graphs.getOrDefault(bs.getValue("g").stringValue(), "?"));
         }
 
-        for (BindingSet bs : select(conn, "SELECT ?p ?k (COUNT(*) AS ?n) WHERE { " + base
+        for (BindingSet bs : select(connection, "SELECT ?p ?k (COUNT(*) AS ?n) WHERE { " + base
                 + "BIND(IF(isLiteral(?o), CONCAT(\"L|\", STR(DATATYPE(?o)), \"|\", LANG(?o)), \"I\") AS ?k) } GROUP BY ?p ?k ORDER BY DESC(?n)")) {
             PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
             if (pu == null) continue;
@@ -211,7 +211,7 @@ public class UsageProfileService {
             }
         }
 
-        for (BindingSet bs : select(conn, "SELECT ?p ?ot (COUNT(DISTINCT ?o) AS ?n) WHERE { " + base
+        for (BindingSet bs : select(connection, "SELECT ?p ?ot (COUNT(DISTINCT ?o) AS ?n) WHERE { " + base
                 + "FILTER(isIRI(?o)) ?o a ?ot } GROUP BY ?p ?ot ORDER BY DESC(?n)")) {
             PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
             if (pu == null) continue;
@@ -223,7 +223,7 @@ public class UsageProfileService {
         for (PredicateUsage pu : byPredicate.values()) if (pu.kinds.isEmpty()) pu.kinds.add("→ entity");
 
         // recurring values (at least twice)
-        for (BindingSet bs : select(conn, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + base
+        for (BindingSet bs : select(connection, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + base
                 + "} GROUP BY ?p ?o HAVING (COUNT(*) >= 2) ORDER BY ?p DESC(?n) LIMIT 2000")) {
             PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
             if (pu == null || pu.values.size() >= MAX_VALUES) continue;
@@ -231,7 +231,7 @@ public class UsageProfileService {
         }
         // vocabulary entries, even when used once
         if (!vocabularyTypes.isEmpty()) {
-            for (BindingSet bs : select(conn, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + base
+            for (BindingSet bs : select(connection, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + base
                     + "FILTER(isIRI(?o)) ?o a ?vt . VALUES ?vt { " + values(vocabularyTypes) + "} } GROUP BY ?p ?o ORDER BY ?p DESC(?n) LIMIT 2000")) {
                 PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
                 if (pu == null || pu.values.size() >= MAX_VALUES) continue;
@@ -333,7 +333,7 @@ public class UsageProfileService {
         String g = "VALUES ?g { " + values(graphs.keySet()) + "} ";
         Set<String> vocabularyTypes = vocabularyTypes();
         StringBuilder sb = new StringBuilder();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             int shown = 0;
             for (String pred : candidates) {
                 if (shown >= 6) break;
@@ -349,7 +349,7 @@ public class UsageProfileService {
                 if (typeIri != null) {
                     types.add(typeIri);
                 } else {
-                    for (BindingSet bs : select(conn, "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { " + g
+                    for (BindingSet bs : select(connection, "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { " + g
                             + "GRAPH ?g { ?s <" + pred + "> ?o } ?s a ?t } GROUP BY ?t ORDER BY DESC(?n) LIMIT 4")) {
                         types.add(bs.getValue("t").stringValue());
                     }
@@ -358,8 +358,8 @@ public class UsageProfileService {
                 if (types.isEmpty()) sb.append("  used on untyped entities only\n");
                 for (String type : types) {
                     long typeCount = 0;
-                    for (BindingSet bs : select(conn, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a <" + type + "> }")) typeCount = longOf(bs, "n");
-                    List<PredicateUsage> usage = describeType(conn, g, graphs, type, pred, vocabularyTypes, new HashSet<>());
+                    for (BindingSet bs : select(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a <" + type + "> }")) typeCount = longOf(bs, "n");
+                    List<PredicateUsage> usage = describeType(connection, g, graphs, type, pred, vocabularyTypes, new HashSet<>());
                     if (usage.isEmpty()) {
                         sb.append("  on ").append(NamespacePrefixes.curie(type, pfx)).append(": not used\n");
                         continue;

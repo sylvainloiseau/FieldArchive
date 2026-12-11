@@ -41,20 +41,20 @@ public class AgentPromptBuilder {
     private final UsageProfileService usageProfile;
     private final QuestionHistoryService history;
     private final OntologyService ontologyService;
-    private final DataSourceService dsService;
+    private final DataSourceService dataSourceService;
     private final ProjectService projectService;
     private final RdfEntityService rdfEntityService;
     private final int sampleEntities;
 
     public AgentPromptBuilder(RicoDigestService ricoDigest, UsageProfileService usageProfile, QuestionHistoryService history,
-                           OntologyService ontologyService, DataSourceService dsService, ProjectService projectService,
+                           OntologyService ontologyService, DataSourceService dataSourceService, ProjectService projectService,
                            RdfEntityService rdfEntityService,
                            @Value("${fieldarchive.nlquery.sample-entities:1}") int sampleEntities) {
         this.ricoDigest = ricoDigest;
         this.usageProfile = usageProfile;
         this.history = history;
         this.ontologyService = ontologyService;
-        this.dsService = dsService;
+        this.dataSourceService = dataSourceService;
         this.projectService = projectService;
         this.rdfEntityService = rdfEntityService;
         this.sampleEntities = sampleEntities;
@@ -161,10 +161,10 @@ public class AgentPromptBuilder {
         StringBuilder sb = new StringBuilder("# This project\n");
         sb.append("Project: ").append(projectName).append('\n');
 
-        String internal = dsService.internalDataSourceGraphIri().stringValue();
+        String internal = dataSourceService.internalDataSourceGraphIri().stringValue();
         sb.append("\n## Graphs\n");
         sb.append("- internal graph (the only one you may write to): <").append(internal).append(">\n");
-        for (DataSourceDto ds : dsService.listDataSources()) {
+        for (DataSourceDto ds : dataSourceService.listDataSources()) {
             if (ds.graphIri == null || ds.graphIri.equals(internal)) continue;
             sb.append("- external data source \"").append(ds.shortName).append("\" (read-only): <").append(ds.graphIri).append(">\n");
         }
@@ -241,12 +241,12 @@ public class AgentPromptBuilder {
         });
         StringBuilder sb = new StringBuilder();
         int shown = 0;
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (UsageProfileService.TypeUsage t : profile.types) {
                 if (shown >= 5) break;
                 if (!mainTypes.contains(t.type)) continue;
                 String fullest = null;
-                TupleQuery q = conn.prepareTupleQuery(QueryLanguage.SPARQL,
+                TupleQuery q = connection.prepareTupleQuery(QueryLanguage.SPARQL,
                         "SELECT ?s (COUNT(*) AS ?n) WHERE { ?s a <" + t.type + "> . ?s ?p ?o } GROUP BY ?s ORDER BY DESC(?n) LIMIT 1");
                 q.setMaxExecutionTime(10);
                 try (TupleQueryResult r = q.evaluate()) {

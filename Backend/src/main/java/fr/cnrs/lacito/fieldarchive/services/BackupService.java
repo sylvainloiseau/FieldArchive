@@ -73,7 +73,7 @@ public class BackupService {
             throw new ImportException("No project opened");
         }
 
-        String projectName = projectService.readCurrentProject().name;
+        String projectName = projectService.getOpenProject().name;
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
         IRI metadataGraph = VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
         IRI projectPropertyGraph = projectService.projectPropertyGraphCtx(projectName, VALUE_FACTORY);
@@ -100,7 +100,7 @@ public class BackupService {
 
             zipStream.closeEntry();
 
-            // The natural-language query questionHistoryFile lives next to the store, outside the RDF data.
+            // The natural-language query history lives next to the store, outside the RDF data.
             Path questionHistoryFile = applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(QuestionHistoryService.FILE_NAME);
             if (Files.exists(questionHistoryFile)) {
                 zipStream.putNextEntry(new ZipEntry(projectName + "/" + QuestionHistoryService.FILE_NAME));
@@ -172,7 +172,7 @@ public class BackupService {
         }
 
         // 1) Create a new empty repository (fails if already exists)
-        projectService.initEmptyProjectRepository(projectName);
+        projectService.createAndOpenEmptyProjectStore(projectName);
 
         Repository repository = ProjectContext.getOpenProjectRepository();
 

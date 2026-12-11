@@ -30,22 +30,22 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class QuestionTranslationService {
 
-    private static final Logger log = LoggerFactory.getLogger(QuestionTranslationService.class);
-    private static final ObjectMapper JSON = new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    private static final Logger LOGGER = LoggerFactory.getLogger(QuestionTranslationService.class);
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     private static final List<String> AGENT_ORDER = List.of("claude", "openai", "local", "builtin");
 
     private final Map<String, Agent> agents = new LinkedHashMap<>();
     private final AgentPromptBuilder promptBuilder;
     private final AgentTools tools;
     private final RdfEntityService rdfEntityService;
-    private final DataSourceService dsService;
+    private final DataSourceService dataSourceService;
     private final ApiKeyStore keys;
     private final int maxTurns;
 
     private final Map<String, Boolean> cancelled = new ConcurrentHashMap<>();
 
     public QuestionTranslationService(List<Agent> agentBeans, AgentPromptBuilder promptBuilder, AgentTools tools,
-                          RdfEntityService rdfEntityService, DataSourceService dsService, ApiKeyStore keys,
+                          RdfEntityService rdfEntityService, DataSourceService dataSourceService, ApiKeyStore keys,
                           @Value("${fieldarchive.nlquery.max-turns:8}") int maxTurns) {
         Map<String, Agent> byId = new HashMap<>();
         for (Agent a : agentBeans) byId.put(a.id(), a);
@@ -53,7 +53,7 @@ public class QuestionTranslationService {
         this.promptBuilder = promptBuilder;
         this.tools = tools;
         this.rdfEntityService = rdfEntityService;
-        this.dsService = dsService;
+        this.dataSourceService = dataSourceService;
         this.keys = keys;
         this.maxTurns = maxTurns;
     }
@@ -123,7 +123,7 @@ public class QuestionTranslationService {
         List<QuestionClarificationDto> clarifications = req.clarifications != null ? req.clarifications : List.of();
 
         try {
-            IRI internalGraph = dsService.internalDataSourceGraphIri();
+            IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
             if (agent instanceof DirectAgent direct) {
                 TranslationInterruptionCheck guard = new TranslationInterruptionCheck(req.translationRequestId, 60, agent.label());
                 DirectAgent.DirectAgentAnswer answer = direct.translate(req.question, clarifications);
@@ -158,10 +158,10 @@ public class QuestionTranslationService {
         int toolChars = compact ? 1000 : 4000;
 
         AgentPromptBuilder.AgentPrompt prompt = promptBuilder.build(req.question, clarifications, provider.contextBudget());
-        log.debug("NL query [{}] prompt: static={} chars, project={} chars, {} history examples",
+        LOGGER.debug("NL query [{}] prompt: static={} chars, project={} chars, {} history examples",
                 provider.id(), prompt.staticSystem().length(), prompt.projectSystem().length(), prompt.examples().size());
-        log.debug("NL query user message:\n{}", prompt.userMessage());
-        log.trace("NL query project part:\n{}", prompt.projectSystem());
+        LOGGER.debug("NL query user message:\n{}", prompt.userMessage());
+        LOGGER.trace("NL query project part:\n{}", prompt.projectSystem());
 
         AgentSession session = provider.start(new AgentRequest(prompt.staticSystem(), prompt.projectSystem(), prompt.userMessage(),
                 tools.specs(), tools.outputSchema(), ProjectContext.getOpenProjectName()));
@@ -172,7 +172,7 @@ public class QuestionTranslationService {
         for (int turn = 0; turn < maxTurns; turn++) {
             guard.check();
             AgentTurn t = session.next();
-            log.debug("NL query [{}] turn {}: {} {}", provider.id(), turn + 1, t.kind(), t.usage());
+            LOGGER.debug("NL query [{}] turn {}: {} {}", provider.id(), turn + 1, t.kind(), t.usage());
             switch (t.kind()) {
                 case REFUSED -> throw new BadRequestException(provider.label() + " declined this request.");
                 case TRUNCATED -> throw new BadRequestException(provider.label() + " ran out of output space before finishing. Try a simpler question.");
@@ -195,7 +195,7 @@ public class QuestionTranslationService {
                         checked = validate(output, internalGraph);
                     } catch (SparqlGuard.SparqlGuardException e) {
                         validationFailures++;
-                        log.debug("NL query [{}] answer rejected: {}", provider.id(), e.getMessage());
+                        LOGGER.debug("NL query [{}] answer rejected: {}", provider.id(), e.getMessage());
                         if (validationFailures >= 2) {
                             throw new BadRequestException(provider.label() + " could not produce a valid query: " + e.getMessage()
                                     + (lastSparql != null && !lastSparql.isBlank() ? "\nLast query:\n" + lastSparql : ""));
@@ -216,13 +216,13 @@ public class QuestionTranslationService {
             String s = json == null ? "" : json.trim();
             // tolerate a fenced block from a local model
             if (s.startsWith("```")) s = s.replaceAll("^```(json)?\\s*", "").replaceAll("\\s*```$", "");
-            node = JSON.readTree(s);
+            node = JSON_MAPPER.readTree(s);
         } catch (Exception e) {
             throw new SparqlGuard.SparqlGuardException("The final answer is not valid JSON: " + e.getMessage());
         }
         List<String> problems = JsonSchemaSubsetValidator.validate(node, tools.outputSchema());
         if (!problems.isEmpty()) throw new SparqlGuard.SparqlGuardException("The final answer does not follow the schema: " + String.join("; ", problems));
-        return JSON.convertValue(node, AgentAnswer.class);
+        return JSON_MAPPER.convertValue(node, AgentAnswer.class);
     }
 
     private boolean exists(String iri) {

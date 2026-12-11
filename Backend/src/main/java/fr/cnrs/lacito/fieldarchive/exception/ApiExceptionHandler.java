@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Turns the exceptions of the services into RFC 9457 Problem Details
- * ({@code application/problemDetail+json}: {@code status}, {@code title}, {@code detail}, plus named
+ * ({@code application/problem+json}: {@code status}, {@code title}, {@code detail}, plus named
  * extensions such as {@code validation}). The only place that writes an error body.
  */
 @RestControllerAdvice

@@ -32,15 +32,15 @@ public class SparqlService {
     /** Execution limit, in seconds, of a SELECT sent from the SPARQL page. */
     private static final int DEFAULT_SELECT_SECONDS = 60;
 
-    private final DataSourceService dsService;
+    private final DataSourceService dataSourceService;
     private final InternalDataBookkeeping bookkeeping;
-    private final ApplicationEventPublisher events;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
-    public SparqlService(@Lazy DataSourceService dsService, InternalDataBookkeeping bookkeeping,
-                         ApplicationEventPublisher events) {
-        this.dsService = dsService;
+    public SparqlService(@Lazy DataSourceService dataSourceService, InternalDataBookkeeping bookkeeping,
+                         ApplicationEventPublisher applicationEventPublisher) {
+        this.dataSourceService = dataSourceService;
         this.bookkeeping = bookkeeping;
-        this.events = events;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     /** Parses a SPARQL query or update; throws a readable 400 on a syntax error. */
@@ -64,7 +64,7 @@ public class SparqlService {
         }
 
         Repository repo = ProjectContext.getOpenProjectRepository();
-        IRI internalCtx = dsService.internalDataSourceGraphIri();
+        IRI internalCtx = dataSourceService.internalDataSourceGraphIri();
 
         try (RepositoryConnection conn = repo.getConnection()) {
 
@@ -105,7 +105,7 @@ public class SparqlService {
                 if (notifying != null) notifying.removeConnectionListener(listener);
             }
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
+        applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
     }
 
     private void requireProjectOpen() {

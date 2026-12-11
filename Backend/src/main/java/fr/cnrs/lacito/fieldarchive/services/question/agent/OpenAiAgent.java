@@ -28,7 +28,7 @@ import java.util.*;
 @Primary
 public class OpenAiAgent implements LlmAgent {
 
-    protected static final ObjectMapper JSON = new ObjectMapper();
+    protected static final ObjectMapper JSON_MAPPER = new ObjectMapper();
     protected static final String SUBMIT_ANSWER = "submit_answer";
 
     protected final ApiKeyStore keys;
@@ -111,7 +111,7 @@ public class OpenAiAgent implements LlmAgent {
 
     @SuppressWarnings("unchecked")
     protected static Map<String, JsonValue> asJsonValues(JsonNode node) {
-        Map<String, Object> map = JSON.convertValue(node, Map.class);
+        Map<String, Object> map = JSON_MAPPER.convertValue(node, Map.class);
         Map<String, JsonValue> out = new LinkedHashMap<>();
         map.forEach((k, v) -> out.put(k, JsonValue.from(v)));
         return out;
@@ -228,7 +228,7 @@ public class OpenAiAgent implements LlmAgent {
 
     private static String errorJson(String message) {
         try {
-            return JSON.writeValueAsString(Map.of("error", message));
+            return JSON_MAPPER.writeValueAsString(Map.of("error", message));
         } catch (Exception e) {
             return "{\"error\":\"tool failed\"}";
         }

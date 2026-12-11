@@ -79,7 +79,7 @@ public class DataSourceController {
      * a multipart upload (same style as ProjectController.importProjectBackupZip).
      *
      * @param importerId      a plugin name or "rdf-file"
-     * @param importerOptions the plugin options, as a JSON_MAPPER object
+     * @param importerOptions the plugin options, as a JSON object
      * @param importBaseIri   the prefix of the IRIs a plugin mints
      */
     @PostMapping("/{shortName}/sync")
@@ -91,7 +91,7 @@ public class DataSourceController {
             @RequestParam(value = "importerOptions", required = false) String importerOptions,
             @RequestParam(value = "importBaseIri", required = false) String importBaseIri) {
 
-        return dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportRequest(
+        return dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportParameters(
                 importerId, parseImporterOptions(importerOptions), importBaseIri, sourceLocation, uploadedRdfFile));
     }
 

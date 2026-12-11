@@ -75,10 +75,10 @@ public class MatchingPreviewService {
 
         MatchingPreviewDto out = new MatchingPreviewDto();
         out.validation = report;
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(conn, graphs.values()));
-            EntityProfiles first = EntityProfileLoader.loadProfiles(conn, pair.first(), graphs.get(pair.first()), configuration);
-            EntityProfiles second = EntityProfileLoader.loadProfiles(conn, pair.second(), graphs.get(pair.second()), configuration);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(connection, graphs.values()));
+            EntityProfiles first = EntityProfileLoader.loadProfiles(connection, pair.first(), graphs.get(pair.first()), configuration);
+            EntityProfiles second = EntityProfileLoader.loadProfiles(connection, pair.second(), graphs.get(pair.second()), configuration);
             long identicalInPair = identical.values().stream()
                     .filter(s -> s.contains(pair.first()) && s.contains(pair.second())).count();
             MatchingEngine engine = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values);

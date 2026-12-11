@@ -33,13 +33,13 @@ import java.util.*;
 @Service
 public class RdfEntityService {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     private final ProjectService projectService;
-    private final DataSourceService dsService;
+    private final DataSourceService dataSourceService;
     private final OntologyService ontologyService;
     private final InternalDataBookkeeping bookkeeping;
-    private final ApplicationEventPublisher events;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
      * Properties read, in this order, to name an entity. The single source of truth for
@@ -52,16 +52,16 @@ public class RdfEntityService {
             "http://xmlns.com/foaf/0.1/name"
     );
 
-    public RdfEntityService(ProjectService projectService, DataSourceService dsService, OntologyService ontologyService,
-                            InternalDataBookkeeping bookkeeping, ApplicationEventPublisher events) {
+    public RdfEntityService(ProjectService projectService, DataSourceService dataSourceService, OntologyService ontologyService,
+                            InternalDataBookkeeping bookkeeping, ApplicationEventPublisher applicationEventPublisher) {
         this.projectService = projectService;
-        this.dsService = dsService;
+        this.dataSourceService = dataSourceService;
         this.ontologyService = ontologyService;
         this.bookkeeping = bookkeeping;
-        this.events = events;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
     private IRI internalCtx() {
-        return dsService.internalDataSourceGraphIri();
+        return dataSourceService.internalDataSourceGraphIri();
     }
 
     private static final Map<String, String> PREFIX = Map.of(
@@ -77,8 +77,8 @@ public class RdfEntityService {
     private IRI iriFromKey(String entityIri, String key) {
         String typeIri = expand(entityIri);
         String entityTypeName = typeIri.substring(Math.max(typeIri.lastIndexOf('#'), typeIri.lastIndexOf('/')) + 1);
-        ProjectDto currentProject = this.projectService.readCurrentProject();
-        return vf.createIRI(currentProject.iriPrefix + '/' + entityTypeName +'/' + key);
+        ProjectDto currentProject = this.projectService.getOpenProject();
+        return VALUE_FACTORY.createIRI(currentProject.iriPrefix + '/' + entityTypeName +'/' + key);
     }
 
     /** A new entity IRI, {@code <project prefix>/<typeLocalName>/<uuid>}, the scheme used for every created entity. */
@@ -109,37 +109,37 @@ public class RdfEntityService {
         return ns + local;
     }
 
-    private boolean isInternalEntity(RepositoryConnection conn, IRI subject) {
+    private boolean isInternalEntity(RepositoryConnection connection, IRI subject) {
         // Si l'entité a au moins un triplet dans le graphe interne, on la considère interne/éditable
         IRI CTX_INTERNAL = internalCtx();
 
-        try (var stmts = conn.getStatements(subject, null, null, CTX_INTERNAL)) {
-            return stmts.hasNext();
+        try (var statements = connection.getStatements(subject, null, null, CTX_INTERNAL)) {
+            return statements.hasNext();
         }
     }
 
-    private List<String> readTypes(RepositoryConnection conn, IRI subject) {
+    private List<String> readTypes(RepositoryConnection connection, IRI subject) {
         List<String> out = new ArrayList<>();
-        try (var stmts = conn.getStatements(subject, RDF.TYPE, null)) {
-            while (stmts.hasNext()) {
-                Value o = stmts.next().getObject();
+        try (var statements = connection.getStatements(subject, RDF.TYPE, null)) {
+            while (statements.hasNext()) {
+                Value o = statements.next().getObject();
                 if (o.isIRI()) out.add(o.stringValue());
             }
         }
         return out;
     }
 
-    private String bestLabel(RepositoryConnection conn, IRI subject) {
+    private String bestLabel(RepositoryConnection connection, IRI subject) {
 
         // 0-3) rico:name (TOP PRIORITY), rdfs:label, dcterms:title, foaf:name
         for (String labelPredicate : LABEL_PREDICATES) {
-            try (var st = conn.getStatements(subject, vf.createIRI(labelPredicate), null)) {
+            try (var st = connection.getStatements(subject, VALUE_FACTORY.createIRI(labelPredicate), null)) {
                 if (st.hasNext()) return st.next().getObject().stringValue();
             }
         }
 
         // 4) fallback: ANY literal except dates
-        try (var st = conn.getStatements(subject, null, null)) {
+        try (var st = connection.getStatements(subject, null, null)) {
             while (st.hasNext()) {
                 Value o = st.next().getObject();
                 if (o.isLiteral() && !(o instanceof Literal l && l.getDatatype().equals(XSD.DATETIME))) {
@@ -152,10 +152,10 @@ public class RdfEntityService {
         return subject.stringValue();
     }
 
-    private String getModificationDate(RepositoryConnection conn, IRI subject) {
-        IRI modified = vf.createIRI("http://purl.org/dc/terms/modified");
+    private String getModificationDate(RepositoryConnection connection, IRI subject) {
+        IRI modified = VALUE_FACTORY.createIRI("http://purl.org/dc/terms/modified");
 
-        try (var st = conn.getStatements(subject, modified, null)) {
+        try (var st = connection.getStatements(subject, modified, null)) {
             if (st.hasNext()) {
                 Value o = st.next().getObject();
                 if (o.isLiteral()) {
@@ -166,10 +166,10 @@ public class RdfEntityService {
         return null;
     }
 
-    private String getCreationDate(RepositoryConnection conn, IRI subject) {
-        IRI created = vf.createIRI("http://purl.org/dc/terms/created");
+    private String getCreationDate(RepositoryConnection connection, IRI subject) {
+        IRI created = VALUE_FACTORY.createIRI("http://purl.org/dc/terms/created");
 
-        try (var st = conn.getStatements(subject, created, null)) {
+        try (var st = connection.getStatements(subject, created, null)) {
             if (st.hasNext()) {
                 Value o = st.next().getObject();
                 if (o.isLiteral()) {
@@ -183,57 +183,57 @@ public class RdfEntityService {
     // =========================
     //  CREATE
     // =========================
-    public EntityDto create(CreateEntityRequest req) {
+    public EntityDto create(CreateEntityRequest request) {
         requireProjectOpen();
-        if (req == null) throw new BadRequestException("Body is missing.");
-        if (req.types == null || req.types.isEmpty()) {
+        if (request == null) throw new BadRequestException("Body is missing.");
+        if (request.types == null || request.types.isEmpty()) {
             throw new BadRequestException("Entity type is mandatory (at least one)");
         }
-        for (EntityTypeDto t : req.types) {
+        for (EntityTypeDto t : request.types) {
             if (t == null || t.iri == null || t.iri.isBlank()) {
                 throw new BadRequestException("Each entity type must have a non-empty iri");
             }
         }
 
         String entityKey = UUID.randomUUID().toString();
-        IRI subject = iriFromKey(req.types.get(0).iri, entityKey);
+        IRI subject = iriFromKey(request.types.get(0).iri, entityKey);
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            conn.begin();
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            connection.begin();
             IRI CTX_INTERNAL = internalCtx();
 
             // rdf:type
-            for (EntityTypeDto t : req.types) {
-                IRI typeIri = vf.createIRI(expand(t.iri));
-                conn.add(subject, RDF.TYPE, typeIri, CTX_INTERNAL);
+            for (EntityTypeDto t : request.types) {
+                IRI typeIri = VALUE_FACTORY.createIRI(expand(t.iri));
+                connection.add(subject, RDF.TYPE, typeIri, CTX_INTERNAL);
             }
 
-            IRI createdPredicate = vf.createIRI("http://purl.org/dc/terms/created");
-            Literal createdLiteral = vf.createLiteral(Instant.now().toString(), XSD.DATETIME);
-            conn.add(subject, createdPredicate, createdLiteral, CTX_INTERNAL);
+            IRI createdPredicate = VALUE_FACTORY.createIRI("http://purl.org/dc/terms/created");
+            Literal createdLiteral = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
+            connection.add(subject, createdPredicate, createdLiteral, CTX_INTERNAL);
 
             // properties
-            if (req.properties != null) {
-                for (EntityPropertyDto p : req.properties) {
-                    addProperty(conn, subject, p);
+            if (request.properties != null) {
+                for (EntityPropertyDto p : request.properties) {
+                    addProperty(connection, subject, p);
                 }
             }
-            bookkeeping.touchInternalDataSource(conn);
-            conn.commit();
+            bookkeeping.touchInternalDataSource(connection);
+            connection.commit();
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
+        applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
 
         return getByIri(subject);
     }
 
-    private void addType(RepositoryConnection conn, IRI subject, String type){
+    private void addType(RepositoryConnection connection, IRI subject, String type){
         if (type == null) return ;
         IRI CTX_INTERNAL = internalCtx();
-        IRI typeIri = vf.createIRI(expand(type));
-        conn.add(subject, RDF.TYPE, typeIri, CTX_INTERNAL);
+        IRI typeIri = VALUE_FACTORY.createIRI(expand(type));
+        connection.add(subject, RDF.TYPE, typeIri, CTX_INTERNAL);
     }
 
-    private void addProperty(RepositoryConnection conn, IRI subject, EntityPropertyDto p) {
+    private void addProperty(RepositoryConnection connection, IRI subject, EntityPropertyDto p) {
         if (p == null) return;
         if (p.predicateIri == null || p.predicateIri.isBlank()) {
             throw new BadRequestException("Predicate is mandatory!");
@@ -246,20 +246,20 @@ public class RdfEntityService {
         }
 
         IRI CTX_INTERNAL = internalCtx();
-        IRI pred = vf.createIRI(expand(p.predicateIri));
+        IRI pred = VALUE_FACTORY.createIRI(expand(p.predicateIri));
 
         for (EntityPropertyValueDto v : p.values) {
-            addValue(conn, subject, pred, CTX_INTERNAL, p.valueKind, v);
+            addValue(connection, subject, pred, CTX_INTERNAL, p.valueKind, v);
         }
     }
 
-    private void addValue(RepositoryConnection conn, IRI subject, IRI pred, IRI ctx, ValueKind valueKind, EntityPropertyValueDto v) {
+    private void addValue(RepositoryConnection connection, IRI subject, IRI pred, IRI ctx, ValueKind valueKind, EntityPropertyValueDto v) {
         if (v == null) return;
 
         if (valueKind == ValueKind.IRI) {
             if (v.value == null || v.value.isBlank()) throw new BadRequestException("value obligatoire pour valueKind=IRI.");
-            IRI obj = vf.createIRI(expand(v.value));
-            conn.add(subject, pred, obj, ctx);
+            IRI obj = VALUE_FACTORY.createIRI(expand(v.value));
+            connection.add(subject, pred, obj, ctx);
             return;
         }
 
@@ -271,15 +271,15 @@ public class RdfEntityService {
 
         Literal lit;
         if (v.languageTag != null && !v.languageTag.isBlank()) {
-            lit = vf.createLiteral(v.value, v.languageTag.trim());
+            lit = VALUE_FACTORY.createLiteral(v.value, v.languageTag.trim());
         } else if (v.datatype != null && !v.datatype.isBlank()) {
-            IRI dt = vf.createIRI(expand(v.datatype));
-            lit = vf.createLiteral(v.value, dt);
+            IRI dt = VALUE_FACTORY.createIRI(expand(v.datatype));
+            lit = VALUE_FACTORY.createLiteral(v.value, dt);
         } else {
-            lit = vf.createLiteral(v.value);
+            lit = VALUE_FACTORY.createLiteral(v.value);
         }
 
-        conn.add(subject, pred, lit, ctx);
+        connection.add(subject, pred, lit, ctx);
     }
 
     public List<EntitySummaryDto> listByTypes(List<String> typeCuriesOrIris, boolean includeSubtypes) {
@@ -295,7 +295,7 @@ public class RdfEntityService {
             Set<String> seeds = includeSubtypes
                     ? ontologyService.expandWithSubtypes(seedIri)
                     : Set.of(seedIri);
-            for (String s : seeds) candidateTypes.add(vf.createIRI(s));
+            for (String s : seeds) candidateTypes.add(VALUE_FACTORY.createIRI(s));
         }
 
         // De-dupe by subject: an entity may match more than one candidate type
@@ -304,21 +304,21 @@ public class RdfEntityService {
         // so callers can group results by the entity's own type rather than the requested range.
         Map<IRI, EntitySummaryDto> bySubject = new LinkedHashMap<>();
         Map<IRI, Set<String>> matchedTypesBySubject = new LinkedHashMap<>();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (IRI typeIri : candidateTypes) {
-                try (var stmts = conn.getStatements(null, RDF.TYPE, typeIri)) {
-                    while (stmts.hasNext()) {
-                        Resource s = stmts.next().getSubject();
+                try (var statements = connection.getStatements(null, RDF.TYPE, typeIri)) {
+                    while (statements.hasNext()) {
+                        Resource s = statements.next().getSubject();
                         if (!(s instanceof IRI subject)) continue;
                         bySubject.computeIfAbsent(subject, subj -> {
-                            boolean internal = isInternalEntity(conn, subj);
+                            boolean internal = isInternalEntity(connection, subj);
                             EntitySummaryDto dto = new EntitySummaryDto();
                             dto.iri = subj.stringValue();
                             dto.dataSourceKind = DataSourceKind.of(internal);
                             dto.isEditable = internal;
-                            dto.label = bestLabel(conn, subj);
-                            dto.createdAt = getCreationDate(conn, subj);
-                            dto.modifiedAt = getModificationDate(conn, subj);
+                            dto.label = bestLabel(connection, subj);
+                            dto.createdAt = getCreationDate(connection, subj);
+                            dto.modifiedAt = getModificationDate(connection, subj);
                             return dto;
                         });
                         matchedTypesBySubject
@@ -351,9 +351,9 @@ public class RdfEntityService {
 
         List<EntitySummaryDto> out = new ArrayList<>();
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
 
-            TupleQuery query = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+            TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
 
             try (TupleQueryResult result = query.evaluate()) {
                 while (result.hasNext()) {
@@ -361,15 +361,15 @@ public class RdfEntityService {
                     Value v = bs.getValue("s");
                     if (!(v instanceof IRI subject)) continue;
 
-                    boolean internal = isInternalEntity(conn, subject);
+                    boolean internal = isInternalEntity(connection, subject);
 
                     EntitySummaryDto dto = new EntitySummaryDto();
                     dto.iri = subject.stringValue();
                     dto.dataSourceKind = DataSourceKind.of(internal);
                     dto.isEditable = internal;
-                    dto.label = bestLabel(conn, subject);
-                    dto.createdAt = getCreationDate(conn, subject);
-                    dto.modifiedAt = getModificationDate(conn, subject);
+                    dto.label = bestLabel(connection, subject);
+                    dto.createdAt = getCreationDate(connection, subject);
+                    dto.modifiedAt = getModificationDate(connection, subject);
 
                     out.add(dto);
                 }
@@ -386,9 +386,9 @@ public class RdfEntityService {
      * any graph (the entity may come from an external source); "" when it has none, or when the
      * IRI has no statement at all (a dangling link must not prevent opening the entity).
      */
-    private String linkedEntityName(RepositoryConnection conn, IRI subject) {
+    private String linkedEntityName(RepositoryConnection connection, IRI subject) {
         for (String labelPredicate : LABEL_PREDICATES) {
-            try (var st = conn.getStatements(subject, vf.createIRI(labelPredicate), null)) {
+            try (var st = connection.getStatements(subject, VALUE_FACTORY.createIRI(labelPredicate), null)) {
                 while (st.hasNext()) {
                     if (st.next().getObject() instanceof Literal lit && !lit.getLabel().isBlank()) return lit.getLabel();
                 }
@@ -401,7 +401,7 @@ public class RdfEntityService {
         if (entityIri == null || entityIri.isBlank()) {
             throw new BadRequestException("IRI is missing.");
         }
-        return getByIri(vf.createIRI(entityIri));
+        return getByIri(VALUE_FACTORY.createIRI(entityIri));
     }
 
     public EntityDto getByIri(IRI subject) {
@@ -410,14 +410,14 @@ public class RdfEntityService {
             throw new BadRequestException("IRI is missing.");
         }
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             boolean exists;
-            try (var st = conn.getStatements(subject, null, null)) {
+            try (var st = connection.getStatements(subject, null, null)) {
                 exists = st.hasNext();
             }
             if (!exists) throw new NotFoundException("Entity not found: " + subject.stringValue());
 
-            boolean internal = isInternalEntity(conn, subject);
+            boolean internal = isInternalEntity(connection, subject);
             IRI CTX_INTERNAL = internalCtx();
 
             EntityDto dto = new EntityDto();
@@ -431,15 +431,15 @@ public class RdfEntityService {
             // de-dupe (type, source) pairs in case the same type is asserted in multiple graphs
             Map<String, EntityTypeDto> typesByKey = new LinkedHashMap<>();
 
-            IRI ctxMatching = vf.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
-            try (var stmts = conn.getStatements(subject, null, null)) {
-                while (stmts.hasNext()) {
-                    Statement st = stmts.next();
+            IRI ctxMatching = VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
+            try (var statements = connection.getStatements(subject, null, null)) {
+                while (statements.hasNext()) {
+                    Statement st = statements.next();
                     IRI pred = st.getPredicate();
                     Value obj = st.getObject();
                     Resource ctx = st.getContext();
                     if (ctxMatching.equals(ctx)) {
-                        if (obj instanceof IRI other) dto.sameAs.add(sameAs(conn, other, shortNameCache));
+                        if (obj instanceof IRI other) dto.sameAs.add(sameAs(connection, other, shortNameCache));
                         continue;
                     }
 
@@ -448,7 +448,7 @@ public class RdfEntityService {
                     String shortName = fromInternal
                             ? "internal"
                             : (ctx instanceof IRI ? shortNameCache.computeIfAbsent(
-                            ctx, c -> dsService.getShortNameByGraph((IRI) c))
+                            ctx, c -> dataSourceService.dataSourceShortNameOfGraph((IRI) c))
                             : null);
 
                     if (pred.equals(RDF.TYPE)) {
@@ -484,7 +484,7 @@ public class RdfEntityService {
                     if (obj.isIRI()) {
                         if (p.valueKind == null) p.valueKind = ValueKind.IRI;
                         v.value = obj.stringValue();
-                        v.linkedEntityName = linkedEntityName(conn, (IRI) obj);
+                        v.linkedEntityName = linkedEntityName(connection, (IRI) obj);
                     } else if (obj.isLiteral()) {
                         Literal lit = (Literal) obj;
                         if (p.valueKind == null) p.valueKind = ValueKind.LITERAL;
@@ -507,18 +507,18 @@ public class RdfEntityService {
     }
 
     /** One {@code owl:sameAs} target: its name and the data sources holding it. */
-    private SameAsDto sameAs(RepositoryConnection conn, IRI other, Map<Resource, String> shortNameCache) {
+    private SameAsDto sameAs(RepositoryConnection connection, IRI other, Map<Resource, String> shortNameCache) {
         SameAsDto s = new SameAsDto();
         s.iri = other.stringValue();
-        s.label = bestLabel(conn, other);
+        s.label = bestLabel(connection, other);
         Set<Resource> graphs = new LinkedHashSet<>();
-        try (var st = conn.getStatements(other, null, null)) {
+        try (var st = connection.getStatements(other, null, null)) {
             while (st.hasNext()) graphs.add(st.next().getContext());
         }
         for (Resource g : graphs) {
             if (!(g instanceof IRI gi) || gi.stringValue().equals(NamedGraphs.SAME_AS_GRAPH_IRI)
                     || gi.stringValue().equals(NamedGraphs.METADATA_GRAPH_IRI)) continue;
-            String name = shortNameCache.computeIfAbsent(g, c -> dsService.getShortNameByGraph((IRI) c));
+            String name = shortNameCache.computeIfAbsent(g, c -> dataSourceService.dataSourceShortNameOfGraph((IRI) c));
             if (name != null && !s.dataSourceShortNames.contains(name)) s.dataSourceShortNames.add(name);
         }
         return s;
@@ -527,72 +527,72 @@ public class RdfEntityService {
     // =========================
     //  UPDATE (Only internal)
     // =========================
-    public EntityDto replaceInternalPart(String entityIri, ReplaceInternalPartOfEntityRequest req) {
+    public EntityDto replaceInternalPart(String entityIri, ReplaceInternalPartOfEntityRequest request) {
 
         requireProjectOpen();
 
         if (entityIri == null || entityIri.isBlank()) {
             throw new BadRequestException("The entity IRI is missing.");
         }
-        if (req == null) {
+        if (request == null) {
             throw new BadRequestException("Request Body is missing.");
         }
 
-        IRI subject = vf.createIRI(entityIri);
+        IRI subject = VALUE_FACTORY.createIRI(entityIri);
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             boolean exists;
-            try (var st = conn.getStatements(subject, null, null)) {
+            try (var st = connection.getStatements(subject, null, null)) {
                 exists = st.hasNext();
             }
             if (!exists) {
                 throw new NotFoundException("Entity not found : " + entityIri);
             }
 
-            conn.begin();
+            connection.begin();
 
             IRI CTX_INTERNAL = internalCtx();
-            if (req.properties != null) {
+            if (request.properties != null) {
 
-                for (EntityPropertyDto p : req.properties) {
+                for (EntityPropertyDto p : request.properties) {
 
                     if (p == null || p.predicateIri == null || p.predicateIri.isBlank()) {
                         continue;
                     }
 
-                    IRI pred = vf.createIRI(expand(p.predicateIri));
-                    conn.remove(subject, pred, null, CTX_INTERNAL);
+                    IRI pred = VALUE_FACTORY.createIRI(expand(p.predicateIri));
+                    connection.remove(subject, pred, null, CTX_INTERNAL);
 
                     if(p.values.isEmpty()){
-                        conn.remove(subject, pred, null, CTX_INTERNAL);
+                        connection.remove(subject, pred, null, CTX_INTERNAL);
                     }
 
                     if (p.values != null && !p.values.isEmpty()) {
-                        addProperty(conn, subject, p);
+                        addProperty(connection, subject, p);
                     }
                 }
             }
 
-            if (req.typeIris != null) {
-                conn.remove(subject, RDF.TYPE, null, CTX_INTERNAL);
+            if (request.typeIris != null) {
+                connection.remove(subject, RDF.TYPE, null, CTX_INTERNAL);
 
-                for (String type : req.typeIris) {
+                for (String type : request.typeIris) {
                     if (type == null) continue;
-                    addType(conn, subject, type);
+                    addType(connection, subject, type);
                 }
             }
 
-            IRI modifiedPredicate = vf.createIRI("http://purl.org/dc/terms/modified");
-            conn.remove(subject, modifiedPredicate, null, CTX_INTERNAL);
-            Literal modifiedLiteral = vf.createLiteral(Instant.now().toString(), XSD.DATETIME);
-            conn.add(subject, modifiedPredicate, modifiedLiteral, CTX_INTERNAL);
+            IRI modifiedPredicate = VALUE_FACTORY.createIRI("http://purl.org/dc/terms/modified");
+            connection.remove(subject, modifiedPredicate, null, CTX_INTERNAL);
+            Literal modifiedLiteral = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
+            connection.add(subject, modifiedPredicate, modifiedLiteral, CTX_INTERNAL);
 
-            bookkeeping.touchInternalDataSource(conn);
+            bookkeeping.touchInternalDataSource(connection);
 
-            conn.commit();
+            connection.commit();
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
+        applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
 
         return getByIri(subject);
     }
@@ -606,13 +606,13 @@ public class RdfEntityService {
             throw new BadRequestException("The entity IRI is missing.");
         }
 
-        IRI subject = vf.createIRI(entityIri);
+        IRI subject = VALUE_FACTORY.createIRI(entityIri);
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             // 1 Vérifier existence
             boolean exists;
-            try (var st = conn.getStatements(subject, null, null)) {
+            try (var st = connection.getStatements(subject, null, null)) {
                 exists = st.hasNext();
             }
             if (!exists) {
@@ -620,27 +620,27 @@ public class RdfEntityService {
             }
 
             // 2 Vérifier éditable
-            if (!isInternalEntity(conn, subject)) {
+            if (!isInternalEntity(connection, subject)) {
                 throw new BadRequestException(
                         "Deletion of entity is not allowed : Entity is from an external DataSource"
                 );
             }
             IRI CTX_INTERNAL = internalCtx();
-            conn.begin();
+            connection.begin();
             // 3 Supprimer UNIQUEMENT dans la source interne
             //Supprimer tous les triplets où l'entité est SUJET
             //    ex: Jean Dupont → rico:name → "Jean"
-            conn.remove(subject, null, null, CTX_INTERNAL);
+            connection.remove(subject, null, null, CTX_INTERNAL);
             //Supprimer tous les trilplets où l'entité est objet
             //    ex: Photo-001 → rico:creator → Jean Dupont  ← on supprime ça aussi
-            conn.remove((Resource) null, null, subject, CTX_INTERNAL);
+            connection.remove((Resource) null, null, subject, CTX_INTERNAL);
 
             // 4 Mettre à jour lastSync
-            bookkeeping.touchInternalDataSource(conn);
+            bookkeeping.touchInternalDataSource(connection);
 
-            conn.commit();
+            connection.commit();
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
+        applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
     }
 
     // =========================
@@ -650,23 +650,23 @@ public class RdfEntityService {
     /** Name of an entity, in the {@link #LABEL_PREDICATES} order; null if the entity does not exist. */
     public String bestLabel(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            if (!conn.hasStatement(subject, null, null, false)) return null;
-            return bestLabel(conn, subject);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            if (!connection.hasStatement(subject, null, null, false)) return null;
+            return bestLabel(connection, subject);
         }
     }
 
     public boolean exists(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            return conn.hasStatement(subject, null, null, false);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            return connection.hasStatement(subject, null, null, false);
         }
     }
 
     public List<String> typesOf(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            return readTypes(conn, subject);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            return readTypes(connection, subject);
         }
     }
 
@@ -700,8 +700,8 @@ public class RdfEntityService {
 
         Map<IRI, Double> bestScore = new LinkedHashMap<>();
         Map<IRI, String> bestLabelOf = new HashMap<>();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            TupleQuery q = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            TupleQuery q = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
             q.setMaxExecutionTime(10);
             try (TupleQueryResult res = q.evaluate()) {
                 while (res.hasNext()) {
@@ -725,15 +725,15 @@ public class RdfEntityService {
                 CandidateEntityDto m = new CandidateEntityDto();
                 m.iri = s.stringValue();
                 m.label = bestLabelOf.get(s);
-                m.typeIris = readTypes(conn, s);
-                boolean isInternal = conn.hasStatement(s, null, null, false, internal);
+                m.typeIris = readTypes(connection, s);
+                boolean isInternal = connection.hasStatement(s, null, null, false, internal);
                 m.dataSourceKind = DataSourceKind.of(isInternal);
                 if (!isInternal) {
-                    try (var st = conn.getStatements(s, null, null)) {
+                    try (var st = connection.getStatements(s, null, null)) {
                         while (st.hasNext() && m.dataSourceShortName == null) {
                             Resource ctx = st.next().getContext();
                             if (ctx instanceof IRI g && !g.stringValue().equals(NamedGraphs.METADATA_GRAPH_IRI)) {
-                                m.dataSourceShortName = dsService.getShortNameByGraph(g);
+                                m.dataSourceShortName = dataSourceService.dataSourceShortNameOfGraph(g);
                             }
                         }
                     }
@@ -748,20 +748,20 @@ public class RdfEntityService {
     /** Label, types and source of one existing entity, read from the store; null if it does not exist. */
     public CandidateEntityDto matchOf(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            if (!conn.hasStatement(subject, null, null, false)) return null;
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            if (!connection.hasStatement(subject, null, null, false)) return null;
             CandidateEntityDto m = new CandidateEntityDto();
             m.iri = subject.stringValue();
-            m.label = bestLabel(conn, subject);
-            m.typeIris = readTypes(conn, subject);
-            boolean isInternal = conn.hasStatement(subject, null, null, false, internalCtx());
+            m.label = bestLabel(connection, subject);
+            m.typeIris = readTypes(connection, subject);
+            boolean isInternal = connection.hasStatement(subject, null, null, false, internalCtx());
             m.dataSourceKind = DataSourceKind.of(isInternal);
             if (!isInternal) {
-                try (var st = conn.getStatements(subject, null, null)) {
+                try (var st = connection.getStatements(subject, null, null)) {
                     while (st.hasNext() && m.dataSourceShortName == null) {
                         Resource ctx = st.next().getContext();
                         if (ctx instanceof IRI g && !g.stringValue().equals(NamedGraphs.METADATA_GRAPH_IRI)) {
-                            m.dataSourceShortName = dsService.getShortNameByGraph(g);
+                            m.dataSourceShortName = dataSourceService.dataSourceShortNameOfGraph(g);
                         }
                     }
                 }

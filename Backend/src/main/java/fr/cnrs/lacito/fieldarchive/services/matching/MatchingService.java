@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
 @Service
 public class MatchingService {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     private final MatchingFileStore store;
     private final MatchingConfigurationService configurationService;
@@ -134,17 +134,17 @@ public class MatchingService {
         List<ConflictDto> conflicts = clusters.conflicts(file.links);
         out.conflicts = conflicts;
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : sources) {
                 DataSourceSummaryDto d = new DataSourceSummaryDto();
                 d.shortName = s.shortName();
                 d.displayName = s.longName();
                 d.kind = DataSourceKind.fromStoredValue(s.type());
-                d.entityCount = countTypedEntities(conn, s.graph());
+                d.entityCount = countTypedEntities(connection, s.graph());
                 out.dataSources.add(d);
             }
 
-            OrphanDetector orphans = new OrphanDetector(conn, graphs(sources));
+            OrphanDetector orphans = new OrphanDetector(connection, graphs(sources));
             MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, orphans, conflicts, file.links, null);
             Map<String, SourcePair> pairs = new TreeMap<>();
             List<String> names = new ArrayList<>(byName.keySet());
@@ -244,10 +244,10 @@ public class MatchingService {
 
         MatchingEngine.MatchingEngineResult result;
         EntityProfiles first, second;
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(conn, graphs.values()));
-            first = profiles(conn, pair.first(), graphs, configuration);
-            second = profiles(conn, pair.second(), graphs, configuration);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(connection, graphs.values()));
+            first = profiles(connection, pair.first(), graphs, configuration);
+            second = profiles(connection, pair.second(), graphs, configuration);
             long identicalInPair = identical.values().stream()
                     .filter(s -> s.contains(pair.first()) && s.contains(pair.second())).count();
             result = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values)
@@ -310,7 +310,7 @@ public class MatchingService {
         return n;
     }
 
-    private EntityProfiles profiles(RepositoryConnection conn, String dataSource, Map<String, IRI> graphs,
+    private EntityProfiles profiles(RepositoryConnection connection, String dataSource, Map<String, IRI> graphs,
                                     CompiledMatchingConfiguration configuration) {
         String key = ProjectContext.getOpenProjectName() + "|" + configuration.hash();
         if (!key.equals(profileCacheKey)) {
@@ -320,7 +320,7 @@ public class MatchingService {
         IRI graph = graphs.get(dataSource);
         if (graph == null) throw new NotFoundException("Unknown data source: " + dataSource);
         return profileCache.computeIfAbsent(dataSource,
-                ds -> EntityProfileLoader.loadProfiles(conn, ds, graph, configuration));
+                ds -> EntityProfileLoader.loadProfiles(connection, ds, graph, configuration));
     }
 
     // =========================
@@ -336,8 +336,8 @@ public class MatchingService {
         MatchClusters clusters = clusters(file);
         String needle = q == null || q.isBlank() ? null : TextNormalizer.fold(q.trim());
         List<MatchLinkDto> items = new ArrayList<>();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(conn, graphs(catalog.list())),
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(connection, graphs(catalog.list())),
                     clusters.conflicts(file.links), file.links, typeResolverOrNull());
             for (MatchLink l : file.links) {
                 if (pair != null && !MatchingFileStore.pairOf(l).equals(pair)) continue;
@@ -478,8 +478,8 @@ public class MatchingService {
         for (EntityNodeDto n : List.of(request.entityA, request.entityB)) {
             IRI graph = graphs.get(n.dataSourceShortName);
             if (graph == null) throw new BadRequestException("Unknown data source: " + n.dataSourceShortName);
-            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-                if (!conn.hasStatement(vf.createIRI(n.iri), null, null, false, graph)) {
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+                if (!connection.hasStatement(VALUE_FACTORY.createIRI(n.iri), null, null, false, graph)) {
                     throw new BadRequestException(n.iri + " has no statement in the data source " + n.dataSourceShortName + ".");
                 }
             }
@@ -546,8 +546,8 @@ public class MatchingService {
         SourcePair pair = pairKey == null || pairKey.isBlank() ? null : SourcePair.fromKey(pairKey);
         return mutate(dryRun, (file, clusters, warnings) -> {
             List<MatchLink> removed = new ArrayList<>();
-            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-                OrphanDetector orphans = new OrphanDetector(conn, graphs(catalog.list()));
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+                OrphanDetector orphans = new OrphanDetector(connection, graphs(catalog.list()));
                 Iterator<MatchLink> it = file.links.iterator();
                 while (it.hasNext()) {
                     MatchLink l = it.next();
@@ -581,9 +581,9 @@ public class MatchingService {
 
             LinkChangeResultDto out = new LinkChangeResultDto();
             out.warnings = warnings;
-            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
                 List<ConflictDto> conflicts = after.conflicts(file.links);
-                MatchLinkDtoFactory flags = new MatchLinkDtoFactory(after, new OrphanDetector(conn, graphs(catalog.list())),
+                MatchLinkDtoFactory flags = new MatchLinkDtoFactory(after, new OrphanDetector(connection, graphs(catalog.list())),
                         conflicts, file.links, typeResolverOrNull());
                 for (MatchLink l : changed) out.links.add(flags.toDto(l));
                 for (MatchLink l : r.added()) out.inferredAdded.add(flags.toDto(l));
@@ -606,15 +606,15 @@ public class MatchingService {
 
     private void fillMissingSnapshots(List<MatchLink> links) {
         if (links.isEmpty()) return;
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             Map<String, IRI> graphs = graphs(catalog.list());
-            RdfLinkedValueLookup lookup = new RdfLinkedValueLookup(conn, graphs.values());
+            RdfLinkedValueLookup lookup = new RdfLinkedValueLookup(connection, graphs.values());
             for (MatchLink l : links) {
                 for (EntityNodeDto n : List.of(l.entityA, l.entityB)) {
                     if (n.label == null) n.label = lookup.textOf(n.iri).orElse(null);
                     if ((n.types == null || n.types.isEmpty()) && graphs.containsKey(n.dataSourceShortName)) {
                         n.types = new ArrayList<>();
-                        try (RepositoryResult<Statement> st = conn.getStatements(vf.createIRI(n.iri),
+                        try (RepositoryResult<Statement> st = connection.getStatements(VALUE_FACTORY.createIRI(n.iri),
                                 org.eclipse.rdf4j.model.vocabulary.RDF.TYPE, null, false, graphs.get(n.dataSourceShortName))) {
                             for (Statement s : st) n.types.add(s.getObject().stringValue());
                         }
@@ -643,14 +643,14 @@ public class MatchingService {
         MatchClusters clusters = clusters(file);
         PairComparisonDto out = new PairComparisonDto();
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            RdfLinkedValueLookup lookup = new RdfLinkedValueLookup(conn, graphs.values());
-            EntityProfile pa = EntityProfileLoader.loadProfile(conn, dataSourceA, graphs.get(dataSourceA), iriA, configuration);
-            EntityProfile pb = EntityProfileLoader.loadProfile(conn, dataSourceB, graphs.get(dataSourceB), iriB, configuration);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            RdfLinkedValueLookup lookup = new RdfLinkedValueLookup(connection, graphs.values());
+            EntityProfile pa = EntityProfileLoader.loadProfile(connection, dataSourceA, graphs.get(dataSourceA), iriA, configuration);
+            EntityProfile pb = EntityProfileLoader.loadProfile(connection, dataSourceB, graphs.get(dataSourceB), iriB, configuration);
             if (pa == null) throw new NotFoundException(iriA + " has no statement in " + dataSourceA + ".");
             if (pb == null) throw new NotFoundException(iriB + " has no statement in " + dataSourceB + ".");
-            out.entityA = side(conn, pa, graphs.get(dataSourceA), prefixes, lookup);
-            out.entityB = side(conn, pb, graphs.get(dataSourceB), prefixes, lookup);
+            out.entityA = side(connection, pa, graphs.get(dataSourceA), prefixes, lookup);
+            out.entityB = side(connection, pb, graphs.get(dataSourceB), prefixes, lookup);
 
             if (!dataSourceA.equals(dataSourceB)) {
                 ValueResolver values = new ValueResolver(lookup);
@@ -701,12 +701,12 @@ public class MatchingService {
         return out;
     }
 
-    private static EntitySideDto side(RepositoryConnection conn, EntityProfile p, IRI graph, Map<String, String> prefixes,
+    private static EntitySideDto side(RepositoryConnection connection, EntityProfile p, IRI graph, Map<String, String> prefixes,
                                       RdfLinkedValueLookup lookup) {
         EntitySideDto side = new EntitySideDto();
         side.node = snapshot(p);
         Map<String, PropertyValuesDto> byPredicate = new LinkedHashMap<>();
-        try (RepositoryResult<Statement> st = conn.getStatements(vf.createIRI(p.iri()), null, null, false, graph)) {
+        try (RepositoryResult<Statement> st = connection.getStatements(VALUE_FACTORY.createIRI(p.iri()), null, null, false, graph)) {
             for (Statement s : st) {
                 String predicate = s.getPredicate().stringValue();
                 PropertyValuesDto pv = byPredicate.computeIfAbsent(predicate, k -> {
@@ -746,8 +746,8 @@ public class MatchingService {
             Optional<TypeGroup> group = typeGroupId == null || typeGroupId.isBlank() ? Optional.empty() : configuration.group(typeGroupId);
             String needle = q == null || q.isBlank() ? null : TextNormalizer.fold(q.trim());
             List<MatchableEntityDto> out = new ArrayList<>();
-            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-                for (EntityProfile p : profiles(conn, dataSource, graphs, configuration).all()) {
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+                for (EntityProfile p : profiles(connection, dataSource, graphs, configuration).all()) {
                     if (group.isPresent() && !types.groupsOf(p.types()).contains(group.get())) continue;
                     if (needle != null && !TextNormalizer.fold(p.displayName()).contains(needle)
                             && !TextNormalizer.fold(p.iri()).contains(needle)) continue;
@@ -777,8 +777,8 @@ public class MatchingService {
         List<ConflictDto> conflicts = clusters.conflicts(file.links);
         Map<EntityNode, EntityNodeDto> snapshots = snapshots(file);
         List<MatchClusterDto> out = new ArrayList<>();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(conn, graphs(catalog.list())), conflicts,
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(connection, graphs(catalog.list())), conflicts,
                     file.links, null);
             for (Set<EntityNode> cluster : clusters.clusters(Math.max(2, minSize))) {
                 MatchClusterDto c = new MatchClusterDto();
@@ -925,9 +925,9 @@ public class MatchingService {
         return out;
     }
 
-    private static int countTypedEntities(RepositoryConnection conn, IRI graph) {
+    private static int countTypedEntities(RepositoryConnection connection, IRI graph) {
         String q = "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { GRAPH <" + graph.stringValue() + "> { ?s a ?t } FILTER(isIRI(?s)) }";
-        try (TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
+        try (TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
             if (r.hasNext()) {
                 BindingSet bs = r.next();
                 return bs.getValue("n") instanceof Literal l ? l.intValue() : 0;

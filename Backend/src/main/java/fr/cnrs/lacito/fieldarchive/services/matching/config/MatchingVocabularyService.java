@@ -100,13 +100,13 @@ public class MatchingVocabularyService {
         String project = ProjectContext.getOpenProjectName();
         if (usedTypesCache != null && Objects.equals(project, cacheProject)) return;
         Set<String> types = new HashSet<>(), predicates = new HashSet<>();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 String g = s.graph().stringValue();
-                for (BindingSet bs : select(conn, "SELECT DISTINCT ?t WHERE { GRAPH <" + g + "> { ?s a ?t } }")) {
+                for (BindingSet bs : select(connection, "SELECT DISTINCT ?t WHERE { GRAPH <" + g + "> { ?s a ?t } }")) {
                     types.add(bs.getValue("t").stringValue());
                 }
-                for (BindingSet bs : select(conn, "SELECT DISTINCT ?p WHERE { GRAPH <" + g + "> { ?s ?p ?o } }")) {
+                for (BindingSet bs : select(connection, "SELECT DISTINCT ?p WHERE { GRAPH <" + g + "> { ?s ?p ?o } }")) {
                     predicates.add(bs.getValue("p").stringValue());
                 }
             }
@@ -133,11 +133,11 @@ public class MatchingVocabularyService {
             t.isDefined = true;
             out.put(iri, t);
         });
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 String q = "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { GRAPH <" + s.graph().stringValue()
                         + "> { ?s a ?t } FILTER(isIRI(?t)) } GROUP BY ?t";
-                for (BindingSet bs : select(conn, q)) {
+                for (BindingSet bs : select(connection, q)) {
                     String iri = bs.getValue("t").stringValue();
                     TypeCandidateDto t = out.computeIfAbsent(iri, k -> {
                         TypeCandidateDto x = new TypeCandidateDto();
@@ -180,12 +180,12 @@ public class MatchingVocabularyService {
         Map<String, Map<String, Integer>> kinds = new HashMap<>();
 
         if (!types.isEmpty()) {
-            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
                 for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                     String q = "SELECT ?s ?p ?o WHERE { GRAPH <" + s.graph().stringValue() + "> { ?s a ?t . VALUES ?t { "
                             + values(types) + "} ?s ?p ?o } } LIMIT " + MAX_ROWS;
                     Map<String, Set<String>> subjects = new HashMap<>();
-                    for (BindingSet bs : select(conn, q)) {
+                    for (BindingSet bs : select(connection, q)) {
                         String p = bs.getValue("p").stringValue();
                         if (p.equals(RDF.TYPE.stringValue())) continue;
                         Value o = bs.getValue("o");
@@ -273,14 +273,14 @@ public class MatchingVocabularyService {
         boolean subclasses = request.includeSubclasses == null || request.includeSubclasses;
         Set<String> types = expandTypes(request.group.equivalentTypes, prefixes, subclasses);
         GroupCoverageDto out = new GroupCoverageDto();
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 SourceCoverageDto sc = new SourceCoverageDto();
                 sc.dataSourceShortName = s.shortName();
                 String g = s.graph().stringValue();
                 if (!types.isEmpty()) {
                     String typed = "GRAPH <" + g + "> { ?s a ?t . VALUES ?t { " + values(types) + "} }";
-                    sc.entityCount = count(conn, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed + " }");
+                    sc.entityCount = count(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed + " }");
                     if (request.group.concepts != null) {
                         for (Map.Entry<String, MatchingConceptDto> e : request.group.concepts.entrySet()) {
                             ConceptCoverageDto cc = new ConceptCoverageDto();
@@ -292,7 +292,7 @@ public class MatchingVocabularyService {
                                 }
                             }
                             if (!predicates.isEmpty() && sc.entityCount > 0) {
-                                cc.entitiesWithValue = count(conn, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed
+                                cc.entitiesWithValue = count(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { " + typed
                                         + " GRAPH <" + g + "> { ?s ?p ?o . VALUES ?p { " + values(new LinkedHashSet<>(predicates)) + "} } }");
                                 cc.percent = Math.round(1000.0 * cc.entitiesWithValue / sc.entityCount) / 10.0;
                             }
@@ -355,16 +355,16 @@ public class MatchingVocabularyService {
         return sb.toString();
     }
 
-    private static List<BindingSet> select(RepositoryConnection conn, String q) {
+    private static List<BindingSet> select(RepositoryConnection connection, String q) {
         List<BindingSet> out = new ArrayList<>();
-        try (TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
+        try (TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
             for (BindingSet bs : r) out.add(bs);
         }
         return out;
     }
 
-    private static long count(RepositoryConnection conn, String q) {
-        List<BindingSet> rows = select(conn, q);
+    private static long count(RepositoryConnection connection, String q) {
+        List<BindingSet> rows = select(connection, q);
         return rows.isEmpty() ? 0 : longValue(rows.get(0).getValue("n"));
     }
 

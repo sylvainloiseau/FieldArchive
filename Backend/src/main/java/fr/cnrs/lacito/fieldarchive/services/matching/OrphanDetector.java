@@ -15,14 +15,14 @@ import java.util.Map;
  */
 public final class OrphanDetector {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
-    private final RepositoryConnection conn;
+    private final RepositoryConnection connection;
     private final Map<String, IRI> graphBySource;
     private final Map<EntityNode, Boolean> cache = new HashMap<>();
 
-    public OrphanDetector(RepositoryConnection conn, Map<String, IRI> graphBySource) {
-        this.conn = conn;
+    public OrphanDetector(RepositoryConnection connection, Map<String, IRI> graphBySource) {
+        this.connection = connection;
         this.graphBySource = graphBySource;
     }
 
@@ -30,7 +30,7 @@ public final class OrphanDetector {
         return cache.computeIfAbsent(node, n -> {
             IRI graph = graphBySource.get(n.dataSource());
             if (graph == null) return true;
-            return !conn.hasStatement(vf.createIRI(n.iri()), null, null, false, graph);
+            return !connection.hasStatement(VALUE_FACTORY.createIRI(n.iri()), null, null, false, graph);
         });
     }
 }

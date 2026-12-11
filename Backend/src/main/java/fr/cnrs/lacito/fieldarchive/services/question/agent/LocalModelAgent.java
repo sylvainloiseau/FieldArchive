@@ -83,7 +83,7 @@ public class LocalModelAgent extends OpenAiAgent {
             HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(ollamaRoot() + "/api/tags"))
                     .timeout(Duration.ofSeconds(2)).GET().build(), HttpResponse.BodyHandlers.ofString());
-            JsonNode tags = JSON.readTree(r.body());
+            JsonNode tags = JSON_MAPPER.readTree(r.body());
             boolean installed = false;
             for (JsonNode m : tags.path("models")) {
                 String name = m.path("name").asText("");

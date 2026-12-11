@@ -25,19 +25,19 @@ import java.util.TreeSet;
 @Component
 public class SameAsGraphWriter {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     public static IRI graph() {
-        return vf.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
+        return VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
     }
 
     /** @return the number of triples written */
     public int rewrite(MatchClusters clusters) {
         IRI ctx = graph();
         int count = 0;
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            conn.begin();
-            conn.clear(ctx);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            connection.begin();
+            connection.clear(ctx);
             for (Set<EntityNode> cluster : clusters.clusters(2)) {
                 Set<String> iris = new TreeSet<>();
                 for (EntityNode n : cluster) iris.add(n.iri());
@@ -45,12 +45,12 @@ public class SameAsGraphWriter {
                 for (String x : list) {
                     for (String y : list) {
                         if (x.equals(y)) continue;
-                        conn.add(vf.createIRI(x), OWL.SAMEAS, vf.createIRI(y), ctx);
+                        connection.add(VALUE_FACTORY.createIRI(x), OWL.SAMEAS, VALUE_FACTORY.createIRI(y), ctx);
                         count++;
                     }
                 }
             }
-            conn.commit();
+            connection.commit();
         }
         return count;
     }

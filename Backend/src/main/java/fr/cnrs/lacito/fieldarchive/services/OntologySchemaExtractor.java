@@ -13,16 +13,16 @@ import java.util.stream.Collectors;
 
 public final class OntologySchemaExtractor {
 
-    private static final ValueFactory VF = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     private static final IRI OWL_MIN_QUALIFIED_CARDINALITY =
-            VF.createIRI("http://www.w3.org/2002/07/owl#minQualifiedCardinality");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#minQualifiedCardinality");
     private static final IRI OWL_MAX_QUALIFIED_CARDINALITY =
-            VF.createIRI("http://www.w3.org/2002/07/owl#maxQualifiedCardinality");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#maxQualifiedCardinality");
     private static final IRI OWL_QUALIFIED_CARDINALITY =
-            VF.createIRI("http://www.w3.org/2002/07/owl#qualifiedCardinality");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#qualifiedCardinality");
     private static final IRI OWL_ON_CLASS =
-            VF.createIRI("http://www.w3.org/2002/07/owl#onClass");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#onClass");
 
     private static final Map<String, DatatypeCategory> XSD_CATEGORY_MAP = buildXsdMap();
 

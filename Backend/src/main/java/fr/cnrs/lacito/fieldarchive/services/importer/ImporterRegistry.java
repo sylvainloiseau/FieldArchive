@@ -31,7 +31,7 @@ import java.util.function.Supplier;
 @Service
 public class ImporterRegistry {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ImporterRegistry.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ImporterRegistry.class);
 
     public static final String DIRECTORY_NAME = "ricImporterPlugins";
 
@@ -76,7 +76,7 @@ public class ImporterRegistry {
             try {
                 Files.createDirectories(userDirectory);
             } catch (IOException e) {
-                LOG.warn("Cannot create the importer plugin directory {}: {}", userDirectory, e.getMessage());
+                LOGGER.warn("Cannot create the importer plugin directory {}: {}", userDirectory, e.getMessage());
             }
         }
         rescan();
@@ -124,10 +124,10 @@ public class ImporterRegistry {
         } finally {
             lock.writeLock().unlock();
         }
-        LOG.info("Importer plugins: {} loaded {}, {} problem(s); directories {} and {}",
+        LOGGER.info("Importer plugins: {} loaded {}, {} problem(s); directories {} and {}",
                 result.plugins().size(), result.plugins().stream().map(Importer::id).toList(),
                 result.problems().stream().filter(PluginProblem::error).count(), bundledDirectory, userDirectory);
-        result.problems().forEach(p -> LOG.warn("Importer plugin {}: {}", p.location(), p.message()));
+        result.problems().forEach(p -> LOGGER.warn("Importer plugin {}: {}", p.location(), p.message()));
         return next;
     }
 

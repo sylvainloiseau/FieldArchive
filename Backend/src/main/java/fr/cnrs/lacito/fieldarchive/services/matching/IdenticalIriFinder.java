@@ -45,8 +45,8 @@ public class IdenticalIriFinder {
         if (graphToSource.size() >= 2) {
             String q = "SELECT DISTINCT ?s ?g WHERE { VALUES ?g { " + values + "} GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) }";
             Map<String, Set<String>> all = new HashMap<>();
-            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection();
-                 TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection();
+                 TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
                 for (BindingSet bs : r) {
                     if (bs.getValue("s") instanceof IRI s) {
                         all.computeIfAbsent(s.stringValue(), k -> new TreeSet<>())

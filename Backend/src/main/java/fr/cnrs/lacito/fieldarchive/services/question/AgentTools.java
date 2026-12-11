@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 @Component
 public class AgentTools {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
     private static final Pattern HAS_LIMIT = Pattern.compile("(?i)\\blimit\\s+\\d+");
 
     private final RdfEntityService rdfEntityService;
@@ -49,12 +49,12 @@ public class AgentTools {
         this.history = history;
         try (InputStream tools = new ClassPathResource("nlquery/tools.json").getInputStream();
              InputStream output = new ClassPathResource("nlquery/output-schema.json").getInputStream()) {
-            for (JsonNode t : JSON.readTree(tools)) {
+            for (JsonNode t : JSON_MAPPER.readTree(tools)) {
                 ToolSpec spec = new ToolSpec(t.get("name").asText(), t.get("description").asText(), t.get("parameters"));
                 specs.add(spec);
                 schemaByName.put(spec.name(), spec.parametersSchema());
             }
-            outputSchema = JSON.readTree(output);
+            outputSchema = JSON_MAPPER.readTree(output);
         } catch (Exception e) {
             throw new IllegalStateException("Cannot read nlquery/tools.json or output-schema.json", e);
         }
@@ -72,7 +72,7 @@ public class AgentTools {
         if (schema == null) return new ToolCallOutcome("Unknown tool: " + name, true, name + " → unknown tool");
         JsonNode args;
         try {
-            args = JSON.readTree(argumentsJson == null || argumentsJson.isBlank() ? "{}" : argumentsJson);
+            args = JSON_MAPPER.readTree(argumentsJson == null || argumentsJson.isBlank() ? "{}" : argumentsJson);
         } catch (Exception e) {
             return new ToolCallOutcome("Invalid JSON arguments: " + e.getMessage(), true, name + " → invalid arguments");
         }
