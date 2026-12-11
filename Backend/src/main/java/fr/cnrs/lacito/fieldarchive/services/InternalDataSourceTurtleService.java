@@ -113,7 +113,7 @@ public class InternalDataSourceTurtleService {
             applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
             // The size of the whole target graph after the import, not the number of statements imported.
             long targetGraphSizeAfterImport = connection.size(targetGraph);
-            ImportResultDto result = ImportResultDto.success(targetGraphSizeAfterImport);
+            ImportResultDto result = ImportResultDto.successful(targetGraphSizeAfterImport);
             result.targetGraphIri = targetGraph.stringValue();
             return result;
         } catch (RDFParseException e) {

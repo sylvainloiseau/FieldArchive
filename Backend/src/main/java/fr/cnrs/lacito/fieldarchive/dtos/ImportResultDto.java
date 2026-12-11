@@ -18,11 +18,11 @@ public class ImportResultDto {
     /** Warnings logged by the importer during the import. */
     public List<String> warnings = List.of();
 
-    public static ImportResultDto success(long importedTripleCount) {
-        ImportResultDto result = new ImportResultDto();
-        result.isSuccess = true;
-        result.importedTripleCount = importedTripleCount;
-        result.importedAt = OffsetDateTime.now();
-        return result;
+    public static ImportResultDto successful(long importedTripleCount) {
+        ImportResultDto importResult = new ImportResultDto();
+        importResult.isSuccess = true;
+        importResult.importedTripleCount = importedTripleCount;
+        importResult.importedAt = OffsetDateTime.now();
+        return importResult;
     }
 }

@@ -35,14 +35,14 @@ public class InternalDataBookkeeping {
     private IRI pModified() { return VALUE_FACTORY.createIRI(DCTERMS_MODIFIED); }
 
     /** Refreshes the internal data source's modification date. */
-    public void refreshInternalDataSourceModifiedDate(RepositoryConnection conn) {
+    public void refreshInternalDataSourceModifiedDate(RepositoryConnection connection) {
         IRI metadataGraph = VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
-        IRI internalDataSourceDescriptor = DataSourceService.internalDataSourceDescriptor(conn);
+        IRI internalDataSourceDescriptor = DataSourceService.internalDataSourceDescriptor(connection);
         if (internalDataSourceDescriptor == null) return;
 
         String now = OffsetDateTime.now().toString();
-        conn.remove(internalDataSourceDescriptor, pModified(), null, metadataGraph);
-        conn.add(internalDataSourceDescriptor, pModified(), VALUE_FACTORY.createLiteral(now), metadataGraph);
+        connection.remove(internalDataSourceDescriptor, pModified(), null, metadataGraph);
+        connection.add(internalDataSourceDescriptor, pModified(), VALUE_FACTORY.createLiteral(now), metadataGraph);
     }
 
     /**
@@ -53,26 +53,26 @@ public class InternalDataBookkeeping {
      *                        graph before the update (read on a separate connection, which does
      *                        not see the uncommitted update)
      */
-    public void writeBookkeepingTriplesAfterSparqlUpdate(RepositoryConnection conn, IRI internalGraph,
+    public void writeBookkeepingTriplesAfterSparqlUpdate(RepositoryConnection connection, IRI internalGraph,
                             Set<Resource> changedSubjects, Set<Resource> subjectsInInternalGraphBeforeUpdate) {
         if (changedSubjects.isEmpty()) return;
 
         Literal nowDateTime = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
         for (Resource changedSubject : changedSubjects) {
             if (!(changedSubject instanceof IRI changedEntity)) continue;
-            boolean isStillInInternalGraph = conn.hasStatement(changedEntity, null, null, false, internalGraph);
+            boolean isStillInInternalGraph = connection.hasStatement(changedEntity, null, null, false, internalGraph);
             if (!isStillInInternalGraph) continue; // deleted: nothing to date
 
             if (!subjectsInInternalGraphBeforeUpdate.contains(changedEntity)) {
-                if (conn.hasStatement(changedEntity, RDF.TYPE, null, false, internalGraph)
-                        && !conn.hasStatement(changedEntity, pCreated(), null, false, internalGraph)) {
-                    conn.add(changedEntity, pCreated(), nowDateTime, internalGraph);
+                if (connection.hasStatement(changedEntity, RDF.TYPE, null, false, internalGraph)
+                        && !connection.hasStatement(changedEntity, pCreated(), null, false, internalGraph)) {
+                    connection.add(changedEntity, pCreated(), nowDateTime, internalGraph);
                 }
             } else {
-                conn.remove(changedEntity, pModified(), null, internalGraph);
-                conn.add(changedEntity, pModified(), nowDateTime, internalGraph);
+                connection.remove(changedEntity, pModified(), null, internalGraph);
+                connection.add(changedEntity, pModified(), nowDateTime, internalGraph);
             }
         }
-        refreshInternalDataSourceModifiedDate(conn);
+        refreshInternalDataSourceModifiedDate(connection);
     }
 }

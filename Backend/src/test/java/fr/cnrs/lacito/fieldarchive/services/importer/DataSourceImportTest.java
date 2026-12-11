@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class DataSourceImportTest {
 
-    static final String PROJECT = "demo";
+    static final String PROJECT_NAME = "demo";
     static final String PREFIX = "http://example.org/demo";
     static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
@@ -62,10 +62,10 @@ class DataSourceImportTest {
         repo = new SailRepository(new MemoryStore());
         repo.init();
         try (RepositoryConnection connection = repo.getConnection()) {
-            connection.add(VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT), VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "prefix"),
-                    VALUE_FACTORY.createLiteral(PREFIX), VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT + "/metadata"));
+            connection.add(VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT_NAME), VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "prefix"),
+                    VALUE_FACTORY.createLiteral(PREFIX), VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT_NAME + "/metadata"));
         }
-        ProjectContext.setOpenProject(repo, PROJECT);
+        ProjectContext.setOpenProject(repo, PROJECT_NAME);
 
         Path bundled = ImporterRegistry.defaultBundledPluginDirectory();
         assertThat(bundled).as("target/ricImporterPlugins, filled by the build").isNotNull();
@@ -137,7 +137,7 @@ class DataSourceImportTest {
         try (RepositoryConnection connection = repo.getConnection()) {
             assertThat(connection.getContextIDs().stream().map(Resource::stringValue).toList())
                     .containsExactlyInAnyOrder(ds.graphIri, NamedGraphs.METADATA_GRAPH_IRI,
-                            RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT + "/metadata");
+                            RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT_NAME + "/metadata");
         }
 
         // A re-import gives the same IRIs and the same statements

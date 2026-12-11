@@ -28,8 +28,8 @@ public final class TypeGroupResolver {
     private final Map<Set<String>, List<TypeGroup>> primaryTypeGroupsByTypeIris = new HashMap<>();
 
     /**
-     * @param expandWithSubtypes a type → the type plus its transitive subclasses
-     *                           ({@code OntologyService::expandWithSubtypes})
+     * @param typeIriAndSubtypeIris a type → the type plus its transitive subclasses
+     *                           ({@code OntologyService::typeIriAndSubtypeIris})
      */
     public TypeGroupResolver(CompiledMatchingConfiguration configuration, Function<String, Set<String>> typeIriAndSubtypeIris) {
         this.configuration = configuration;

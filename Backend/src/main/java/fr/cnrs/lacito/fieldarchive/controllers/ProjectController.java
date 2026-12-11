@@ -38,7 +38,7 @@ public class ProjectController {
 
     /** Every project, with its metadata and whether it is the open one. */
     @GetMapping
-    public List<ProjectDto> listProjectsWithDetails() {
+    public List<ProjectDto> listProjects() {
         return projectService.listProjects();
     }
 

@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 class MatchingServiceScenarioTest {
 
-    static final String PROJECT = "fixture";
+    static final String PROJECT_NAME = "fixture";
     static OntologyService ontologyService;
 
     @TempDir
@@ -61,7 +61,7 @@ class MatchingServiceScenarioTest {
              InputStream in = getClass().getResourceAsStream("/matching/fixture.trig")) {
             connection.add(in, "", RDFFormat.TRIG);
         }
-        ProjectContext.setOpenProject(repo, PROJECT);
+        ProjectContext.setOpenProject(repo, PROJECT_NAME);
 
         ApplicationConfigurationDirectory projects = new ApplicationConfigurationDirectory() {
             @Override
@@ -69,7 +69,7 @@ class MatchingServiceScenarioTest {
                 return dataDir;
             }
         };
-        Path projectDir = Files.createDirectories(dataDir.resolve(PROJECT));
+        Path projectDir = Files.createDirectories(dataDir.resolve(PROJECT_NAME));
         for (String[] f : new String[][]{{"fixture-decisions.json", MatchingFileStore.FILE_NAME},
                 {"fixture-configuration.json", MatchingConfigurationService.FILE_NAME}}) {
             try (InputStream in = getClass().getResourceAsStream("/matching/" + f[0])) {
@@ -277,8 +277,8 @@ class MatchingServiceScenarioTest {
             var valueFactory = SimpleValueFactory.getInstance();
             connection.remove(valueFactory.createIRI("http://gramps.local/P002"), null, null, valueFactory.createIRI("urn:datasource:gramps"));
         }
-        identicalIriFinder.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT));
-        service.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT));
+        identicalIriFinder.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT_NAME));
+        service.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT_NAME));
         MatchLinkDto accepted = links("gramps", "tropy", MatchStatus.ACCEPTED).stream()
                 .filter(l -> local(l.entityA.iri).equals("P002")).findFirst().orElseThrow();
         assertThat(accepted.isOrphanA).isTrue();

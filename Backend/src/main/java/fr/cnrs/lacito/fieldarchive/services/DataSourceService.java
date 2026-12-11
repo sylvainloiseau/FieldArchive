@@ -687,7 +687,7 @@ public class DataSourceService {
             connection.commit();
             publishProjectDataChangedEvent();
 
-            ImportResultDto result = ImportResultDto.success(sourceGraphInserter.insertedStatementCount());
+            ImportResultDto result = ImportResultDto.successful(sourceGraphInserter.insertedStatementCount());
             result.dataSourceShortName = readLiteralValue(connection, dataSourceDescriptor, pShortName(), metadataGraph);
             result.importerId = importer.id();
             result.warnings = warnings;

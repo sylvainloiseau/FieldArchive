@@ -218,6 +218,6 @@ public class BackupService {
         applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(projectName));
         applicationEventPublisher.publishEvent(new ProjectOpenedEvent(projectName));
 
-        return ImportResultDto.success(repository.getConnection().size());
+        return ImportResultDto.successful(repository.getConnection().size());
     }
 }

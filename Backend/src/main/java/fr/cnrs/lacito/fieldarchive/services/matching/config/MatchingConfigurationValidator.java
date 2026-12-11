@@ -36,7 +36,7 @@ public final class MatchingConfigurationValidator {
     public static ValidationReportDto validate(MatchingConfigurationDto configurationDto, ProjectVocabulary projectVocabulary) {
         ValidationReportDto report = new ValidationReportDto();
         if (configurationDto.formatVersion > MatchingConfigurationLoader.SUPPORTED_FORMAT_VERSION || configurationDto.formatVersion < 1) {
-            report.error("formatVersion", "UNSUPPORTED_VERSION",
+            report.addError("formatVersion", "UNSUPPORTED_VERSION",
                     "Unsupported format version " + configurationDto.formatVersion + " (this application reads version "
                             + MatchingConfigurationLoader.SUPPORTED_FORMAT_VERSION + ").");
         }
@@ -48,17 +48,17 @@ public final class MatchingConfigurationValidator {
             TypeGroupDto typeGroupDto = configurationDto.typeGroups.get(groupIndex);
             String jsonPath = "typeGroups[" + groupIndex + "]";
             if (typeGroupDto == null) {
-                report.error(jsonPath, "NULL_GROUP", "Empty group.");
+                report.addError(jsonPath, "NULL_GROUP", "Empty group.");
                 continue;
             }
             validateTypeGroup(typeGroupDto, jsonPath, configurationDto, report, projectVocabulary);
             if (typeGroupDto.id != null && !typeGroupIds.add(typeGroupDto.id)) {
-                report.error(jsonPath + ".id", "DUPLICATE_ID", "The id \"" + typeGroupDto.id + "\" is used by two groups.");
+                report.addError(jsonPath + ".id", "DUPLICATE_ID", "The id \"" + typeGroupDto.id + "\" is used by two groups.");
             }
             for (String typeIri : typeGroupDto.equivalentTypes) {
                 String otherTypeGroupLabel = typeGroupLabelByTypeIri.putIfAbsent(typeIri, typeGroupLabelOf(typeGroupDto));
                 if (otherTypeGroupLabel != null && !otherTypeGroupLabel.equals(typeGroupLabelOf(typeGroupDto))) {
-                    report.warning(jsonPath + ".equivalentTypes", "TYPE_IN_TWO_GROUPS",
+                    report.addWarning(jsonPath + ".equivalentTypes", "TYPE_IN_TWO_GROUPS",
                             typeIri + " is also declared in group \"" + otherTypeGroupLabel + "\"; the most specific group is used.");
                 }
             }
@@ -66,7 +66,7 @@ public final class MatchingConfigurationValidator {
         if (projectVocabulary != null && projectVocabulary.typeGroupIdsReferencedByLinks() != null) {
             for (String referencedTypeGroupId : projectVocabulary.typeGroupIdsReferencedByLinks()) {
                 if (referencedTypeGroupId != null && !typeGroupIds.contains(referencedTypeGroupId)) {
-                    report.warning("typeGroups", "REFERENCED_GROUP_REMOVED",
+                    report.addWarning("typeGroups", "REFERENCED_GROUP_REMOVED",
                             "Stored links refer to the group id \"" + referencedTypeGroupId + "\", which no longer exists.");
                 }
             }
@@ -78,47 +78,47 @@ public final class MatchingConfigurationValidator {
         if (defaultsDto == null) return;
         checkUnitInterval(defaultsDto.threshold, "defaults.threshold", report);
         if (defaultsDto.minimumComparedWeight != null && defaultsDto.minimumComparedWeight < 0) {
-            report.error("defaults.minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
+            report.addError("defaults.minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
         }
         if (defaultsDto.maxProposalsPerEntity != null && (defaultsDto.maxProposalsPerEntity < 1 || defaultsDto.maxProposalsPerEntity > 50)) {
-            report.error("defaults.maxProposalsPerEntity", "OUT_OF_RANGE", "Must be between 1 and 50.");
+            report.addError("defaults.maxProposalsPerEntity", "OUT_OF_RANGE", "Must be between 1 and 50.");
         }
         if (defaultsDto.blockingMinimumPairs != null && defaultsDto.blockingMinimumPairs < 0) {
-            report.error("defaults.blockingMinimumPairs", "OUT_OF_RANGE", "Must be ≥ 0.");
+            report.addError("defaults.blockingMinimumPairs", "OUT_OF_RANGE", "Must be ≥ 0.");
         }
     }
 
     private static void validateTypeGroup(TypeGroupDto typeGroupDto, String jsonPath, MatchingConfigurationDto configurationDto,
                                       ValidationReportDto report, ProjectVocabulary projectVocabulary) {
         if (typeGroupDto.id == null || !GROUP_ID.matcher(typeGroupDto.id).matches()) {
-            report.error(jsonPath + ".id", "INVALID_ID", "The id must be lowercase letters, digits and dashes.");
+            report.addError(jsonPath + ".id", "INVALID_ID", "The id must be lowercase letters, digits and dashes.");
         }
         if (typeGroupDto.label == null || typeGroupDto.label.isBlank()) {
-            report.error(jsonPath + ".label", "REQUIRED", "The group needs a label.");
+            report.addError(jsonPath + ".label", "REQUIRED", "The group needs a label.");
         }
         if (typeGroupDto.equivalentTypes.isEmpty()) {
-            report.error(jsonPath + ".equivalentTypes", "REQUIRED", "The group needs at least one type.");
+            report.addError(jsonPath + ".equivalentTypes", "REQUIRED", "The group needs at least one type.");
         }
         for (String typeIri : typeGroupDto.equivalentTypes) {
             if (!MatchingConfigurationLoader.isAbsoluteIri(typeIri)) {
-                report.error(jsonPath + ".equivalentTypes", "INVALID_IRI",
+                report.addError(jsonPath + ".equivalentTypes", "INVALID_IRI",
                         "\"" + typeIri + "\" is neither an IRI nor a CURIE with a declared prefix.");
             } else if (projectVocabulary != null && projectVocabulary.definedTypeIris() != null && projectVocabulary.usedTypeIris() != null
                     && !projectVocabulary.definedTypeIris().contains(typeIri) && !projectVocabulary.usedTypeIris().contains(typeIri)) {
-                report.warning(jsonPath + ".equivalentTypes", "UNKNOWN_TYPE",
+                report.addWarning(jsonPath + ".equivalentTypes", "UNKNOWN_TYPE",
                         typeIri + " is not defined by a known ontology and not used in the project's data.");
             }
         }
         checkUnitInterval(typeGroupDto.threshold, jsonPath + ".threshold", report);
         if (typeGroupDto.minimumComparedWeight != null && typeGroupDto.minimumComparedWeight < 0) {
-            report.error(jsonPath + ".minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
+            report.addError(jsonPath + ".minimumComparedWeight", "OUT_OF_RANGE", "Must be ≥ 0.");
         }
         if (typeGroupDto.concepts.isEmpty()) {
-            report.error(jsonPath + ".properties", "REQUIRED", "The group needs at least one compared concept.");
+            report.addError(jsonPath + ".properties", "REQUIRED", "The group needs at least one compared concept.");
         }
         for (String required : typeGroupDto.requiredConcepts) {
             if (!typeGroupDto.concepts.containsKey(required)) {
-                report.error(jsonPath + ".requiredConcepts", "UNKNOWN_CONCEPT", "No concept named \"" + required + "\".");
+                report.addError(jsonPath + ".requiredConcepts", "UNKNOWN_CONCEPT", "No concept named \"" + required + "\".");
             }
         }
 
@@ -127,37 +127,37 @@ public final class MatchingConfigurationValidator {
             String cpath = jsonPath + ".concepts." + conceptEntry.getKey();
             MatchingConceptDto concept = conceptEntry.getValue();
             if (!CONCEPT_KEY.matcher(conceptEntry.getKey()).matches()) {
-                report.error(cpath, "INVALID_KEY", "A concept name starts with a letter and contains only letters, digits and _.");
+                report.addError(cpath, "INVALID_KEY", "A concept name starts with a letter and contains only letters, digits and _.");
             }
             if (concept == null) {
-                report.error(cpath, "NULL_CONCEPT", "Empty concept.");
+                report.addError(cpath, "NULL_CONCEPT", "Empty concept.");
                 continue;
             }
             if (concept.predicates.isEmpty()) {
-                report.error(cpath + ".predicates", "REQUIRED", "The concept needs at least one predicate.");
+                report.addError(cpath + ".predicates", "REQUIRED", "The concept needs at least one predicate.");
             }
             for (String predicateIri : concept.predicates) {
                 if (!MatchingConfigurationLoader.isAbsoluteIri(predicateIri)) {
-                    report.error(cpath + ".predicates", "INVALID_IRI",
+                    report.addError(cpath + ".predicates", "INVALID_IRI",
                             "\"" + predicateIri + "\" is neither an IRI nor a CURIE with a declared prefix.");
                 } else if (projectVocabulary != null && projectVocabulary.usedPredicateIris() != null && !projectVocabulary.usedPredicateIris().contains(predicateIri)) {
-                    report.warning(cpath + ".predicates", "UNUSED_PREDICATE",
+                    report.addWarning(cpath + ".predicates", "UNUSED_PREDICATE",
                             MatchingConfigurationWriter.compactToCurie(predicateIri, configurationDto.prefixes) + " is not used in the project's data.");
                 }
             }
             Optional<ComparatorKind> kind = ComparatorKind.fromJsonName(concept.comparator);
             if (kind.isEmpty()) {
-                report.error(cpath + ".comparator", "UNKNOWN_COMPARATOR", "Unknown comparator \"" + concept.comparator + "\".");
+                report.addError(cpath + ".comparator", "UNKNOWN_COMPARATOR", "Unknown comparator \"" + concept.comparator + "\".");
             } else {
                 validateOptions(kind.get(), concept.options, cpath + ".options", report);
                 if (Boolean.TRUE.equals(concept.blocking)
                         && (kind.get() == ComparatorKind.TEXT || kind.get() == ComparatorKind.LINKED_ENTITY)) {
-                    report.warning(cpath + ".blocking", "BLOCKING_IGNORED",
+                    report.addWarning(cpath + ".blocking", "BLOCKING_IGNORED",
                             "Blocking keys are not computed for the " + concept.comparator + " comparator.");
                 }
             }
             if (concept.weight == null || concept.weight <= 0 || concept.weight > 100) {
-                report.error(cpath + ".weight", "OUT_OF_RANGE", "The weight must be > 0 and ≤ 100.");
+                report.addError(cpath + ".weight", "OUT_OF_RANGE", "The weight must be > 0 and ≤ 100.");
             } else {
                 weightSum += concept.weight;
             }
@@ -165,7 +165,7 @@ public final class MatchingConfigurationValidator {
         double minWeight = typeGroupDto.minimumComparedWeight != null ? typeGroupDto.minimumComparedWeight
                 : configurationDto.defaults.minimumComparedWeight != null ? configurationDto.defaults.minimumComparedWeight : 0;
         if (!typeGroupDto.concepts.isEmpty() && minWeight > weightSum) {
-            report.warning(jsonPath + ".minimumComparedWeight", "UNREACHABLE_EVIDENCE",
+            report.addWarning(jsonPath + ".minimumComparedWeight", "UNREACHABLE_EVIDENCE",
                     "The minimum evidence (" + minWeight + ") exceeds the sum of the weights (" + weightSum
                             + "): this group can never propose a match.");
         }
@@ -175,7 +175,7 @@ public final class MatchingConfigurationValidator {
         for (Map.Entry<String, Object> option : options.entrySet()) {
             ComparatorKind.ComparatorOptionType type = comparatorKind.optionTypeByName().get(option.getKey());
             if (type == null) {
-                report.error(jsonPath + "." + option.getKey(), "UNKNOWN_OPTION",
+                report.addError(jsonPath + "." + option.getKey(), "UNKNOWN_OPTION",
                         "The " + comparatorKind.jsonName() + " comparator has no option \"" + option.getKey() + "\".");
                 continue;
             }
@@ -191,13 +191,13 @@ public final class MatchingConfigurationValidator {
                     case UNIT_INTERVAL -> "a number between 0 and 1";
                     case NON_NEGATIVE -> "a number ≥ 0";
                 };
-                report.error(jsonPath + "." + option.getKey(), "INVALID_OPTION", "Expected " + expected + ".");
+                report.addError(jsonPath + "." + option.getKey(), "INVALID_OPTION", "Expected " + expected + ".");
             }
         }
     }
 
     private static void checkUnitInterval(Double value, String jsonPath, ValidationReportDto report) {
-        if (value != null && (value < 0 || value > 1)) report.error(jsonPath, "OUT_OF_RANGE", "Must be between 0 and 1.");
+        if (value != null && (value < 0 || value > 1)) report.addError(jsonPath, "OUT_OF_RANGE", "Must be between 0 and 1.");
     }
 
     private static String typeGroupLabelOf(TypeGroupDto typeGroupDto) {

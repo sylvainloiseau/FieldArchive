@@ -14,8 +14,8 @@ public class CardinalityDto {
 
     @Override
     public String toString() {
-        String mi = min == null ? "0" : String.valueOf(min);
-        String ma = max == null ? "*" : String.valueOf(max);
-        return mi + ".." + ma;
+        String minimumText = min == null ? "0" : String.valueOf(min);
+        String maximumText = max == null ? "*" : String.valueOf(max);
+        return minimumText + ".." + maximumText;
     }
 }

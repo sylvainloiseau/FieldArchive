@@ -43,7 +43,7 @@ public class RdfEntityService {
 
     /**
      * Properties read, in this order, to name an entity. The single source of truth for
-     * {@link #bestLabel}, the label search and the natural-language agent's prompt.
+     * {@link #displayNameOf}, the label search and the natural-language agent's prompt.
      */
     public static final List<String> NAME_PREDICATES = List.of(
             RdfNamespaces.RICO_NAMESPACE + "name",
@@ -314,7 +314,7 @@ public class RdfEntityService {
                             boolean isInternal = isInternalEntity(connection, summarizedEntity);
                             EntitySummaryDto entitySummary = new EntitySummaryDto();
                             entitySummary.iri = summarizedEntity.stringValue();
-                            entitySummary.dataSourceKind = DataSourceKind.of(isInternal);
+                            entitySummary.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
                             entitySummary.isEditable = isInternal;
                             entitySummary.label = displayNameOf(connection, summarizedEntity);
                             entitySummary.createdAt = readCreatedAt(connection, summarizedEntity);
@@ -365,7 +365,7 @@ public class RdfEntityService {
 
                     EntitySummaryDto entitySummary = new EntitySummaryDto();
                     entitySummary.iri = entity.stringValue();
-                    entitySummary.dataSourceKind = DataSourceKind.of(isInternal);
+                    entitySummary.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
                     entitySummary.isEditable = isInternal;
                     entitySummary.label = displayNameOf(connection, entity);
                     entitySummary.createdAt = readCreatedAt(connection, entity);
@@ -422,7 +422,7 @@ public class RdfEntityService {
 
             EntityDto entityDto = new EntityDto();
             entityDto.iri = entity.stringValue();
-            entityDto.dataSourceKind = DataSourceKind.of(isInternal);
+            entityDto.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
             entityDto.isEditable = isInternal;
 
             Map<String, EntityPropertyDto> propertyByPredicateIri = new LinkedHashMap<>();
@@ -444,7 +444,7 @@ public class RdfEntityService {
                     }
 
                     boolean isFromInternalGraph = graph != null && graph.equals(internalGraph);
-                    DataSourceKind dataSourceKind = DataSourceKind.of(isFromInternalGraph);
+                    DataSourceKind dataSourceKind = DataSourceKind.fromIsInternal(isFromInternalGraph);
                     String dataSourceShortName = isFromInternalGraph
                             ? "internal"
                             : (graph instanceof IRI ? dataSourceShortNameByGraph.computeIfAbsent(
@@ -727,7 +727,7 @@ public class RdfEntityService {
                 candidateEntity.label = bestMatchingNameByEntity.get(entity);
                 candidateEntity.typeIris = readTypeIris(connection, entity);
                 boolean isInternal = connection.hasStatement(entity, null, null, false, internalGraph);
-                candidateEntity.dataSourceKind = DataSourceKind.of(isInternal);
+                candidateEntity.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
                 if (!isInternal) {
                     try (var statements = connection.getStatements(entity, null, null)) {
                         while (statements.hasNext() && candidateEntity.dataSourceShortName == null) {
@@ -755,7 +755,7 @@ public class RdfEntityService {
             candidateEntity.label = displayNameOf(connection, entity);
             candidateEntity.typeIris = readTypeIris(connection, entity);
             boolean isInternal = connection.hasStatement(entity, null, null, false, internalGraph());
-            candidateEntity.dataSourceKind = DataSourceKind.of(isInternal);
+            candidateEntity.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
             if (!isInternal) {
                 try (var statements = connection.getStatements(entity, null, null)) {
                     while (statements.hasNext() && candidateEntity.dataSourceShortName == null) {

@@ -23,11 +23,11 @@ public class ValidationReportDto {
         }
     }
 
-    public void error(String path, String code, String message) {
+    public void addError(String path, String code, String message) {
         errors.add(new ValidationIssueDto(path, code, message));
     }
 
-    public void warning(String path, String code, String message) {
+    public void addWarning(String path, String code, String message) {
         warnings.add(new ValidationIssueDto(path, code, message));
     }
 

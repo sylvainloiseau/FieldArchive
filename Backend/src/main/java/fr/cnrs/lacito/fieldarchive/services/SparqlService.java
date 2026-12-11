@@ -66,7 +66,7 @@ public class SparqlService {
         Repository repository = ProjectContext.getOpenProjectRepository();
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
 
-        try (RepositoryConnection conn = repository.getConnection()) {
+        try (RepositoryConnection connection = repository.getConnection()) {
 
             // Collect the subjects the runSparqlUpdate touches in the internal graph, for the internalDataBookkeeping triples.
             Set<Resource> changedSubjects = new LinkedHashSet<>();
@@ -78,13 +78,13 @@ public class SparqlService {
                 }
             };
             NotifyingSailConnection notifyingSailConnection =
-                    conn instanceof SailRepositoryConnection sailRepositoryConnection && sailRepositoryConnection.getSailConnection() instanceof NotifyingSailConnection sailConnection
+                    connection instanceof SailRepositoryConnection sailRepositoryConnection && sailRepositoryConnection.getSailConnection() instanceof NotifyingSailConnection sailConnection
                             ? sailConnection : null;
             if (notifyingSailConnection != null) notifyingSailConnection.addConnectionListener(changedSubjectCollector);
 
-            conn.begin();
+            connection.begin();
             try {
-                Update sparqlUpdate = conn.prepareUpdate(QueryLanguage.SPARQL, sparql);
+                Update sparqlUpdate = connection.prepareUpdate(QueryLanguage.SPARQL, sparql);
                 sparqlUpdate.execute();
 
                 // What existed before is read on a separate connection, which doesn't see this uncommitted runSparqlUpdate.
@@ -96,10 +96,10 @@ public class SparqlService {
                         if (connectionNotSeeingUpdate.hasStatement(changedSubject, null, null, false, internalGraph)) existedBefore.add(changedSubject);
                     }
                 }
-                internalDataBookkeeping.writeBookkeepingTriplesAfterSparqlUpdate(conn, internalGraph, changedSubjectsSnapshot, existedBefore);
-                conn.commit();
+                internalDataBookkeeping.writeBookkeepingTriplesAfterSparqlUpdate(connection, internalGraph, changedSubjectsSnapshot, existedBefore);
+                connection.commit();
             } catch (RuntimeException e) {
-                if (conn.isActive()) conn.rollback();
+                if (connection.isActive()) connection.rollback();
                 throw new BadRequestException("Error while executing the UPDATE: " + e.getMessage());
             } finally {
                 if (notifyingSailConnection != null) notifyingSailConnection.removeConnectionListener(changedSubjectCollector);
@@ -123,8 +123,8 @@ public class SparqlService {
             throw new BadRequestException("This endpoint only accepts SELECT queries.");
         }
 
-        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
-            TupleQuery query = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
             query.setMaxExecutionTime(maxExecutionSeconds);
             try (TupleQueryResult queryResult = query.evaluate()) {
                 List<String> bindingNames = queryResult.getBindingNames();

@@ -20,7 +20,7 @@ public enum DataSourceKind {
         return null;
     }
 
-    public static DataSourceKind of(boolean isInternal) {
+    public static DataSourceKind fromIsInternal(boolean isInternal) {
         return isInternal ? INTERNAL : EXTERNAL;
     }
 }
