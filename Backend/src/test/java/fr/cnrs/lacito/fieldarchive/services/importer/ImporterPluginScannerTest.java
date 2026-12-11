@@ -32,7 +32,7 @@ class ImporterPluginScannerTest {
 
     @AfterEach
     void closeLoaders() {
-        if (result != null) result.loaders().forEach(ImporterPluginScanner::closeQuietly);
+        if (result != null) result.pluginClassLoaders().forEach(ImporterPluginScanner::closeQuietly);
     }
 
     private static Class<?>[] classes(Class<?>... c) {
@@ -61,13 +61,13 @@ class ImporterPluginScannerTest {
 
         PluginScanResult r = scan(bundled, tmp.resolve("none"));
 
-        assertThat(r.problems()).isEmpty();
+        assertThat(r.pluginProblems()).isEmpty();
         assertThat(r.plugins()).singleElement().satisfies(p -> {
             assertThat(p.id()).isEqualTo("alpha");
             assertThat(p.inputKind()).isEqualTo(InputKind.DIRECTORY);
             assertThat(p.origin()).isEqualTo(ImporterOrigin.BUNDLED);
-            assertThat(p.options()).extracting(o -> o.name()).containsExactly("label");
-            assertThat(p.loader()).isInstanceOf(URLClassLoader.class);
+            assertThat(p.optionDescriptors()).extracting(o -> o.name()).containsExactly("label");
+            assertThat(p.pluginClassLoader()).isInstanceOf(URLClassLoader.class);
         });
 
         Model model = new LinkedHashModel();
@@ -91,9 +91,9 @@ class ImporterPluginScannerTest {
             assertThat(p.description()).isEqualTo("Alpha (user)");
             assertThat(p.origin()).isEqualTo(ImporterOrigin.USER);
         });
-        assertThat(r.problems()).singleElement().satisfies(p -> {
-            assertThat(p.error()).isFalse();
-            assertThat(p.location()).endsWith("alpha.jar");
+        assertThat(r.pluginProblems()).singleElement().satisfies(p -> {
+            assertThat(p.isError()).isFalse();
+            assertThat(p.pluginLocation()).endsWith("alpha.jar");
         });
     }
 
@@ -106,7 +106,7 @@ class ImporterPluginScannerTest {
         PluginScanResult r = scan(bundled, null);
 
         assertThat(r.plugins()).isEmpty();
-        assertThat(r.problems()).hasSize(2).allSatisfy(p -> assertThat(p.error()).isTrue());
+        assertThat(r.pluginProblems()).hasSize(2).allSatisfy(p -> assertThat(p.isError()).isTrue());
     }
 
     @Test
@@ -122,10 +122,10 @@ class ImporterPluginScannerTest {
         PluginScanResult r = scan(bundled, null);
 
         assertThat(r.plugins()).extracting(PluginImporter::id).containsExactly("alpha");
-        assertThat(r.problems()).extracting(p -> Path.of(p.location()).getFileName().toString())
+        assertThat(r.pluginProblems()).extracting(p -> Path.of(p.pluginLocation()).getFileName().toString())
                 .containsExactlyInAnyOrder("1-reserved.jar", "2-broken.jar", "3-empty.jar", "4-corrupt.jar");
-        assertThat(r.problems()).allSatisfy(p -> assertThat(p.error()).isTrue());
-        assertThat(r.problems()).filteredOn(p -> p.location().endsWith("4-corrupt.jar"))
+        assertThat(r.pluginProblems()).allSatisfy(p -> assertThat(p.isError()).isTrue());
+        assertThat(r.pluginProblems()).filteredOn(p -> p.pluginLocation().endsWith("4-corrupt.jar"))
                 .singleElement().satisfies(p -> assertThat(p.message()).startsWith("Not a valid jar file"));
     }
 
@@ -137,11 +137,11 @@ class ImporterPluginScannerTest {
 
         PluginScanResult r = scan(null, user);
 
-        assertThat(r.problems()).isEmpty();
+        assertThat(r.pluginProblems()).isEmpty();
         assertThat(r.plugins()).singleElement().satisfies(p -> {
             assertThat(p.id()).isEqualTo("helper");
             assertThat(p.description()).isEqualTo("From the helper jar");
-            assertThat(p.location().getFileName().toString()).isEqualTo("helper");
+            assertThat(p.pluginLocation().getFileName().toString()).isEqualTo("helper");
         });
     }
 }

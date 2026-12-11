@@ -67,7 +67,7 @@ class DataSourceImportTest {
         }
         ProjectContext.setOpenProject(repo, PROJECT);
 
-        Path bundled = ImporterRegistry.defaultBundledDirectory();
+        Path bundled = ImporterRegistry.defaultBundledPluginDirectory();
         assertThat(bundled).as("target/ricImporterPlugins, filled by the build").isNotNull();
         registry = new ImporterRegistry(bundled, tmp.resolve("user-plugins"));
         service = new DataSourceService(new ProjectService(null, null, null, events::add), registry, events::add);
@@ -109,12 +109,12 @@ class DataSourceImportTest {
 
     @Test
     void theBundledLametaPluginIsFound() {
-        assertThat(registry.find("lameta")).get().satisfies(i -> {
+        assertThat(registry.findImporterById("lameta")).get().satisfies(i -> {
             assertThat(i.origin()).isEqualTo(ImporterOrigin.BUNDLED);
             assertThat(i.inputKind().name()).isEqualTo("DIRECTORY");
             assertThat(i.version()).isNotBlank();
         });
-        assertThat(registry.snapshot().importers()).last().extracting(Importer::id).isEqualTo(RdfFileImporter.ID);
+        assertThat(registry.importerCatalog().importers()).last().extracting(Importer::id).isEqualTo(RdfFileImporter.ID);
     }
 
     @Test

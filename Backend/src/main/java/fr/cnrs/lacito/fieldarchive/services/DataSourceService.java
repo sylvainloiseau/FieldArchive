@@ -336,8 +336,8 @@ public class DataSourceService {
         dto.sourceLocation = readLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), metadataGraph);
 
         if (dto.kind == DataSourceKind.EXTERNAL) {
-            ImporterResolution importerResolution = importerRegistry.resolve(dto.storedImporterValue);
-            dto.importerId = importerResolution.id();
+            ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(dto.storedImporterValue);
+            dto.importerId = importerResolution.importerIdToShow();
             dto.importerStatus = importerResolution.status().name();
             dto.importerOptions = readImporterOptions(connection, dataSourceDescriptor, metadataGraph);
             dto.importBaseIri = readLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), metadataGraph);
@@ -395,7 +395,7 @@ public class DataSourceService {
             }
             if (request.getImporterOptions() != null) {
                 String importerIdToStore = request.getImporterId() != null ? request.getImporterId() : readLiteralValue(connection, dataSourceDescriptor, pSourceTool(), metadataGraph);
-                writeImporterOptions(connection, dataSourceDescriptor, importerOptionsWorthStoring(request.getImporterOptions(), importerRegistry.resolve(importerIdToStore).importer()), metadataGraph);
+                writeImporterOptions(connection, dataSourceDescriptor, importerOptionsWorthStoring(request.getImporterOptions(), importerRegistry.resolveStoredImporterValue(importerIdToStore).importer()), metadataGraph);
             }
             if (request.getImportBaseIri() != null) {
                 replaceLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), blankToNull(request.getImportBaseIri()), metadataGraph);
@@ -470,7 +470,7 @@ public class DataSourceService {
         IRI metadataGraph = metadataGraphCtx();
         IRI dataSourceDescriptor = dataSourceDescriptorIri(request.getShortName());
         IRI dataSourceGraph = dataSourceGraphCtx(request.getShortName());
-        ImporterResolution importerResolution = importerRegistry.resolve(importerIdToStore(request.getImporterId(), null));
+        ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(importerIdToStore(request.getImporterId(), null));
         String sourceLocation = normalizeSourceLocation(request.getSourceLocation());
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
@@ -493,7 +493,7 @@ public class DataSourceService {
 
             connection.add(dataSourceDescriptor, pSourceType(), VALUE_FACTORY.createLiteral(DataSourceKind.EXTERNAL.storedValue()), metadataGraph);
             connection.add(dataSourceDescriptor, pEditable(), VALUE_FACTORY.createLiteral(false), metadataGraph);
-            connection.add(dataSourceDescriptor, pSourceTool(), VALUE_FACTORY.createLiteral(importerResolution.id()), metadataGraph);
+            connection.add(dataSourceDescriptor, pSourceTool(), VALUE_FACTORY.createLiteral(importerResolution.importerIdToShow()), metadataGraph);
             if (importerResolution.status() == ImporterResolutionStatus.PLUGIN) {
                 writeImporterOptions(connection, dataSourceDescriptor, importerOptionsWorthStoring(request.getImporterOptions(), importerResolution.importer()), metadataGraph);
                 replaceLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), blankToNull(request.getImportBaseIri()), metadataGraph);
@@ -593,10 +593,10 @@ public class DataSourceService {
 
             // The importer: the one chosen in the form, else the recorded one
             String storedImporterValue = readLiteralValue(connection, dataSourceDescriptor, pSourceTool(), metadataGraph);
-            ImporterResolution importerResolution = importerRegistry.resolve(importParameters.importerId() != null ? importParameters.importerId() : storedImporterValue);
+            ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(importParameters.importerId() != null ? importParameters.importerId() : storedImporterValue);
             if (importerResolution.status() == ImporterResolutionStatus.MISSING) {
-                Path userPluginDirectory = importerRegistry.snapshot().userDirectory();
-                throw new ConflictException("No plugin for this data source: \"" + importerResolution.rawValue() + "\". "
+                Path userPluginDirectory = importerRegistry.importerCatalog().userPluginDirectory();
+                throw new ConflictException("No plugin for this data source: \"" + importerResolution.storedImporterValue() + "\". "
                         + "Put the plugin in " + (userPluginDirectory != null ? userPluginDirectory : "the plugin directory")
                         + " or turn the value to raw RDF.");
             }
@@ -640,7 +640,7 @@ public class DataSourceService {
             if (uploadedRdfFile != null) {
                 try (InputStream uploadStream = uploadedRdfFile.getInputStream()) {
                     ImportInput importInput = ImportInput.ofUpload(uploadStream, uploadedRdfFile.getOriginalFilename());
-                    return importerRegistry.use(() -> runImportTransaction(connection, dataSourceDescriptor, dataSourceGraph, metadataGraph, importer, isPluginImporter, importInput,
+                    return importerRegistry.runWithPluginsLoaded(() -> runImportTransaction(connection, dataSourceDescriptor, dataSourceGraph, metadataGraph, importer, isPluginImporter, importInput,
                             importSettings, requestedSourceLocation));
                 } catch (IOException e) {
                     throw new BadRequestException("Unreadable uploaded file " + uploadedRdfFile.getOriginalFilename()
@@ -648,7 +648,7 @@ public class DataSourceService {
                 }
             }
             ImportInput importInput = ImportInput.ofPath(Path.of(sourceLocation));
-            return importerRegistry.use(() -> runImportTransaction(connection, dataSourceDescriptor, dataSourceGraph, metadataGraph, importer, isPluginImporter, importInput, importSettings,
+            return importerRegistry.runWithPluginsLoaded(() -> runImportTransaction(connection, dataSourceDescriptor, dataSourceGraph, metadataGraph, importer, isPluginImporter, importInput, importSettings,
                     requestedSourceLocation));
         }
     }
@@ -672,22 +672,22 @@ public class DataSourceService {
             }
             replaceLiteralValue(connection, dataSourceDescriptor, pSourceTool(), importer.id(), metadataGraph);
             if (isPluginImporter) {
-                writeImporterOptions(connection, dataSourceDescriptor, importSettings.options(), metadataGraph);
+                writeImporterOptions(connection, dataSourceDescriptor, importSettings.importerOptions(), metadataGraph);
                 replaceLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), importSettings.baseIri(), metadataGraph);
             }
             LastImportDto lastImport = new LastImportDto();
             lastImport.importerId = importer.id();
             lastImport.importerVersion = importer.version();
-            lastImport.statementCount = sourceGraphInserter.count();
+            lastImport.statementCount = sourceGraphInserter.insertedStatementCount();
             lastImport.importedAt = importedAt;
-            lastImport.inputPathOrFileName = importInput.label();
+            lastImport.inputPathOrFileName = importInput.pathOrFileName();
             lastImport.warnings = warnings;
             replaceLiteralValue(connection, dataSourceDescriptor, pLastImport(), toJson(lastImport), metadataGraph);
 
             connection.commit();
             publishProjectDataChangedEvent();
 
-            ImportResultDto result = ImportResultDto.success(sourceGraphInserter.count());
+            ImportResultDto result = ImportResultDto.success(sourceGraphInserter.insertedStatementCount());
             result.dataSourceShortName = readLiteralValue(connection, dataSourceDescriptor, pShortName(), metadataGraph);
             result.importerId = importer.id();
             result.warnings = warnings;
@@ -711,8 +711,8 @@ public class DataSourceService {
                 ? " (line " + parseException.getLineNumber() + ")" : "";
         // A malformed input is the caller's problem, not a server fault: report it as a 400 naming it.
         String failureMessageStart = importer.origin() == ImporterOrigin.BUILT_IN
-                ? "Import failed for " + importInput.label()
-                : "Import with " + importer.label() + " failed for " + importInput.label();
+                ? "Import failed for " + importInput.pathOrFileName()
+                : "Import with " + importer.label() + " failed for " + importInput.pathOrFileName();
         return new BadRequestException(failureMessageStart + lineSuffix + " : " + failure.getMessage());
     }
 
@@ -723,12 +723,12 @@ public class DataSourceService {
      * is refused, unless it is the value already stored (a source whose plugin is missing).
      */
     private String importerIdToStore(String importerIdToStore, String storedImporterValue) {
-        ImporterResolution importerResolution = importerRegistry.resolve(importerIdToStore);
+        ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(importerIdToStore);
         if (importerResolution.status() == ImporterResolutionStatus.MISSING
                 && (storedImporterValue == null || !importerIdToStore.trim().equalsIgnoreCase(storedImporterValue.trim()))) {
             throw new BadRequestException("Unknown importer: " + importerIdToStore);
         }
-        return importerResolution.id();
+        return importerResolution.importerIdToShow();
     }
 
     /** The options worth storing: non-blank, and different from the plugin's default when known. */
@@ -737,7 +737,7 @@ public class DataSourceService {
         if (importerOptions == null) return optionsToStore;
         Map<String, String> defaultValueByOptionName = new LinkedHashMap<>();
         if (importer != null) {
-            for (OptionDescriptor optionDescriptor : importer.options()) defaultValueByOptionName.put(optionDescriptor.name(), optionDescriptor.defaultValue());
+            for (OptionDescriptor optionDescriptor : importer.optionDescriptors()) defaultValueByOptionName.put(optionDescriptor.name(), optionDescriptor.defaultValue());
         }
         importerOptions.forEach((name, value) -> {
             if (name == null || value == null || value.isBlank()) return;

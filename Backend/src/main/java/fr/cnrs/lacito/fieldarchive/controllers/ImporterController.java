@@ -27,7 +27,7 @@ public class ImporterController {
 
     @GetMapping
     public ImporterCatalogDto listImporters() {
-        return toImporterCatalogDto(importerRegistry.snapshot());
+        return toImporterCatalogDto(importerRegistry.importerCatalog());
     }
 
     /** Scans the plugin directories again (a plugin was added or removed). */
@@ -39,14 +39,14 @@ public class ImporterController {
     private static ImporterCatalogDto toImporterCatalogDto(ImporterRegistry.ImporterCatalog importerCatalog) {
         return new ImporterCatalogDto(
                 importerCatalog.importers().stream().map(ImporterController::toImporterDto).toList(),
-                importerCatalog.problems().stream().map(pluginProblem -> new PluginProblemDto(pluginProblem.location(), pluginProblem.message(), pluginProblem.error())).toList(),
-                new PluginDirectoriesDto(absolutePathOrNull(importerCatalog.bundledDirectory()), absolutePathOrNull(importerCatalog.userDirectory())));
+                importerCatalog.pluginProblems().stream().map(pluginProblem -> new PluginProblemDto(pluginProblem.pluginLocation(), pluginProblem.message(), pluginProblem.isError())).toList(),
+                new PluginDirectoriesDto(absolutePathOrNull(importerCatalog.bundledPluginDirectory()), absolutePathOrNull(importerCatalog.userPluginDirectory())));
     }
 
     private static ImporterDto toImporterDto(Importer importer) {
         return new ImporterDto(importer.id(), importer.label(), importer.description(),
-                importer.options().stream().map(option -> new ImporterOptionDto(option.name(), option.description(), option.defaultValue())).toList(),
-                importer.inputKind().name(), importer.origin().name(), importer.version(), absolutePathOrNull(importer.location()));
+                importer.optionDescriptors().stream().map(option -> new ImporterOptionDto(option.name(), option.description(), option.defaultValue())).toList(),
+                importer.inputKind().name(), importer.origin().name(), importer.version(), absolutePathOrNull(importer.pluginLocation()));
     }
 
     private static String absolutePathOrNull(Path path) {

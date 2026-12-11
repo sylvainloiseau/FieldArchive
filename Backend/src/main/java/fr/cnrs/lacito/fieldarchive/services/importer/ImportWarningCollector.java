@@ -23,13 +23,13 @@ public final class ImportWarningCollector implements AutoCloseable {
     private static final String OWN_PACKAGE = "fr.cnrs.lacito.fieldarchive";
 
     private final List<String> warnings = Collections.synchronizedList(new ArrayList<>());
-    private int dropped;
-    private final Logger root;
+    private int droppedWarningCount;
+    private final Logger rootLogger;
     private final AppenderBase<ILoggingEvent> appender;
 
-    private ImportWarningCollector(Logger root, String threadName) {
-        this.root = root;
-        if (root == null) {
+    private ImportWarningCollector(Logger rootLogger, String threadName) {
+        this.rootLogger = rootLogger;
+        if (rootLogger == null) {
             this.appender = null;
             return;
         }
@@ -41,29 +41,29 @@ public final class ImportWarningCollector implements AutoCloseable {
                 if (event.getLoggerName().startsWith(OWN_PACKAGE)) return;
                 synchronized (warnings) {
                     if (warnings.size() < MAX_WARNINGS) warnings.add(event.getFormattedMessage());
-                    else dropped++;
+                    else droppedWarningCount++;
                 }
             }
         };
         appender.setName("import-warnings-" + threadName);
-        appender.setContext(root.getLoggerContext());
+        appender.setContext(rootLogger.getLoggerContext());
         appender.start();
-        root.addAppender(appender);
+        rootLogger.addAppender(appender);
     }
 
     /** Starts collecting on the current thread; a no-op when the logging backend is not Logback. */
     public static ImportWarningCollector start() {
-        Logger root = LoggerFactory.getILoggerFactory() instanceof LoggerContext context
+        Logger rootLogger = LoggerFactory.getILoggerFactory() instanceof LoggerContext context
                 ? context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)
                 : null;
-        return new ImportWarningCollector(root, Thread.currentThread().getName());
+        return new ImportWarningCollector(rootLogger, Thread.currentThread().getName());
     }
 
     /** The warnings so far, plus a last line counting the ones not kept. */
     public List<String> warnings() {
         synchronized (warnings) {
             List<String> out = new ArrayList<>(warnings);
-            if (dropped > 0) out.add("… and " + dropped + " more warning(s), see the application log.");
+            if (droppedWarningCount > 0) out.add("… and " + droppedWarningCount + " more warning(s), see the application log.");
             return out;
         }
     }
@@ -71,7 +71,7 @@ public final class ImportWarningCollector implements AutoCloseable {
     @Override
     public void close() {
         if (appender != null) {
-            root.detachAppender(appender);
+            rootLogger.detachAppender(appender);
             appender.stop();
         }
     }
