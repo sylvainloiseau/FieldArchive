@@ -62,7 +62,7 @@ public class DataSourceService {
     }
 
     private IRI dsIri(String shortName) {
-        return vf.createIRI(RdfNamespaces.APP + "/datasource/" + shortName);
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/datasource/" + shortName);
     }
 
     /** Graphe nommé (contexte) où seront stockés les triplets "contenu" de la source */
@@ -72,7 +72,7 @@ public class DataSourceService {
     }
 
     private IRI typeInternalDataSource() {
-        return vf.createIRI(RdfNamespaces.APP, "InternalDataSource");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "InternalDataSource");
     }
 
     /**
@@ -93,47 +93,47 @@ public class DataSourceService {
     }
 
     private IRI pShortName() {
-        return vf.createIRI(RdfNamespaces.APP, "shortName");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "shortName");
     }
 
     private IRI pEditable() {
-        return vf.createIRI(RdfNamespaces.APP, "editable");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "editable");
     }
 
     private IRI pGraph() {
-        return vf.createIRI(RdfNamespaces.APP, "graph");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "graph");
     }
 
     // --- nouveaux prédicats RDF pour les sources ---
     private IRI pSourceType() {
-        return vf.createIRI(RdfNamespaces.APP, "sourceType");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceType");
     }
 
     private IRI pLastSync() {
-        return vf.createIRI(RdfNamespaces.APP, "lastSync");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "lastSync");
     }
 
     private IRI pSourceTool() {
-        return vf.createIRI(RdfNamespaces.APP, "sourceTool");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceTool");
     }
 
     private IRI pSourceLocation() {
-        return vf.createIRI(RdfNamespaces.APP, "sourceLocation");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceLocation");
     }
 
     /** Base IRI given to a plugin: the prefix of the IRIs it mints (fixed at the first import). */
     private IRI pImportBaseIri() {
-        return vf.createIRI(RdfNamespaces.APP, "importBaseIri");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "importBaseIri");
     }
 
     /** Plugin options, a JSON object literal (only the values differing from the defaults). */
     private IRI pImporterOptions() {
-        return vf.createIRI(RdfNamespaces.APP, "importerOptions");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "importerOptions");
     }
 
     /** Summary of the last successful import, a JSON literal ({@link LastImportDto}). */
     private IRI pLastImport() {
-        return vf.createIRI(RdfNamespaces.APP, "lastImport");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "lastImport");
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -150,11 +150,11 @@ public class DataSourceService {
     }
 
     private void publishDataChanged() {
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
+        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
     }
 
     private void requireProjectOpen() {
-        if (!ProjectContext.isOpen()) {
+        if (!ProjectContext.isProjectOpen()) {
             throw new BadRequestException("Aucun projet ouvert.");
         }
     }
@@ -185,7 +185,7 @@ public class DataSourceService {
         IRI ctxGraph = graphCtx(req.getShortName());     // graphe nommé de la source
 
         // 4 Ouvrir une connexion au repository du projet
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             // Unicité: empêcher de recréer la même source
             if (conn.hasStatement(ds, RDF.TYPE, null, false, ctxMeta)) {
@@ -241,7 +241,7 @@ public class DataSourceService {
         List<DataSourceDto> out = new ArrayList<>();
 
         try (RepositoryConnection conn =
-                     ProjectContext.getRepository().getConnection()) {
+                     ProjectContext.getOpenProjectRepository().getConnection()) {
 
             // récupérer TOUTES les ressources ayant un sourceType
             try (var stmts = conn.getStatements(
@@ -271,7 +271,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(shortName);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!conn.hasStatement(ds, pSourceType(), null, false, ctxMeta)) {
                 throw new NotFoundException("DataSource introuvable: " + shortName);
             }
@@ -357,7 +357,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(shortName);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!conn.hasStatement(ds, pSourceType(), null, false, ctxMeta)) {
                 throw new NotFoundException("DataSource introuvable: " + shortName);
             }
@@ -422,7 +422,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(shortName);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!conn.hasStatement(ds, pSourceType(), null, false, ctxMeta)) {
                 throw new NotFoundException("DataSource introuvable: " + shortName);
             }
@@ -451,7 +451,7 @@ public class DataSourceService {
     }
 
     private IRI typeExternalDataSource() {
-        return vf.createIRI(RdfNamespaces.APP, "ExternalDataSource");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "ExternalDataSource");
     }
 
     /**
@@ -473,7 +473,7 @@ public class DataSourceService {
         ImporterResolution importer = importers.resolve(requestedImporterId(req.getImporterId(), null));
         String sourceLocation = normalizeFileLocation(req.getSourceLocation());
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             if (conn.hasStatement(ds, RDF.TYPE, null, false, ctxMeta)) {
                 throw new BadRequestException("DataSource already exists : " + req.getShortName());
@@ -517,7 +517,7 @@ public class DataSourceService {
                 return importIntoSource(req.getShortName(), new ImportRequest(null, null, null, null, file));
             } catch (RuntimeException e) {
                 // A failed first import creates nothing: the short name stays free for a new attempt.
-                try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+                try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
                     removeSource(conn, ds, ctxGraph, ctxMeta);
                 } catch (RuntimeException cleanup) {
                     e.addSuppressed(cleanup);
@@ -533,7 +533,7 @@ public class DataSourceService {
         if (graphIri == null) return null;
 
         IRI ctxMeta = metaCtx();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             try (var stmts = conn.getStatements(null, pGraph(), graphIri, ctxMeta)) {
                 if (stmts.hasNext()) {
                     Resource ds = stmts.next().getSubject();
@@ -578,7 +578,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(shortName);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!conn.hasStatement(ds, pSourceType(), null, false, ctxMeta)) {
                 throw new NotFoundException("Source introuvable : " + shortName);
             }
@@ -765,7 +765,7 @@ public class DataSourceService {
         String p = prefix == null ? "" : prefix.trim();
         while (p.endsWith("/") || p.endsWith("#")) p = p.substring(0, p.length() - 1);
         if (p.isEmpty()) {
-            String project = String.valueOf(ProjectContext.getProjectName()).replaceAll("[^A-Za-z0-9._-]", "_");
+            String project = String.valueOf(ProjectContext.getOpenProjectName()).replaceAll("[^A-Za-z0-9._-]", "_");
             return "urn:fieldarchive:" + project + ":source:" + shortName;
         }
         return p + "/source/" + shortName;
@@ -814,7 +814,7 @@ public class DataSourceService {
      */
     public static IRI internalDataSourceDescriptor(RepositoryConnection conn) {
         IRI ctxMeta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
-        IRI sourceType = vf.createIRI(RdfNamespaces.APP, "sourceType");
+        IRI sourceType = vf.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceType");
         try (var statements = conn.getStatements(null, sourceType,
                 vf.createLiteral(DataSourceKind.INTERNAL.storedValue()), false, ctxMeta)) {
             for (Statement statement : statements) {
@@ -827,7 +827,7 @@ public class DataSourceService {
     /** The short name of the internal data source (see {@link #internalDataSourceDescriptor}). */
     public String internalDataSourceShortName() {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             IRI descriptor = internalDataSourceDescriptor(conn);
             String shortName = descriptor == null ? null : getLiteral(conn, descriptor, pShortName(), metaCtx());
             if (shortName == null) throw new NotFoundException("The project has no internal data source.");
@@ -847,7 +847,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(shortName);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             String graphIri = getIri(conn, ds, pGraph(), ctxMeta);
             if (graphIri == null) {
                 throw new NotFoundException("No graph found for source : " + shortName);

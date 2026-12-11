@@ -52,12 +52,12 @@ public class MatchingPreviewService {
     }
 
     public MatchingPreviewDto preview(MatchingPreviewRequest request) {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
         if (request == null || request.configuration == null) throw new BadRequestException("A configuration is required.");
         if (request.dataSourceShortNameA == null || request.dataSourceShortNameB == null || request.dataSourceShortNameA.equals(request.dataSourceShortNameB)) {
             throw new BadRequestException("Two different data sources are required.");
         }
-        String project = ProjectContext.getProjectName();
+        String project = ProjectContext.getOpenProjectName();
         MatchingConfigurationDto dto = MatchingConfigurationLoader.normalize(MatchingConfigurationLoader.copy(request.configuration));
         ValidationReportDto report = MatchingConfigurationValidator.validate(dto, vocabularyService.dataContext());
         if (report.hasErrors()) throw new InvalidMatchingConfigurationException("The configuration has errors.", report);
@@ -75,7 +75,7 @@ public class MatchingPreviewService {
 
         MatchingPreviewDto out = new MatchingPreviewDto();
         out.validation = report;
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(conn, graphs.values()));
             EntityProfiles first = EntityProfileLoader.loadProfiles(conn, pair.first(), graphs.get(pair.first()), configuration);
             EntityProfiles second = EntityProfileLoader.loadProfiles(conn, pair.second(), graphs.get(pair.second()), configuration);

@@ -133,7 +133,7 @@ public class RicoDigestService {
     }
 
     private Map<RicoTermEntry, Double> scoreAll(String text) {
-        Set<String> words = TextNormalizer.contentWords(text);
+        Set<String> words = TextNormalizer.foldedContentWords(text);
         Map<RicoTermEntry, Double> scores = new HashMap<>();
         if (words.isEmpty()) return scores;
         for (RicoTermEntry e : digest().byIri.values()) {
@@ -164,19 +164,19 @@ public class RicoDigestService {
         }
 
         RicoDigest d = new RicoDigest();
-        Map<String, String> prefixes = Map.of("rico", RdfNamespaces.RICO,
+        Map<String, String> prefixes = Map.of("rico", RdfNamespaces.RICO_NAMESPACE,
                 "xsd", "http://www.w3.org/2001/XMLSchema#", "rdfs", "http://www.w3.org/2000/01/rdf-schema#");
 
         List<RicoTermEntry> classes = new ArrayList<>();
         List<RicoTermEntry> properties = new ArrayList<>();
         for (Resource r : model.filter(null, RDF.TYPE, OWL.CLASS).subjects()) {
-            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO)) classes.add(entry(model, iri, RicoTermKind.CLASS, prefixes));
+            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) classes.add(entry(model, iri, RicoTermKind.CLASS, prefixes));
         }
         for (Resource r : model.filter(null, RDF.TYPE, OWL.OBJECTPROPERTY).subjects()) {
-            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO)) properties.add(entry(model, iri, RicoTermKind.OBJECT_PROPERTY, prefixes));
+            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) properties.add(entry(model, iri, RicoTermKind.OBJECT_PROPERTY, prefixes));
         }
         for (Resource r : model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects()) {
-            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO)) properties.add(entry(model, iri, RicoTermKind.DATATYPE_PROPERTY, prefixes));
+            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) properties.add(entry(model, iri, RicoTermKind.DATATYPE_PROPERTY, prefixes));
         }
 
         // classes: depth in the hierarchy, then name; properties: by name — a fixed order keeps the text cacheable
@@ -186,7 +186,7 @@ public class RicoDigestService {
         properties.sort(Comparator.comparing(p -> p.curie));
 
         // rico:Type and its subclasses
-        String typeIri = RdfNamespaces.RICO + "Type";
+        String typeIri = RdfNamespaces.RICO_NAMESPACE + "Type";
         d.typeSubclasses.add(typeIri);
         boolean grew = true;
         while (grew) {
@@ -200,7 +200,7 @@ public class RicoDigestService {
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append("RiC-O (Records in Contexts ontology), prefix rico: <").append(RdfNamespaces.RICO).append(">\n");
+        sb.append("RiC-O (Records in Contexts ontology), prefix rico: <").append(RdfNamespaces.RICO_NAMESPACE).append(">\n");
         sb.append("Classes (").append(classes.size()).append("):\n");
         for (RicoTermEntry c : classes) { sb.append(c.text); d.byIri.put(c.iri, c); }
         sb.append("\nProperties (").append(properties.size()).append("):\n");
@@ -237,7 +237,7 @@ public class RicoDigestService {
 
         IRI superPredicate = kind == RicoTermKind.CLASS ? RDFS.SUBCLASSOF : RDFS.SUBPROPERTYOF;
         for (Value v : model.filter(iri, superPredicate, null).objects()) {
-            if (v instanceof IRI s && s.stringValue().startsWith(RdfNamespaces.RICO)) e.supers.add(s.stringValue());
+            if (v instanceof IRI s && s.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) e.supers.add(s.stringValue());
         }
         if (kind != RicoTermKind.CLASS) {
             e.domains = classesOf(model, iri, RDFS.DOMAIN);
@@ -250,10 +250,10 @@ public class RicoDigestService {
         }
         Collections.sort(e.supers);
 
-        for (String l : e.allLabels) e.labelWords.addAll(TextNormalizer.contentWords(l));
-        e.labelWords.addAll(TextNormalizer.contentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localName(e.iri))));
-        if (e.definition != null) e.definitionWords.addAll(TextNormalizer.contentWords(e.definition));
-        if (e.scopeNote != null) e.scopeWords.addAll(TextNormalizer.contentWords(e.scopeNote));
+        for (String l : e.allLabels) e.labelWords.addAll(TextNormalizer.foldedContentWords(l));
+        e.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localName(e.iri))));
+        if (e.definition != null) e.definitionWords.addAll(TextNormalizer.foldedContentWords(e.definition));
+        if (e.scopeNote != null) e.scopeWords.addAll(TextNormalizer.foldedContentWords(e.scopeNote));
 
         StringBuilder sb = new StringBuilder();
         sb.append("- ").append(e.curie).append("  (").append(switch (kind) {

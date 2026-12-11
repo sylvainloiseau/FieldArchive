@@ -158,7 +158,7 @@ public class OntologyService {
         List<String> types = new ArrayList<>();
 
         try (RepositoryConnection conn =
-                     ProjectContext.getRepository().getConnection()) {
+                     ProjectContext.getOpenProjectRepository().getConnection()) {
 
             TupleQuery tupleQuery = conn.prepareTupleQuery(query);
 

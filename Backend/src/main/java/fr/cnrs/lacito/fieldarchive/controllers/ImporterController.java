@@ -19,37 +19,37 @@ import java.nio.file.Path;
 @RequestMapping("/importers")
 public class ImporterController {
 
-    private final ImporterRegistry registry;
+    private final ImporterRegistry importerRegistry;
 
-    public ImporterController(ImporterRegistry registry) {
-        this.registry = registry;
+    public ImporterController(ImporterRegistry importerRegistry) {
+        this.importerRegistry = importerRegistry;
     }
 
     @GetMapping
-    public ImporterCatalogDto list() {
-        return toDto(registry.snapshot());
+    public ImporterCatalogDto listImporters() {
+        return toImporterCatalogDto(importerRegistry.snapshot());
     }
 
     /** Scans the plugin directories again (a plugin was added or removed). */
     @PostMapping("/rescan")
     public ImporterCatalogDto rescan() {
-        return toDto(registry.rescan());
+        return toImporterCatalogDto(importerRegistry.rescan());
     }
 
-    private static ImporterCatalogDto toDto(ImporterRegistry.ImporterCatalog snapshot) {
+    private static ImporterCatalogDto toImporterCatalogDto(ImporterRegistry.ImporterCatalog importerCatalog) {
         return new ImporterCatalogDto(
-                snapshot.importers().stream().map(ImporterController::toDto).toList(),
-                snapshot.problems().stream().map(p -> new PluginProblemDto(p.location(), p.message(), p.error())).toList(),
-                new PluginDirectoriesDto(string(snapshot.bundledDirectory()), string(snapshot.userDirectory())));
+                importerCatalog.importers().stream().map(ImporterController::toImporterDto).toList(),
+                importerCatalog.problems().stream().map(pluginProblem -> new PluginProblemDto(pluginProblem.location(), pluginProblem.message(), pluginProblem.error())).toList(),
+                new PluginDirectoriesDto(absolutePathOrNull(importerCatalog.bundledDirectory()), absolutePathOrNull(importerCatalog.userDirectory())));
     }
 
-    private static ImporterDto toDto(Importer i) {
-        return new ImporterDto(i.id(), i.label(), i.description(),
-                i.options().stream().map(o -> new ImporterOptionDto(o.name(), o.description(), o.defaultValue())).toList(),
-                i.inputKind().name(), i.origin().name(), i.version(), string(i.location()));
+    private static ImporterDto toImporterDto(Importer importer) {
+        return new ImporterDto(importer.id(), importer.label(), importer.description(),
+                importer.options().stream().map(option -> new ImporterOptionDto(option.name(), option.description(), option.defaultValue())).toList(),
+                importer.inputKind().name(), importer.origin().name(), importer.version(), absolutePathOrNull(importer.location()));
     }
 
-    private static String string(Path path) {
+    private static String absolutePathOrNull(Path path) {
         return path == null ? null : path.toAbsolutePath().toString();
     }
 }

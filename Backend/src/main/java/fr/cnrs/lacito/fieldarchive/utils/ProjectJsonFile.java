@@ -19,76 +19,76 @@ import java.util.function.Supplier;
  */
 public class ProjectJsonFile<T> {
 
-    public static final ObjectMapper MAPPER = new ObjectMapper()
+    public static final ObjectMapper JSON_MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
-    private final ApplicationConfigurationDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
     private final String fileName;
-    private final Class<T> type;
-    private final Supplier<T> emptyValue;
-    private volatile String lastWarning;
+    private final Class<T> valueClass;
+    private final Supplier<T> emptyValueSupplier;
+    private volatile String lastUnreadableFileWarning;
 
-    public ProjectJsonFile(ApplicationConfigurationDirectory projectsDirectory, String fileName, Class<T> type, Supplier<T> emptyValue) {
-        this.projectsDirectory = projectsDirectory;
+    public ProjectJsonFile(ApplicationConfigurationDirectory applicationConfigurationDirectory, String fileName, Class<T> valueClass, Supplier<T> emptyValueSupplier) {
+        this.applicationConfigurationDirectory = applicationConfigurationDirectory;
         this.fileName = fileName;
-        this.type = type;
-        this.emptyValue = emptyValue;
+        this.valueClass = valueClass;
+        this.emptyValueSupplier = emptyValueSupplier;
     }
 
     public String fileName() {
         return fileName;
     }
 
-    public Path fileOf(String projectName) {
-        return projectsDirectory.getPublicPath().resolve(projectName).resolve(fileName);
+    public Path filePathOf(String projectName) {
+        return applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(fileName);
     }
 
     public boolean exists(String projectName) {
-        return Files.exists(fileOf(projectName));
+        return Files.exists(filePathOf(projectName));
     }
 
     /** The last "file was unreadable and set aside" message, or null. */
-    public String lastWarning() {
-        return lastWarning;
+    public String lastUnreadableFileWarning() {
+        return lastUnreadableFileWarning;
     }
 
     public synchronized T read(String projectName) {
-        Path file = fileOf(projectName);
-        if (!Files.exists(file)) return emptyValue.get();
+        Path filePath = filePathOf(projectName);
+        if (!Files.exists(filePath)) return emptyValueSupplier.get();
         try {
-            T value = MAPPER.readValue(file.toFile(), type);
-            return value != null ? value : emptyValue.get();
+            T value = JSON_MAPPER.readValue(filePath.toFile(), valueClass);
+            return value != null ? value : emptyValueSupplier.get();
         } catch (IOException e) {
-            Path aside = file.resolveSibling(fileName + ".corrupt-" + Instant.now().toEpochMilli());
+            Path setAsidePath = filePath.resolveSibling(fileName + ".corrupt-" + Instant.now().toEpochMilli());
             try {
-                Files.move(file, aside);
+                Files.move(filePath, setAsidePath);
             } catch (IOException ignored) {
-                // nothing more we can do; the next write replaces the file
+                // nothing more we can do; the next write replaces the filePath
             }
-            lastWarning = "Unreadable " + fileName + " moved to " + aside.getFileName() + ": " + e.getMessage();
-            System.err.println("WARNING: " + lastWarning);
-            return emptyValue.get();
+            lastUnreadableFileWarning = "Unreadable " + fileName + " moved to " + setAsidePath.getFileName() + ": " + e.getMessage();
+            System.err.println("WARNING: " + lastUnreadableFileWarning);
+            return emptyValueSupplier.get();
         }
     }
 
     public synchronized void write(String projectName, T value) {
-        Path file = fileOf(projectName);
+        Path filePath = filePathOf(projectName);
         try {
-            Files.createDirectories(file.getParent());
-            Path tmp = file.resolveSibling(fileName + ".tmp");
-            MAPPER.writeValue(tmp.toFile(), value);
-            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.createDirectories(filePath.getParent());
+            Path temporaryPath = filePath.resolveSibling(fileName + ".tmp");
+            JSON_MAPPER.writeValue(temporaryPath.toFile(), value);
+            Files.move(temporaryPath, filePath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot write " + file + ": " + e.getMessage(), e);
+            throw new IllegalStateException("Cannot write " + filePath + ": " + e.getMessage(), e);
         }
     }
 
     public synchronized void delete(String projectName) {
         try {
-            Files.deleteIfExists(fileOf(projectName));
+            Files.deleteIfExists(filePathOf(projectName));
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot delete " + fileOf(projectName) + ": " + e.getMessage(), e);
+            throw new IllegalStateException("Cannot delete " + filePathOf(projectName) + ": " + e.getMessage(), e);
         }
     }
 

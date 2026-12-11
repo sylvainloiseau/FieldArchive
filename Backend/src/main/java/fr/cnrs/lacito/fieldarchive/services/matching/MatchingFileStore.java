@@ -20,8 +20,8 @@ public class MatchingFileStore {
 
     private final ProjectJsonFile<MatchingFile> file;
 
-    public MatchingFileStore(ApplicationConfigurationDirectory projectsDirectory) {
-        this.file = new ProjectJsonFile<>(projectsDirectory, FILE_NAME, MatchingFile.class, MatchingFile::new);
+    public MatchingFileStore(ApplicationConfigurationDirectory applicationConfigurationDirectory) {
+        this.file = new ProjectJsonFile<>(applicationConfigurationDirectory, FILE_NAME, MatchingFile.class, MatchingFile::new);
     }
 
     public MatchingFile read(String projectName) {
@@ -37,7 +37,7 @@ public class MatchingFileStore {
     }
 
     public String lastWarning() {
-        return file.lastWarning();
+        return file.lastUnreadableFileWarning();
     }
 
     // =========================

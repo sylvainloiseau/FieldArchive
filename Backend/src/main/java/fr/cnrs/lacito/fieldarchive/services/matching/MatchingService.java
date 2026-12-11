@@ -134,7 +134,7 @@ public class MatchingService {
         List<ConflictDto> conflicts = clusters.conflicts(file.links);
         out.conflicts = conflicts;
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : sources) {
                 DataSourceSummaryDto d = new DataSourceSummaryDto();
                 d.shortName = s.shortName();
@@ -244,7 +244,7 @@ public class MatchingService {
 
         MatchingEngine.MatchingEngineResult result;
         EntityProfiles first, second;
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(conn, graphs.values()));
             first = profiles(conn, pair.first(), graphs, configuration);
             second = profiles(conn, pair.second(), graphs, configuration);
@@ -253,7 +253,7 @@ public class MatchingService {
             result = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values)
                     .run(pair, first, second, file.links, clusters, (int) identicalInPair);
         }
-        if (!project.equals(ProjectContext.getProjectName())) {
+        if (!project.equals(ProjectContext.getOpenProjectName())) {
             throw new ConflictException("The project was changed during the matching run; nothing was saved.");
         }
 
@@ -312,7 +312,7 @@ public class MatchingService {
 
     private EntityProfiles profiles(RepositoryConnection conn, String dataSource, Map<String, IRI> graphs,
                                     CompiledMatchingConfiguration configuration) {
-        String key = ProjectContext.getProjectName() + "|" + configuration.hash();
+        String key = ProjectContext.getOpenProjectName() + "|" + configuration.hash();
         if (!key.equals(profileCacheKey)) {
             profileCache.clear();
             profileCacheKey = key;
@@ -336,7 +336,7 @@ public class MatchingService {
         MatchClusters clusters = clusters(file);
         String needle = q == null || q.isBlank() ? null : TextNormalizer.fold(q.trim());
         List<MatchLinkDto> items = new ArrayList<>();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(conn, graphs(catalog.list())),
                     clusters.conflicts(file.links), file.links, typeResolverOrNull());
             for (MatchLink l : file.links) {
@@ -478,7 +478,7 @@ public class MatchingService {
         for (EntityNodeDto n : List.of(request.entityA, request.entityB)) {
             IRI graph = graphs.get(n.dataSourceShortName);
             if (graph == null) throw new BadRequestException("Unknown data source: " + n.dataSourceShortName);
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
                 if (!conn.hasStatement(vf.createIRI(n.iri), null, null, false, graph)) {
                     throw new BadRequestException(n.iri + " has no statement in the data source " + n.dataSourceShortName + ".");
                 }
@@ -546,7 +546,7 @@ public class MatchingService {
         SourcePair pair = pairKey == null || pairKey.isBlank() ? null : SourcePair.fromKey(pairKey);
         return mutate(dryRun, (file, clusters, warnings) -> {
             List<MatchLink> removed = new ArrayList<>();
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
                 OrphanDetector orphans = new OrphanDetector(conn, graphs(catalog.list()));
                 Iterator<MatchLink> it = file.links.iterator();
                 while (it.hasNext()) {
@@ -581,7 +581,7 @@ public class MatchingService {
 
             LinkChangeResultDto out = new LinkChangeResultDto();
             out.warnings = warnings;
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
                 List<ConflictDto> conflicts = after.conflicts(file.links);
                 MatchLinkDtoFactory flags = new MatchLinkDtoFactory(after, new OrphanDetector(conn, graphs(catalog.list())),
                         conflicts, file.links, typeResolverOrNull());
@@ -606,7 +606,7 @@ public class MatchingService {
 
     private void fillMissingSnapshots(List<MatchLink> links) {
         if (links.isEmpty()) return;
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             Map<String, IRI> graphs = graphs(catalog.list());
             RdfLinkedValueLookup lookup = new RdfLinkedValueLookup(conn, graphs.values());
             for (MatchLink l : links) {
@@ -643,7 +643,7 @@ public class MatchingService {
         MatchClusters clusters = clusters(file);
         PairComparisonDto out = new PairComparisonDto();
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             RdfLinkedValueLookup lookup = new RdfLinkedValueLookup(conn, graphs.values());
             EntityProfile pa = EntityProfileLoader.loadProfile(conn, dataSourceA, graphs.get(dataSourceA), iriA, configuration);
             EntityProfile pb = EntityProfileLoader.loadProfile(conn, dataSourceB, graphs.get(dataSourceB), iriB, configuration);
@@ -746,7 +746,7 @@ public class MatchingService {
             Optional<TypeGroup> group = typeGroupId == null || typeGroupId.isBlank() ? Optional.empty() : configuration.group(typeGroupId);
             String needle = q == null || q.isBlank() ? null : TextNormalizer.fold(q.trim());
             List<MatchableEntityDto> out = new ArrayList<>();
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
                 for (EntityProfile p : profiles(conn, dataSource, graphs, configuration).all()) {
                     if (group.isPresent() && !types.groupsOf(p.types()).contains(group.get())) continue;
                     if (needle != null && !TextNormalizer.fold(p.displayName()).contains(needle)
@@ -777,7 +777,7 @@ public class MatchingService {
         List<ConflictDto> conflicts = clusters.conflicts(file.links);
         Map<EntityNode, EntityNodeDto> snapshots = snapshots(file);
         List<MatchClusterDto> out = new ArrayList<>();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(conn, graphs(catalog.list())), conflicts,
                     file.links, null);
             for (Set<EntityNode> cluster : clusters.clusters(Math.max(2, minSize))) {
@@ -946,8 +946,8 @@ public class MatchingService {
     }
 
     private static String requireProject() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
-        return ProjectContext.getProjectName();
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
+        return ProjectContext.getOpenProjectName();
     }
 
     /** Copies a stored link into its read-time DTO. */

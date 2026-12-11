@@ -36,15 +36,15 @@ public class QuestionHistoryService {
 
     private static final Pattern IRI_REF = Pattern.compile("<([^<>\\s]+)>");
     private static final List<String> VOCABULARY_NAMESPACES = List.of(
-            RdfNamespaces.RICO, "http://www.w3.org/", "http://purl.org/", "http://xmlns.com/",
-            "https://w3id.org/", "http://id.loc.gov/", "urn:datasource:", PLACEHOLDER_PREFIX, RdfNamespaces.APP);
+            RdfNamespaces.RICO_NAMESPACE, "http://www.w3.org/", "http://purl.org/", "http://xmlns.com/",
+            "https://w3id.org/", "http://id.loc.gov/", "urn:datasource:", PLACEHOLDER_PREFIX, RdfNamespaces.APP_NAMESPACE);
 
     private final RdfEntityService rdfEntityService;
     private final ProjectJsonFile<QuestionHistoryFile> file;
 
-    public QuestionHistoryService(ApplicationConfigurationDirectory projectsDirectory, RdfEntityService rdfEntityService) {
+    public QuestionHistoryService(ApplicationConfigurationDirectory applicationConfigurationDirectory, RdfEntityService rdfEntityService) {
         this.rdfEntityService = rdfEntityService;
-        this.file = new ProjectJsonFile<>(projectsDirectory, FILE_NAME, QuestionHistoryFile.class, QuestionHistoryFile::new);
+        this.file = new ProjectJsonFile<>(applicationConfigurationDirectory, FILE_NAME, QuestionHistoryFile.class, QuestionHistoryFile::new);
     }
 
     /** The on-disk shape of the file. */
@@ -59,8 +59,8 @@ public class QuestionHistoryService {
     // =========================
 
     private String currentProject() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("Aucun projet ouvert.");
-        return ProjectContext.getProjectName();
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        return ProjectContext.getOpenProjectName();
     }
 
     private QuestionHistoryFile read(String projectName) {
@@ -108,10 +108,10 @@ public class QuestionHistoryService {
             String f = currentProject();
             QuestionHistoryFile h = read(f);
 
-            String normalizedQuestion = String.join(" ", TextNormalizer.tokens(nl.question));
+            String normalizedQuestion = String.join(" ", TextNormalizer.foldedTokens(nl.question));
             String normalizedRun = normalizeSparql(queryRun);
             for (QuestionHistoryEntryDto e : h.entries) {
-                if (normalizedQuestion.equals(String.join(" ", TextNormalizer.tokens(e.question)))
+                if (normalizedQuestion.equals(String.join(" ", TextNormalizer.foldedTokens(e.question)))
                         && normalizedRun.equals(normalizeSparql(e.executedSparql))) {
                     e.useCount++;
                     e.lastUsedAt = Instant.now().toString();
@@ -185,7 +185,7 @@ public class QuestionHistoryService {
 
     /** The {@code n} entries most relevant to a question; with fewer than 3 hits, filled up with the most recent. */
     public List<QuestionHistoryEntryDto> selectExamples(String question, int n) {
-        if (n <= 0 || !ProjectContext.isOpen()) return List.of();
+        if (n <= 0 || !ProjectContext.isProjectOpen()) return List.of();
         List<QuestionHistoryEntryDto> all = read(currentProject()).entries;
         List<QuestionHistoryEntryDto> ranked = rank(question, all);
         List<QuestionHistoryEntryDto> out = new ArrayList<>(ranked.subList(0, Math.min(n, ranked.size())));
@@ -201,17 +201,17 @@ public class QuestionHistoryService {
     }
 
     public List<QuestionHistoryEntryDto> search(String text, int n) {
-        if (!ProjectContext.isOpen()) return List.of();
+        if (!ProjectContext.isProjectOpen()) return List.of();
         List<QuestionHistoryEntryDto> ranked = rank(text, read(currentProject()).entries);
         return ranked.subList(0, Math.min(n, ranked.size()));
     }
 
     private List<QuestionHistoryEntryDto> rank(String text, List<QuestionHistoryEntryDto> entries) {
-        Set<String> q = TextNormalizer.contentWords(text);
+        Set<String> q = TextNormalizer.foldedContentWords(text);
         Map<QuestionHistoryEntryDto, Double> score = new HashMap<>();
         String newest = entries.stream().map(e -> e.lastUsedAt == null ? "" : e.lastUsedAt).max(String::compareTo).orElse("");
         for (QuestionHistoryEntryDto e : entries) {
-            double s = TextNormalizer.jaccard(q, TextNormalizer.contentWords(e.question));
+            double s = TextNormalizer.jaccardSimilarity(q, TextNormalizer.foldedContentWords(e.question));
             if (s <= 0) continue;
             if (e.wasEditedBeforeRun || isDecision(e)) s += 0.15;
             s += Math.min(0.05, 0.01 * e.useCount);

@@ -64,13 +64,13 @@ public final class BlockingIndex {
             if (!c.blocking() || !KEYED.contains(c.comparator())) continue;
             for (ComparableValue v : resolver.resolve(p, c)) {
                 if (c.comparator() == ComparatorKind.EXACT && v.text() != null) {
-                    String n = StringSimilarity.normalize(v.text());
+                    String n = StringSimilarity.normalizeForMatching(v.text());
                     if (!n.isEmpty()) keys.add("e:" + n);
                 } else if (v.date() != null) {
                     int from = v.date().start().getYear(), to = Math.min(v.date().end().getYear(), from + MAX_YEARS);
                     for (int y = from; y <= to; y++) keys.add("y:" + y);
                 } else if (v.text() != null) {
-                    for (String token : TextNormalizer.tokens(v.text())) {
+                    for (String token : TextNormalizer.foldedTokens(v.text())) {
                         if (token.length() < 3) continue;
                         keys.add("t:" + token);
                         keys.add("p:" + token.substring(0, Math.min(4, token.length())));

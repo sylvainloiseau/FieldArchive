@@ -100,21 +100,21 @@ public class QuestionTranslationService {
         TranslationInterruptionCheck(String requestId, int timeoutSeconds, String agentName) {
             this.requestId = requestId;
             this.deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
-            this.repo = ProjectContext.getRepository();
+            this.repo = ProjectContext.getOpenProjectRepository();
             this.agentName = agentName;
         }
 
         void check() {
             if (requestId != null && cancelled.containsKey(requestId)) throw new BadRequestException("Cancelled.");
             if (System.currentTimeMillis() > deadline) throw new BadRequestException(agentName + ": timed out.");
-            if (ProjectContext.getRepository() != repo) {
+            if (ProjectContext.getOpenProjectRepository() != repo) {
                 throw new BadRequestException("The project changed during the translation: nothing was done.");
             }
         }
     }
 
     public QuestionProposalDto translate(QuestionTranslationRequest req) {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
         if (req == null || req.question == null || req.question.isBlank()) throw new BadRequestException("The question is empty.");
         Agent agent = agents.get(req.agentId);
         if (agent == null) throw new BadRequestException("Unknown agent: " + req.agentId);
@@ -164,7 +164,7 @@ public class QuestionTranslationService {
         log.trace("NL query project part:\n{}", prompt.projectSystem());
 
         AgentSession session = provider.start(new AgentRequest(prompt.staticSystem(), prompt.projectSystem(), prompt.userMessage(),
-                tools.specs(), tools.outputSchema(), ProjectContext.getProjectName()));
+                tools.specs(), tools.outputSchema(), ProjectContext.getOpenProjectName()));
 
         QuestionProposalDto dto = new QuestionProposalDto();
         int validationFailures = 0;

@@ -14,8 +14,8 @@ public class NameComparator implements ValueComparator {
     }
 
     static OptionalDouble similarity(String a, String b) {
-        String na = StringSimilarity.normalize(a);
-        String nb = StringSimilarity.normalize(b);
+        String na = StringSimilarity.normalizeForMatching(a);
+        String nb = StringSimilarity.normalizeForMatching(b);
         if (na.isEmpty() || nb.isEmpty()) return OptionalDouble.empty();
         return OptionalDouble.of(Math.max(StringSimilarity.indelRatio(na, nb), StringSimilarity.tokenSortRatio(a, b)));
     }

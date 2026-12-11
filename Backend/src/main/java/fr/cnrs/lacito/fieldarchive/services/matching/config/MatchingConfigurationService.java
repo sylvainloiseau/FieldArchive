@@ -32,7 +32,7 @@ public class MatchingConfigurationService {
     public static final String FILE_NAME = "matching-configuration.json";
     public static final String DEFAULT_RESOURCE = "matching/default-matching-configuration.json";
 
-    private final ApplicationConfigurationDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
     private MatchingConfigurationDto defaultConfiguration;
 
     private String cachedProject;
@@ -40,8 +40,8 @@ public class MatchingConfigurationService {
     private MatchingConfigurationDto cachedDto;
     private CompiledMatchingConfiguration compiled;
 
-    public MatchingConfigurationService(ApplicationConfigurationDirectory projectsDirectory) {
-        this.projectsDirectory = projectsDirectory;
+    public MatchingConfigurationService(ApplicationConfigurationDirectory applicationConfigurationDirectory) {
+        this.applicationConfigurationDirectory = applicationConfigurationDirectory;
     }
 
     // =========================
@@ -61,7 +61,7 @@ public class MatchingConfigurationService {
     }
 
     public Path fileOf(String projectName) {
-        return projectsDirectory.getPublicPath().resolve(projectName).resolve(FILE_NAME);
+        return applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(FILE_NAME);
     }
 
     /** PROJECT when the project has its own file, else DEFAULT. */
@@ -175,7 +175,7 @@ public class MatchingConfigurationService {
     // =========================
 
     private static String currentProject() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
-        return ProjectContext.getProjectName();
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
+        return ProjectContext.getOpenProjectName();
     }
 }

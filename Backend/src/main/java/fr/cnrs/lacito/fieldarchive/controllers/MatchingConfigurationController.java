@@ -40,31 +40,31 @@ public class MatchingConfigurationController {
     }
 
     @GetMapping
-    public MatchingConfigurationEnvelopeDto get() {
+    public MatchingConfigurationEnvelopeDto getMatchingConfiguration() {
         return configurationService.envelope(configurationService.currentConfiguration(), configurationService.origin(),
                 vocabularyService.dataContext());
     }
 
     @GetMapping("/default")
-    public MatchingConfigurationEnvelopeDto getDefault() {
+    public MatchingConfigurationEnvelopeDto getDefaultMatchingConfiguration() {
         return configurationService.envelope(configurationService.defaultConfiguration(), ConfigurationOrigin.DEFAULT,
                 vocabularyService.dataContext());
     }
 
     @PutMapping
-    public MatchingConfigurationEnvelopeDto save(@RequestBody MatchingConfigurationDto configuration) {
+    public MatchingConfigurationEnvelopeDto saveMatchingConfiguration(@RequestBody MatchingConfigurationDto configuration) {
         MatchingConfigurationDto saved = configurationService.save(configuration);
         return configurationService.envelope(saved, ConfigurationOrigin.PROJECT, vocabularyService.dataContext());
     }
 
     @DeleteMapping
-    public MatchingConfigurationEnvelopeDto reset() {
+    public MatchingConfigurationEnvelopeDto resetMatchingConfigurationToDefault() {
         configurationService.reset();
-        return getDefault();
+        return getDefaultMatchingConfiguration();
     }
 
     @PostMapping("/validate")
-    public ValidationReportDto validate(@RequestBody MatchingConfigurationDto configuration) {
+    public ValidationReportDto validateMatchingConfiguration(@RequestBody MatchingConfigurationDto configuration) {
         return MatchingConfigurationValidator.validate(MatchingConfigurationLoader.normalize(configuration),
                 vocabularyService.dataContext());
     }
@@ -80,17 +80,17 @@ public class MatchingConfigurationController {
     }
 
     @PostMapping("/coverage")
-    public GroupCoverageDto coverage(@RequestBody CoverageRequest request) {
+    public GroupCoverageDto computeTypeGroupCoverage(@RequestBody CoverageRequest request) {
         return vocabularyService.coverage(request);
     }
 
     @PostMapping("/preview")
-    public MatchingPreviewDto preview(@RequestBody MatchingPreviewRequest request) {
+    public MatchingPreviewDto previewMatching(@RequestBody MatchingPreviewRequest request) {
         return previewService.preview(request);
     }
 
     @GetMapping("/export")
-    public ResponseEntity<byte[]> export() {
+    public ResponseEntity<byte[]> exportMatchingConfiguration() {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + MatchingConfigurationService.FILE_NAME + "\"")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -101,8 +101,8 @@ public class MatchingConfigurationController {
     @PostMapping(value = "/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public MatchingConfigurationEnvelopeDto parseConfigurationFile(@RequestPart("file") MultipartFile file) {
         try {
-            MatchingConfigurationDto dto = configurationService.parseImport(new String(file.getBytes(), StandardCharsets.UTF_8));
-            return configurationService.envelope(dto, ConfigurationOrigin.IMPORT, vocabularyService.dataContext());
+            MatchingConfigurationDto parsedConfiguration = configurationService.parseImport(new String(file.getBytes(), StandardCharsets.UTF_8));
+            return configurationService.envelope(parsedConfiguration, ConfigurationOrigin.IMPORT, vocabularyService.dataContext());
         } catch (IOException e) {
             throw new BadRequestException("Cannot read the uploaded file: " + e.getMessage());
         }

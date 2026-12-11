@@ -15,9 +15,9 @@ public class TextComparator implements ValueComparator {
     }
 
     static OptionalDouble jaccard(String a, String b) {
-        Set<String> wa = TextNormalizer.contentWords(a);
-        Set<String> wb = TextNormalizer.contentWords(b);
+        Set<String> wa = TextNormalizer.foldedContentWords(a);
+        Set<String> wb = TextNormalizer.foldedContentWords(b);
         if (wa.isEmpty() || wb.isEmpty()) return OptionalDouble.empty();
-        return OptionalDouble.of(TextNormalizer.jaccard(wa, wb));
+        return OptionalDouble.of(TextNormalizer.jaccardSimilarity(wa, wb));
     }
 }

@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.within;
 class StringSimilarityTest {
 
     private static double ratio(String a, String b) {
-        return StringSimilarity.indelRatio(StringSimilarity.normalize(a), StringSimilarity.normalize(b));
+        return StringSimilarity.indelRatio(StringSimilarity.normalizeForMatching(a), StringSimilarity.normalizeForMatching(b));
     }
 
     private static double name(String a, String b) {

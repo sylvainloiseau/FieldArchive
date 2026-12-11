@@ -101,7 +101,7 @@ public class UsageProfileService {
     // =========================
 
     public UsageProfile profile() {
-        Repository repo = ProjectContext.getRepository();
+        Repository repo = ProjectContext.getOpenProjectRepository();
         long version = dataVersion.get();
         CachedUsageProfile c = cached;
         if (c != null && c.repo == repo && c.version == version) return c.profile;
@@ -152,7 +152,7 @@ public class UsageProfileService {
         Set<String> vocabularyTypes = vocabularyTypes();
         Set<String> namespaces = new LinkedHashSet<>();
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (BindingSet bs : select(conn, "SELECT DISTINCT ?p WHERE { " + g + "GRAPH ?g { ?s ?p ?o } }")) {
                 profile.dataPredicates.add(bs.getValue("p").stringValue());
             }
@@ -316,11 +316,11 @@ public class UsageProfileService {
         if (expanded.contains("://") || expanded.startsWith("urn:")) {
             candidates.add(expanded);
         } else {
-            Set<String> words = TextNormalizer.contentWords(t);
+            Set<String> words = TextNormalizer.foldedContentWords(t);
             for (String pred : p.dataPredicates) {
-                Set<String> localWords = TextNormalizer.contentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localName(pred)));
+                Set<String> localWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localName(pred)));
                 for (String w : words) {
-                    boolean match = localWords.stream().anyMatch(lw -> lw.equals(w) || (w.length() > 4 && TextNormalizer.similarity(lw, w) >= 0.8));
+                    boolean match = localWords.stream().anyMatch(lw -> lw.equals(w) || (w.length() > 4 && TextNormalizer.levenshteinSimilarity(lw, w) >= 0.8));
                     if (match && !candidates.contains(pred)) candidates.add(pred);
                 }
             }
@@ -333,7 +333,7 @@ public class UsageProfileService {
         String g = "VALUES ?g { " + values(graphs.keySet()) + "} ";
         Set<String> vocabularyTypes = vocabularyTypes();
         StringBuilder sb = new StringBuilder();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             int shown = 0;
             for (String pred : candidates) {
                 if (shown >= 6) break;

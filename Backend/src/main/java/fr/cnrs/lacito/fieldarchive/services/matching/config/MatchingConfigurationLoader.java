@@ -47,7 +47,7 @@ public final class MatchingConfigurationLoader {
         m.put("dcterms", "http://purl.org/dc/terms/");
         m.put("skos", "http://www.w3.org/2004/02/skos/core#");
         m.put("foaf", "http://xmlns.com/foaf/0.1/");
-        m.put("rico", RdfNamespaces.RICO);
+        m.put("rico", RdfNamespaces.RICO_NAMESPACE);
         IMPLICIT_PREFIXES = Collections.unmodifiableMap(m);
     }
 
@@ -65,7 +65,7 @@ public final class MatchingConfigurationLoader {
     /** Parses JSON text. @throws IllegalArgumentException when it is not a configuration object. */
     public static MatchingConfigurationDto parse(String json) {
         try {
-            return parse(ProjectJsonFile.MAPPER.readTree(json));
+            return parse(ProjectJsonFile.JSON_MAPPER.readTree(json));
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Invalid JSON: " + e.getOriginalMessage());
         }
@@ -291,7 +291,7 @@ public final class MatchingConfigurationLoader {
 
     /** Deep copy through JSON. */
     public static MatchingConfigurationDto copy(MatchingConfigurationDto dto) {
-        return ProjectJsonFile.MAPPER.convertValue(dto, MatchingConfigurationDto.class);
+        return ProjectJsonFile.JSON_MAPPER.convertValue(dto, MatchingConfigurationDto.class);
     }
 
     // =========================

@@ -35,7 +35,7 @@ public class SameAsGraphWriter {
     public int rewrite(MatchClusters clusters) {
         IRI ctx = graph();
         int count = 0;
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             conn.begin();
             conn.clear(ctx);
             for (Set<EntityNode> cluster : clusters.clusters(2)) {

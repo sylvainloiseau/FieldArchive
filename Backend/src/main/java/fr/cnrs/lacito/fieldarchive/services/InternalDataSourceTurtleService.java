@@ -50,7 +50,7 @@ public class InternalDataSourceTurtleService {
      * ready to be fed into any other RDF-consuming application.
      */
     public void writeInternalDataSourceAsTurtle(OutputStream outputStream) {
-        Repository repository = ProjectContext.getRepository();
+        Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
             throw new ImportException("No project opened");
         }
@@ -83,7 +83,7 @@ public class InternalDataSourceTurtleService {
 
     /** Imports a Turtle file into the internal data source of the open project. */
     public ImportResultDto importTurtleIntoInternalDataSource(InputStream turtleStream, String baseIri) {
-        Repository repository = ProjectContext.getRepository();
+        Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
             throw new ImportException("No project opened");
         }
@@ -92,7 +92,7 @@ public class InternalDataSourceTurtleService {
 
     /** Imports a Turtle file into a named graph of the open project, every statement being moved into it. */
     public ImportResultDto importTurtleIntoGraph(InputStream turtleStream, String baseIri, IRI targetGraph) {
-        Repository repository = ProjectContext.getRepository();
+        Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
             throw new ImportException("No project opened");
         }
@@ -110,7 +110,7 @@ public class InternalDataSourceTurtleService {
             parser.parse(turtleStream, baseIri);
 
             connection.commit();
-            applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
+            applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
             // The size of the whole target graph after the import, not the number of statements imported.
             long targetGraphSizeAfterImport = connection.size(targetGraph);
             ImportResultDto result = ImportResultDto.success(targetGraphSizeAfterImport);

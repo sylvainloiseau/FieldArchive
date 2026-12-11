@@ -18,7 +18,7 @@ import java.util.Map;
 @RequestMapping("/data-sources")
 public class DataSourceController {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private final DataSourceService dataSourceService;
 
@@ -79,7 +79,7 @@ public class DataSourceController {
      * a multipart upload (same style as ProjectController.importProjectBackupZip).
      *
      * @param importerId      a plugin name or "rdf-file"
-     * @param importerOptions the plugin options, as a JSON object
+     * @param importerOptions the plugin options, as a JSON_MAPPER object
      * @param importBaseIri   the prefix of the IRIs a plugin mints
      */
     @PostMapping("/{shortName}/sync")
@@ -98,7 +98,7 @@ public class DataSourceController {
     private static Map<String, String> parseImporterOptions(String importerOptionsJson) {
         if (importerOptionsJson == null || importerOptionsJson.isBlank()) return null;
         try {
-            return JSON.readValue(importerOptionsJson, new TypeReference<Map<String, String>>() {});
+            return JSON_MAPPER.readValue(importerOptionsJson, new TypeReference<Map<String, String>>() {});
         } catch (IOException e) {
             throw new BadRequestException("importerOptions is not a JSON object of strings: " + e.getMessage());
         }

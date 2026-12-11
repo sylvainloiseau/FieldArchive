@@ -13,51 +13,51 @@ import java.util.List;
 @RequestMapping("/nl-query")
 public class NlQueryController {
 
-    private final QuestionTranslationService service;
-    private final QuestionHistoryService historyService;
+    private final QuestionTranslationService questionTranslationService;
+    private final QuestionHistoryService questionHistoryService;
 
-    public NlQueryController(QuestionTranslationService service, QuestionHistoryService historyService) {
-        this.service = service;
-        this.historyService = historyService;
+    public NlQueryController(QuestionTranslationService questionTranslationService, QuestionHistoryService questionHistoryService) {
+        this.questionTranslationService = questionTranslationService;
+        this.questionHistoryService = questionHistoryService;
     }
 
     /** The status of every agent: whether it can be used now, and why not. */
     @GetMapping("/agents")
     public List<AgentStatusDto> getAgentStatuses() {
-        return service.getAgentStatuses();
+        return questionTranslationService.getAgentStatuses();
     }
 
     @PostMapping("/translations")
     public QuestionProposalDto translateQuestion(@RequestBody QuestionTranslationRequest request) {
-        return service.translate(request);
+        return questionTranslationService.translate(request);
     }
 
     @PostMapping("/translations/{translationRequestId}/cancel")
     public ResponseEntity<Void> cancelTranslation(@PathVariable String translationRequestId) {
-        service.cancel(translationRequestId);
+        questionTranslationService.cancel(translationRequestId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/history")
     public List<QuestionHistoryEntryDto> getQuestionHistory() {
-        return historyService.list();
+        return questionHistoryService.list();
     }
 
     @DeleteMapping("/history/{historyEntryId}")
     public ResponseEntity<Void> deleteQuestionHistoryEntry(@PathVariable String historyEntryId) {
-        historyService.delete(historyEntryId);
+        questionHistoryService.delete(historyEntryId);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/api-keys")
     public ResponseEntity<Void> saveApiKey(@RequestBody SaveApiKeyRequest request) {
-        service.saveKey(request);
+        questionTranslationService.saveKey(request);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/api-keys/{agentId}")
     public ResponseEntity<Void> deleteSavedApiKey(@PathVariable String agentId) {
-        service.deleteKey(agentId);
+        questionTranslationService.deleteKey(agentId);
         return ResponseEntity.noContent().build();
     }
 }

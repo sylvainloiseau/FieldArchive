@@ -27,7 +27,7 @@ class StoredShapesCompatibilityTest {
                     "targetEntityIri": "http://ex.org/r1", "createdEntityIris": [], "resultCount": null, "useCount": 3,
                     "provider": "builtin", "model": "patterns" } ] }""";
 
-        QuestionHistoryFile historyFile = ProjectJsonFile.MAPPER.readValue(earlierHistoryFile, QuestionHistoryFile.class);
+        QuestionHistoryFile historyFile = ProjectJsonFile.JSON_MAPPER.readValue(earlierHistoryFile, QuestionHistoryFile.class);
 
         assertThat(historyFile.formatVersion).isEqualTo(1);
         QuestionHistoryEntryDto entry = historyFile.entries.get(0);
@@ -53,7 +53,7 @@ class StoredShapesCompatibilityTest {
                                "b": { "dataSource": "tropy", "iri": "http://tropy.local/i1", "label": "Ana", "types": [] },
                                "status": "ACCEPTED", "origin": "ALGORITHM", "score": 0.9 } ] }""";
 
-        MatchingFile matchingFile = ProjectJsonFile.MAPPER.readValue(earlierMatchingFile, MatchingFile.class);
+        MatchingFile matchingFile = ProjectJsonFile.JSON_MAPPER.readValue(earlierMatchingFile, MatchingFile.class);
 
         MatchingRunSummaryDto run = matchingFile.runs.get("gramps⇄tropy");
         assertThat(run.dataSourceShortNameA).isEqualTo("gramps");

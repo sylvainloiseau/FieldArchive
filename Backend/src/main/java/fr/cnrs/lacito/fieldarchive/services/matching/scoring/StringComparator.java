@@ -15,8 +15,8 @@ public class StringComparator implements ValueComparator {
     @Override
     public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
         if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        String na = StringSimilarity.normalize(a.text());
-        String nb = StringSimilarity.normalize(b.text());
+        String na = StringSimilarity.normalizeForMatching(a.text());
+        String nb = StringSimilarity.normalizeForMatching(b.text());
         if (na.isEmpty() || nb.isEmpty()) return OptionalDouble.empty();
         if (na.length() > LONG_TEXT || nb.length() > LONG_TEXT) return TextComparator.jaccard(a.text(), b.text());
         return OptionalDouble.of(StringSimilarity.indelRatio(na, nb));

@@ -18,7 +18,7 @@ public class NamespacePrefixes {
     private final Map<String, String> base = new LinkedHashMap<>(); // prefix -> namespace
 
     public NamespacePrefixes(OntologyService ontologyService) {
-        base.put("rico", RdfNamespaces.RICO);
+        base.put("rico", RdfNamespaces.RICO_NAMESPACE);
         base.put("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
         base.put("rdfs", "http://www.w3.org/2000/01/rdf-schema#");
         base.put("xsd", "http://www.w3.org/2001/XMLSchema#");

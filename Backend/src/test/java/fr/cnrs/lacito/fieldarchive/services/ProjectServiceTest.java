@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ProjectServiceTest {
 
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
-    private static final String RICO_PERSON = RdfNamespaces.RICO + "Person";
+    private static final String RICO_PERSON = RdfNamespaces.RICO_NAMESPACE + "Person";
 
     @TempDir Path dataDirectory;
 
@@ -44,13 +44,13 @@ class ProjectServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         Path projects = Files.createDirectories(dataDirectory.resolve("projects"));
-        ApplicationConfigurationDirectory projectsDirectory = new ApplicationConfigurationDirectory() {
-            @Override public Path getPublicPath() { return projects; }
+        ApplicationConfigurationDirectory applicationConfigurationDirectory = new ApplicationConfigurationDirectory() {
+            @Override public Path projectsDirectory() { return projects; }
         };
         registry = new ImporterRegistry(Files.createDirectories(dataDirectory.resolve("bundled")),
                 Files.createDirectories(dataDirectory.resolve("user-plugins")));
         dataSourceService = new DataSourceService(null, registry, events::add);
-        projectService = new ProjectService(new RicoOntologyGraphService(), dataSourceService, projectsDirectory, events::add);
+        projectService = new ProjectService(new RicoOntologyGraphService(), dataSourceService, applicationConfigurationDirectory, events::add);
         entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(),
                 new InternalDataBookkeeping(), events::add);
         internalDataSourceTurtleService = new InternalDataSourceTurtleService(dataSourceService, events::add);
@@ -58,13 +58,13 @@ class ProjectServiceTest {
 
     @AfterEach
     void tearDown() {
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
 
     }
 
     private void addToInternalSource(String subject, String label) {
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             conn.add(vf.createIRI(subject), vf.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
                     vf.createLiteral(label), internalGraph);
         }
@@ -97,7 +97,7 @@ class ProjectServiceTest {
         // New entity IRIs still use the prefix; existing IRIs are not rewritten.
         assertThat(entityService.mintIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             assertThat(conn.size(projectService.projectPropertyGraphCtx("alpha", vf))).isZero();
             assertThat(conn.size(projectService.projectPropertyGraphCtx("beta", vf))).isZero();
         }
@@ -145,7 +145,7 @@ class ProjectServiceTest {
         var repository = new org.eclipse.rdf4j.repository.sail.SailRepository(
                 new org.eclipse.rdf4j.sail.nativerdf.NativeStore(projects.resolve("epsilon").resolve("store").toFile()));
         try (RepositoryConnection conn = repository.getConnection()) {
-            conn.add(vf.createIRI(RdfNamespaces.APP + "/projects#zeta"), vf.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
+            conn.add(vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#zeta"), vf.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
                     vf.createLiteral("zeta"), projectService.projectPropertyGraphCtx("zeta", vf));
         } finally {
             repository.shutDown();
@@ -157,7 +157,7 @@ class ProjectServiceTest {
         assertThat(opened.createdAt).isEqualTo(created.createdAt);
         assertThat(opened.description).isEqualTo("first");
         assertThat(entityService.mintIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             assertThat(conn.size(projectService.projectPropertyGraphCtx("alpha", vf))).isZero();
             assertThat(conn.size(projectService.projectPropertyGraphCtx("zeta", vf))).isZero();
         }

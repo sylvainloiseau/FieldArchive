@@ -70,12 +70,12 @@ public class MatchingVocabularyService {
     // =========================
 
     public MatchingConfigurationValidator.ProjectVocabulary dataContext() {
-        if (!ProjectContext.isOpen()) return null;
+        if (!ProjectContext.isProjectOpen()) return null;
         Set<String> defined = definedTypes().keySet();
         Set<String> usedTypes = usedTypes();
         Set<String> usedPredicates = usedPredicates();
         Set<String> referenced = new HashSet<>();
-        for (MatchLink l : store.read(ProjectContext.getProjectName()).links) {
+        for (MatchLink l : store.read(ProjectContext.getOpenProjectName()).links) {
             if (l.typeGroupId != null) referenced.add(l.typeGroupId);
         }
         return new MatchingConfigurationValidator.ProjectVocabulary() {
@@ -97,10 +97,10 @@ public class MatchingVocabularyService {
     }
 
     private void refreshCaches() {
-        String project = ProjectContext.getProjectName();
+        String project = ProjectContext.getOpenProjectName();
         if (usedTypesCache != null && Objects.equals(project, cacheProject)) return;
         Set<String> types = new HashSet<>(), predicates = new HashSet<>();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 String g = s.graph().stringValue();
                 for (BindingSet bs : select(conn, "SELECT DISTINCT ?t WHERE { GRAPH <" + g + "> { ?s a ?t } }")) {
@@ -133,7 +133,7 @@ public class MatchingVocabularyService {
             t.isDefined = true;
             out.put(iri, t);
         });
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 String q = "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { GRAPH <" + s.graph().stringValue()
                         + "> { ?s a ?t } FILTER(isIRI(?t)) } GROUP BY ?t";
@@ -180,7 +180,7 @@ public class MatchingVocabularyService {
         Map<String, Map<String, Integer>> kinds = new HashMap<>();
 
         if (!types.isEmpty()) {
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
                 for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                     String q = "SELECT ?s ?p ?o WHERE { GRAPH <" + s.graph().stringValue() + "> { ?s a ?t . VALUES ?t { "
                             + values(types) + "} ?s ?p ?o } } LIMIT " + MAX_ROWS;
@@ -273,7 +273,7 @@ public class MatchingVocabularyService {
         boolean subclasses = request.includeSubclasses == null || request.includeSubclasses;
         Set<String> types = expandTypes(request.group.equivalentTypes, prefixes, subclasses);
         GroupCoverageDto out = new GroupCoverageDto();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 SourceCoverageDto sc = new SourceCoverageDto();
                 sc.dataSourceShortName = s.shortName();
@@ -379,6 +379,6 @@ public class MatchingVocabularyService {
     }
 
     private static void requireProject() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
     }
 }

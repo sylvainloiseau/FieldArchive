@@ -29,7 +29,7 @@ public class DataSourceDescriptorReader {
     public record DataSourceDescriptor(String shortName, String longName, String type, IRI graph, Instant lastChange) {}
 
     public List<DataSourceDescriptor> list() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
         String q = """
                 PREFIX app: <%s>
                 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -41,9 +41,9 @@ public class DataSourceDescriptorReader {
                     OPTIONAL { ?ds app:lastSync ?sync }
                     OPTIONAL { ?ds dcterms:modified ?mod }
                   }
-                }""".formatted(RdfNamespaces.APP, NamedGraphs.METADATA_GRAPH_IRI);
+                }""".formatted(RdfNamespaces.APP_NAMESPACE, NamedGraphs.METADATA_GRAPH_IRI);
         Map<String, DataSourceDescriptor> byName = new TreeMap<>();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection();
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection();
              TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
             for (BindingSet bs : r) {
                 if (!(bs.getValue("g") instanceof IRI graph)) continue;

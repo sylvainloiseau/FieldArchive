@@ -29,15 +29,15 @@ public class ApiKeyStore {
             "claude", "ANTHROPIC_API_KEY",
             "openai", "OPENAI_API_KEY");
 
-    private final ApplicationConfigurationDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
     private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
-    public ApiKeyStore(ApplicationConfigurationDirectory projectsDirectory) {
-        this.projectsDirectory = projectsDirectory;
+    public ApiKeyStore(ApplicationConfigurationDirectory applicationConfigurationDirectory) {
+        this.applicationConfigurationDirectory = applicationConfigurationDirectory;
     }
 
     private Path file() {
-        return projectsDirectory.getPublicPath().getParent().resolve("settings").resolve(FILE_NAME);
+        return applicationConfigurationDirectory.settingsDirectory().resolve(FILE_NAME);
     }
 
     public Optional<String> key(String provider) {

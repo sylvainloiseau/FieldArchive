@@ -39,30 +39,30 @@ import java.util.*;
 public class ProjectService {
 
     private final DataSourceService dsService ;
-    private final ApplicationConfigurationDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
 
     private static final IRI TYPE_PROJECT = org.eclipse.rdf4j.model.impl.SimpleValueFactory.getInstance()
-            .createIRI(RdfNamespaces.APP, "Project");
+            .createIRI(RdfNamespaces.APP_NAMESPACE, "Project");
 
     private static final IRI PROP_PREFIX = org.eclipse.rdf4j.model.impl.SimpleValueFactory.getInstance()
-            .createIRI(RdfNamespaces.APP, "prefix");
+            .createIRI(RdfNamespaces.APP_NAMESPACE, "prefix");
 
     private final ApplicationEventPublisher events;
 
     public ProjectService(RicoOntologyGraphService builtinOntologyService,
                           @Lazy DataSourceService dsService,
-                          ApplicationConfigurationDirectory projectsDirectory,
+                          ApplicationConfigurationDirectory applicationConfigurationDirectory,
                           ApplicationEventPublisher events
     ) {
         this.builtinOntologyService = builtinOntologyService;
         this.dsService = dsService;
-        this.projectsDirectory = projectsDirectory;
+        this.applicationConfigurationDirectory = applicationConfigurationDirectory;
         this.events = events;
     }
 
     /** The project as an RDF subject ({@code app:/projects#<name>}), described in its project property graph. */
     private IRI projectSubjectIri(String projectName, ValueFactory vf) {
-        return vf.createIRI(RdfNamespaces.APP + "/projects#" + projectName);
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + projectName);
     }
 
     /**
@@ -71,7 +71,7 @@ public class ProjectService {
      * which describes the data sources.
      */
     public IRI projectPropertyGraphCtx(String projectName, ValueFactory vf) {
-        return vf.createIRI(RdfNamespaces.APP + "/projects#" + projectName + "/metadata");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + projectName + "/metadata");
     }
 
     private final RicoOntologyGraphService builtinOntologyService;
@@ -81,16 +81,16 @@ public class ProjectService {
             throw new IllegalArgumentException("Project's name should not be empty !");
         }
 
-        Path path = projectsDirectory.getPublicPath().resolve(name);
+        Path path = applicationConfigurationDirectory.projectDirectoryOf(name);
         if (Files.exists(path)) {
             throw new IllegalArgumentException("A project with name \"" + name + "\" already exists.");
         }
 
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
 
         Repository repo = createRepository(name);
         repo.init();
-        ProjectContext.set(repo, name);
+        ProjectContext.setOpenProject(repo, name);
     }
 
     /** A project name is also a directory name and part of IRIs: letters, digits, '_' and '-' only. */
@@ -120,10 +120,10 @@ public class ProjectService {
 
     /** Reopens a project's store as it is, without touching its metadata (after a failed create or a rename). */
     private void reopenProjectAsItWas(String projectName) {
-        if (projectName == null || !Files.isDirectory(projectsDirectory.getPublicPath().resolve(projectName).resolve("store"))) return;
+        if (projectName == null || !Files.isDirectory(applicationConfigurationDirectory.projectStoreDirectoryOf(projectName))) return;
         Repository repo = createRepository(projectName);
         repo.init();
-        ProjectContext.set(repo, projectName);
+        ProjectContext.setOpenProject(repo, projectName);
     }
 
     /**
@@ -133,18 +133,18 @@ public class ProjectService {
     public ProjectDto createProject(String name, String description, String prefix) {
         validateProjectName(name);
         validateIriPrefix(prefix);
-        Path projectDirectory = projectsDirectory.getPublicPath().resolve(name);
+        Path projectDirectory = applicationConfigurationDirectory.projectDirectoryOf(name);
         if (Files.exists(projectDirectory)) {
             throw new ConflictException("A project named \"" + name + "\" already exists.");
         }
 
-        String previouslyOpenProjectName = ProjectContext.getProjectName();
-        ProjectContext.close();
+        String previouslyOpenProjectName = ProjectContext.getOpenProjectName();
+        ProjectContext.closeOpenProject();
 
         try {
             Repository repo = createRepository(name);
             repo.init();
-            ProjectContext.set(repo, name);
+            ProjectContext.setOpenProject(repo, name);
 
             upsertProjectMetadata(name, description, prefix);
             builtinOntologyService.ensureRicoLoaded();
@@ -156,7 +156,7 @@ public class ProjectService {
 
             return readCurrentProject();
         } catch (RuntimeException e) {
-            ProjectContext.close();
+            ProjectContext.closeOpenProject();
             deleteDirectoryQuietly(projectDirectory);
             reopenProjectAsItWas(previouslyOpenProjectName);
             throw e;
@@ -179,17 +179,17 @@ public class ProjectService {
         if (name == null || name.isBlank()) {
             throw new BadRequestException("The project name must not be empty.");
         }
-        if (!Files.isDirectory(projectsDirectory.getPublicPath().resolve(name).resolve("store"))) {
+        if (!Files.isDirectory(applicationConfigurationDirectory.projectStoreDirectoryOf(name))) {
             throw new NotFoundException("No project named \"" + name + "\".");
         }
 
         // 1) Fermer un projet déjà ouvert
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
 
         // 2) Ouvrir le store
         Repository repo = createRepository(name);
         repo.init();
-        ProjectContext.set(repo, name);
+        ProjectContext.setOpenProject(repo, name);
 
         try {
             recoverProjectPropertyGraphLostByRename(name);
@@ -203,14 +203,14 @@ public class ProjectService {
             // 5) Retour DTO
             return readCurrentProject();
         } catch (RuntimeException e) {
-            ProjectContext.close();
+            ProjectContext.closeOpenProject();
             throw e;
         }
     }
 
     /** The project's NativeStore, in projects/<projectName>/store (a project is a directory with a store/). */
     private Repository createRepository(String projectName) {
-        File dir = projectsDirectory.getPublicPath().resolve(projectName).resolve("store").toFile();
+        File dir = applicationConfigurationDirectory.projectStoreDirectoryOf(projectName).toFile();
         dir.mkdirs();
         return new SailRepository(new NativeStore(dir));
     }
@@ -219,11 +219,11 @@ public class ProjectService {
         if (projectName == null || projectName.isBlank()) {
             throw new IllegalArgumentException("Project name must not be empty");
         }
-        if (projectName.equals(ProjectContext.getProjectName())) {
-            ProjectContext.close();
+        if (projectName.equals(ProjectContext.getOpenProjectName())) {
+            ProjectContext.closeOpenProject();
         }
 
-        Path path = projectsDirectory.getPublicPath().resolve(projectName);
+        Path path = applicationConfigurationDirectory.projectDirectoryOf(projectName);
 
         if (!Files.exists(path)) {
             throw new FileNotFoundException("Project not found");
@@ -248,7 +248,7 @@ public class ProjectService {
     }
 
     private void upsertProjectMetadata(String projectName, String description, String prefix) {
-        Repository repo = ProjectContext.getRepository();
+        Repository repo = ProjectContext.getOpenProjectRepository();
         try (RepositoryConnection conn = repo.getConnection()) {
             ValueFactory vf = conn.getValueFactory();
             IRI project = projectSubjectIri(projectName,vf);
@@ -302,8 +302,8 @@ public class ProjectService {
         validateProjectName(newName);
         boolean isRename = !oldName.equals(newName);
 
-        Path oldPath = projectsDirectory.getPublicPath().resolve(oldName);
-        Path newPath = projectsDirectory.getPublicPath().resolve(newName);
+        Path oldPath = applicationConfigurationDirectory.projectDirectoryOf(oldName);
+        Path newPath = applicationConfigurationDirectory.projectDirectoryOf(newName);
         if (!Files.isDirectory(oldPath)) {
             throw new NotFoundException("No project named \"" + oldName + "\".");
         }
@@ -311,8 +311,8 @@ public class ProjectService {
             throw new ConflictException("A project named \"" + newName + "\" already exists.");
         }
 
-        boolean isRenamedProjectOpen = oldName.equals(ProjectContext.getProjectName());
-        if (isRenamedProjectOpen) ProjectContext.close(); // a NativeStore is moved closed
+        boolean isRenamedProjectOpen = oldName.equals(ProjectContext.getOpenProjectName());
+        if (isRenamedProjectOpen) ProjectContext.closeOpenProject(); // a NativeStore is moved closed
 
         if (isRename) Files.move(oldPath, newPath);
 
@@ -339,7 +339,7 @@ public class ProjectService {
             conn.commit();
         } finally {
             if (isRenamedProjectOpen) {
-                ProjectContext.set(repo, newName);
+                ProjectContext.setOpenProject(repo, newName);
             } else {
                 repo.shutDown();
             }
@@ -377,12 +377,12 @@ public class ProjectService {
      * win), then every former graph is cleared. Without it the project cannot mint entity IRIs.
      */
     private void recoverProjectPropertyGraphLostByRename(String projectName) {
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             ValueFactory vf = conn.getValueFactory();
             IRI projectPropertyGraph = projectPropertyGraphCtx(projectName, vf);
             if (conn.hasStatement(projectSubjectIri(projectName, vf), PROP_PREFIX, null, false, projectPropertyGraph)) return;
 
-            String graphPrefix = RdfNamespaces.APP + "/projects#";
+            String graphPrefix = RdfNamespaces.APP_NAMESPACE + "/projects#";
             List<String> formerNames = new ArrayList<>();
             try (var contexts = conn.getContextIDs()) {
                 for (var context : contexts) {
@@ -424,16 +424,16 @@ public class ProjectService {
 
     public ProjectDto readCurrentProject() {
         ProjectDto dto = new ProjectDto();
-        dto.isOpen = ProjectContext.isOpen();
+        dto.isOpen = ProjectContext.isProjectOpen();
 
         if (!dto.isOpen) {
             return dto; // open=false et tout le reste null
         }
 
-        String name = ProjectContext.getProjectName();
+        String name = ProjectContext.getOpenProjectName();
         dto.name = name;
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             ValueFactory vf = conn.getValueFactory();
             IRI project = projectSubjectIri(name,vf);
             IRI projectPropertyGraph = projectPropertyGraphCtx(name,vf);
@@ -460,14 +460,14 @@ public class ProjectService {
     }
 
     public void closeProject() {
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
     }
 
     /**
      * Liste détaillée : retourne nom + date de modification + si ouvert actuellement
      */
     public List<ProjectDto> listProjectsWithDetails() {
-        File projectsDir = projectsDirectory.getPublicPath().toFile();
+        File projectsDir = applicationConfigurationDirectory.projectsDirectory().toFile();
 
         if (!projectsDir.exists() || !projectsDir.isDirectory()) {
             return List.of();
@@ -485,12 +485,12 @@ public class ProjectService {
             String name = dir.getName();
             ProjectDto info = new ProjectDto();
             info.name = name;
-            info.isOpen = name.equals(ProjectContext.getProjectName());
+            info.isOpen = name.equals(ProjectContext.getOpenProjectName());
 
             // ── Si c'est le projet actuellement ouvert, on lit depuis le repo actif
-            if (name.equals(ProjectContext.getProjectName())) {
+            if (name.equals(ProjectContext.getOpenProjectName())) {
                 info.isOpen = true;
-                readMetadataFromRepo(ProjectContext.getRepository(), name, info);
+                readMetadataFromRepo(ProjectContext.getOpenProjectRepository(), name, info);
             } else {
                 // ── Sinon on ouvre le NativeStore temporairement en lecture seule
                 File storeDir = new File(dir, "store");

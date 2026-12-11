@@ -33,7 +33,7 @@ public class IdenticalIriFinder {
 
     /** IRI → short names of the data sources in which it is a subject (two or more). */
     public synchronized Map<String, Set<String>> identicalIris() {
-        String project = ProjectContext.getProjectName();
+        String project = ProjectContext.getOpenProjectName();
         if (cache != null && Objects.equals(project, cachedProject)) return cache;
         Map<String, String> graphToSource = new HashMap<>();
         StringBuilder values = new StringBuilder();
@@ -45,7 +45,7 @@ public class IdenticalIriFinder {
         if (graphToSource.size() >= 2) {
             String q = "SELECT DISTINCT ?s ?g WHERE { VALUES ?g { " + values + "} GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) }";
             Map<String, Set<String>> all = new HashMap<>();
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection();
+            try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection();
                  TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
                 for (BindingSet bs : r) {
                     if (bs.getValue("s") instanceof IRI s) {

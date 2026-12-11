@@ -78,7 +78,7 @@ public class AgentPromptBuilder {
     private String staticPart(boolean full) {
         List<String> labelOrder = new ArrayList<>();
         for (String p : RdfEntityService.LABEL_PREDICATES) labelOrder.add(NamespacePrefixes.curie(p, Map.of(
-                "rico", RdfNamespaces.RICO, "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
+                "rico", RdfNamespaces.RICO_NAMESPACE, "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
                 "dcterms", "http://purl.org/dc/terms/", "foaf", "http://xmlns.com/foaf/0.1/")));
 
         StringBuilder sb = new StringBuilder();
@@ -157,7 +157,7 @@ public class AgentPromptBuilder {
     // =========================
 
     private String projectPart(UsageProfileService.UsageProfile profile, boolean full) {
-        String projectName = ProjectContext.getProjectName();
+        String projectName = ProjectContext.getOpenProjectName();
         StringBuilder sb = new StringBuilder("# This project\n");
         sb.append("Project: ").append(projectName).append('\n');
 
@@ -194,7 +194,7 @@ public class AgentPromptBuilder {
         StringBuilder sb = new StringBuilder();
         ontologyService.getConfiguredOntologies().forEach((ns, data) -> {
             String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            boolean rico = namespace.equals(RdfNamespaces.RICO);
+            boolean rico = namespace.equals(RdfNamespaces.RICO_NAMESPACE);
             List<String> mainTypes = configuredList(data.get("mainTypes"), namespace, rico, prefixes);
             List<String> terminologies = configuredList(data.get("mainTerminologies"), namespace, rico, prefixes);
             List<String> props = new ArrayList<>();
@@ -221,7 +221,7 @@ public class AgentPromptBuilder {
         for (Object o : raw) {
             String s = String.valueOf(o);
             String iri = s.contains("://") ? s : namespace + s;
-            if (rico && iri.startsWith(RdfNamespaces.RICO) && ricoDigest.entry(iri) == null) {
+            if (rico && iri.startsWith(RdfNamespaces.RICO_NAMESPACE) && ricoDigest.entry(iri) == null) {
                 System.err.println("WARNING: configuration.json entry " + s + " is not a RiC-O term; left out of the agent's prompt");
                 continue;
             }
@@ -241,7 +241,7 @@ public class AgentPromptBuilder {
         });
         StringBuilder sb = new StringBuilder();
         int shown = 0;
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (UsageProfileService.TypeUsage t : profile.types) {
                 if (shown >= 5) break;
                 if (!mainTypes.contains(t.type)) continue;

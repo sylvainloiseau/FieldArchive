@@ -68,7 +68,7 @@ public class BackupService {
     }
 
     public void writeBackupZip(OutputStream outputStream) {
-        Repository repository = ProjectContext.getRepository();
+        Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
             throw new ImportException("No project opened");
         }
@@ -101,7 +101,7 @@ public class BackupService {
             zipStream.closeEntry();
 
             // The natural-language query questionHistoryFile lives next to the store, outside the RDF data.
-            Path questionHistoryFile = applicationConfigurationDirectory.getPublicPath().resolve(projectName).resolve(QuestionHistoryService.FILE_NAME);
+            Path questionHistoryFile = applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(QuestionHistoryService.FILE_NAME);
             if (Files.exists(questionHistoryFile)) {
                 zipStream.putNextEntry(new ZipEntry(projectName + "/" + QuestionHistoryService.FILE_NAME));
                 zipStream.write(Files.readAllBytes(questionHistoryFile));
@@ -109,7 +109,7 @@ public class BackupService {
             }
             // Data matching decisions and configuration, also next to the store
             for (String matchingFileName : List.of(MatchingFileStore.FILE_NAME, MatchingConfigurationService.FILE_NAME)) {
-                Path matchingFile = applicationConfigurationDirectory.getPublicPath().resolve(projectName).resolve(matchingFileName);
+                Path matchingFile = applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(matchingFileName);
                 if (Files.exists(matchingFile)) {
                     zipStream.putNextEntry(new ZipEntry(projectName + "/" + matchingFileName));
                     zipStream.write(Files.readAllBytes(matchingFile));
@@ -174,7 +174,7 @@ public class BackupService {
         // 1) Create a new empty repository (fails if already exists)
         projectService.initEmptyProjectRepository(projectName);
 
-        Repository repository = ProjectContext.getRepository();
+        Repository repository = ProjectContext.getOpenProjectRepository();
 
         try (RepositoryConnection connection = repository.getConnection()) {
             connection.begin();
@@ -201,7 +201,7 @@ public class BackupService {
         // 4) The natural-language query history, when the backup has one
         if (questionHistoryBytes != null) {
             try {
-                Files.write(applicationConfigurationDirectory.getPublicPath().resolve(projectName).resolve(QuestionHistoryService.FILE_NAME),
+                Files.write(applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(QuestionHistoryService.FILE_NAME),
                         questionHistoryBytes);
             } catch (Exception e) {
                 System.err.println("WARNING: could not restore the natural-language query history: " + e.getMessage());
@@ -210,7 +210,7 @@ public class BackupService {
         // 5) Data matching decisions and configuration
         for (Map.Entry<String, byte[]> matchingFileEntry : matchingFileBytesByFileName.entrySet()) {
             try {
-                Files.write(applicationConfigurationDirectory.getPublicPath().resolve(projectName).resolve(matchingFileEntry.getKey()), matchingFileEntry.getValue());
+                Files.write(applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(matchingFileEntry.getKey()), matchingFileEntry.getValue());
             } catch (Exception e) {
                 System.err.println("WARNING: could not restore " + matchingFileEntry.getKey() + ": " + e.getMessage());
             }

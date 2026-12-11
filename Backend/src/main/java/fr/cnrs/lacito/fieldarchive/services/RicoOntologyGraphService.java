@@ -41,23 +41,23 @@ public class RicoOntologyGraphService {
     }
 
     private IRI ontologyType() {
-        return vf.createIRI(RdfNamespaces.APP, "OntologyNamespace");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "OntologyNamespace");
     }
 
     private IRI pGraph() {
-        return vf.createIRI(RdfNamespaces.APP, "graph");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "graph");
     }
 
     private IRI pBuiltIn() {
-        return vf.createIRI(RdfNamespaces.APP, "builtIn");
+        return vf.createIRI(RdfNamespaces.APP_NAMESPACE, "builtIn");
     }
 
     private IRI ricoOntologyIri() {
-        return vf.createIRI(RdfNamespaces.RICO);
+        return vf.createIRI(RdfNamespaces.RICO_NAMESPACE);
     }
 
     private void requireProjectOpen() {
-        if (!ProjectContext.isOpen()) {
+        if (!ProjectContext.isProjectOpen()) {
             throw new BadRequestException("Aucun projet ouvert.");
         }
     }
@@ -65,7 +65,7 @@ public class RicoOntologyGraphService {
     public void ensureRicoLoaded() {
         requireProjectOpen();
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             IRI ctxMeta = metaCtx();
             IRI ctxRico = ricoCtx();
             IRI rico = ricoOntologyIri();

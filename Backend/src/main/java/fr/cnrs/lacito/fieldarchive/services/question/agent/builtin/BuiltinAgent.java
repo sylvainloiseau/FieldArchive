@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 @Component
 public class BuiltinAgent implements DirectAgent {
 
-    private static final String NAME = RdfNamespaces.RICO + "name";
+    private static final String NAME = RdfNamespaces.RICO_NAMESPACE + "name";
     private static final String PLACEHOLDER = QuestionHistoryService.PLACEHOLDER_PREFIX;
 
     static final List<String> EXAMPLES = List.of(
@@ -186,7 +186,7 @@ public class BuiltinAgent implements DirectAgent {
     }
 
     private static String group(TextNormalizer.FoldedText mapped, Matcher m, String name) {
-        String s = mapped.original(m.start(name), m.end(name)).trim();
+        String s = mapped.originalSubstring(m.start(name), m.end(name)).trim();
         if (s.length() >= 2 && ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith("\"") && s.endsWith("\""))
                 || (s.startsWith("«") && s.endsWith("»")) || (s.startsWith("“") && s.endsWith("”")))) {
             s = s.substring(1, s.length() - 1).trim();
@@ -212,7 +212,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private static String key(String phrase) {
         List<String> words = new ArrayList<>();
-        for (String w : TextNormalizer.tokens(phrase)) words.add(singular(w));
+        for (String w : TextNormalizer.foldedTokens(phrase)) words.add(singular(w));
         return String.join(" ", words);
     }
 
@@ -288,11 +288,11 @@ public class BuiltinAgent implements DirectAgent {
     }
 
     private static boolean sameName(String label, String name) {
-        List<String> a = TextNormalizer.tokens(label);
-        List<String> b = TextNormalizer.tokens(name);
+        List<String> a = TextNormalizer.foldedTokens(label);
+        List<String> b = TextNormalizer.foldedTokens(name);
         if (a.equals(b)) return true;
         if (a.size() != b.size()) return false;
-        for (int i = 0; i < a.size(); i++) if (TextNormalizer.similarity(a.get(i), b.get(i)) < 0.75) return false;
+        for (int i = 0; i < a.size(); i++) if (TextNormalizer.levenshteinSimilarity(a.get(i), b.get(i)) < 0.75) return false;
         return true;
     }
 
@@ -302,7 +302,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private AgentAnswer create(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:create|add|new|creer|cree|creez|ajouter|ajoute|ajoutez)\\s+(?:a |an |un |une |new |nouvelle |nouvel |nouveau )?(?<type>[\\p{L}\\- ]+?)\\s+(?:named|called|nomme|nommee|appele|appelee|qui s'appelle)\\s+(?<name>.+)", mp.folded);
+        Matcher m = match("(?:create|add|new|creer|cree|creez|ajouter|ajoute|ajoutez)\\s+(?:a |an |un |une |new |nouvelle |nouvel |nouveau )?(?<type>[\\p{L}\\- ]+?)\\s+(?:named|called|nomme|nommee|appele|appelee|qui s'appelle)\\s+(?<name>.+)", mp.foldedText);
         if (m == null) return null;
         String type = typeFor(ctx, group(mp, m, "type"));
         if (type == null) return null;
@@ -322,7 +322,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private AgentAnswer rename(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:rename|renomme|renommer|renommez)\\s+(?<name>.+?)\\s+(?:to|as|into|en)\\s+(?<new>.+)", mp.folded);
+        Matcher m = match("(?:rename|renomme|renommer|renommez)\\s+(?<name>.+?)\\s+(?:to|as|into|en)\\s+(?<new>.+)", mp.foldedText);
         if (m == null) return null;
         ctx.lookups.add("pattern: rename");
         CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
@@ -341,14 +341,14 @@ public class BuiltinAgent implements DirectAgent {
 
     private AgentAnswer addValue(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:add|ajoute|ajouter|ajoutez)\\s+" + ARTICLE + "(?<prop>[\\p{L}\\- ]+?)\\s+(?<value>'[^']+'|\"[^\"]+\"|«[^»]+»|\\S+)\\s+(?:to|a)\\s+(?<name>.+)", mp.folded);
+        Matcher m = match("(?:add|ajoute|ajouter|ajoutez)\\s+" + ARTICLE + "(?<prop>[\\p{L}\\- ]+?)\\s+(?<value>'[^']+'|\"[^\"]+\"|«[^»]+»|\\S+)\\s+(?:to|a)\\s+(?<name>.+)", mp.foldedText);
         if (m == null) return null;
         return propertyValue(ctx, group(mp, m, "prop"), group(mp, m, "value"), group(mp, m, "name"), false);
     }
 
     private AgentAnswer setValue(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:set|change|modify|mets|mettre|modifie|modifier|definis|definir)\\s+" + ARTICLE + "(?<prop>[\\p{L}\\- ]+?)\\s+(?:of|de|du|d')\\s*(?<name>.+?)\\s+(?:to|a|en|=)\\s+(?<value>.+)", mp.folded);
+        Matcher m = match("(?:set|change|modify|mets|mettre|modifie|modifier|definis|definir)\\s+" + ARTICLE + "(?<prop>[\\p{L}\\- ]+?)\\s+(?:of|de|du|d')\\s*(?<name>.+?)\\s+(?:to|a|en|=)\\s+(?<value>.+)", mp.foldedText);
         if (m == null) return null;
         return propertyValue(ctx, group(mp, m, "prop"), group(mp, m, "value"), group(mp, m, "name"), true);
     }
@@ -463,7 +463,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private AgentAnswer delete(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:delete|remove|supprime|supprimer|supprimez|efface|effacer|effacez)\\s+" + ARTICLE + "(?<name>.+)", mp.folded);
+        Matcher m = match("(?:delete|remove|supprime|supprimer|supprimez|efface|effacer|effacez)\\s+" + ARTICLE + "(?<name>.+)", mp.foldedText);
         if (m == null) return null;
         ctx.lookups.add("pattern: delete");
         CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
@@ -487,7 +487,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private AgentAnswer count(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:how many|count|combien(?: de| d'| y a-t-il de| y a t il de)?|nombre (?:de |d'))\\s*(?<type>[\\p{L}\\- ]+?)(?:\\s+(?:are there|is there|there are|y a-t-il|y a t il|il y a))?", mp.folded);
+        Matcher m = match("(?:how many|count|combien(?: de| d'| y a-t-il de| y a t il de)?|nombre (?:de |d'))\\s*(?<type>[\\p{L}\\- ]+?)(?:\\s+(?:are there|is there|there are|y a-t-il|y a t il|il y a))?", mp.foldedText);
         if (m == null) return null;
         String type = typeFor(ctx, group(mp, m, "type"));
         if (type == null) return null;
@@ -499,7 +499,7 @@ public class BuiltinAgent implements DirectAgent {
     private AgentAnswer filterNamed(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
         Matcher m = match("(?:(?:list|show|find|search|liste|lister|affiche|afficher|trouve|trouver|cherche|chercher)\\s+)?" + ARTICLE
-                + "(?<type>[\\p{L}\\- ]+?)\\s+(?:named|called|nommes?|nommees?|appeles?|appelees?|whose name contains|dont le nom contient)\\s+(?<value>.+)", mp.folded);
+                + "(?<type>[\\p{L}\\- ]+?)\\s+(?:named|called|nommes?|nommees?|appeles?|appelees?|whose name contains|dont le nom contient)\\s+(?<value>.+)", mp.foldedText);
         if (m == null) return null;
         String type = typeFor(ctx, group(mp, m, "type"));
         if (type == null) return null;
@@ -513,7 +513,7 @@ public class BuiltinAgent implements DirectAgent {
     private AgentAnswer filterContains(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
         Matcher m = match("(?:(?:list|show|find|liste|lister|affiche|afficher|trouve|trouver)\\s+)?" + ARTICLE
-                + "(?<type>[\\p{L}\\- ]+?)\\s+(?:whose|with|dont|avec)\\s+" + ARTICLE + "(?<prop>[\\p{L}\\- ]+?)\\s+(?:contains|is|contient|est|=)\\s+(?<value>.+)", mp.folded);
+                + "(?<type>[\\p{L}\\- ]+?)\\s+(?:whose|with|dont|avec)\\s+" + ARTICLE + "(?<prop>[\\p{L}\\- ]+?)\\s+(?:contains|is|contient|est|=)\\s+(?<value>.+)", mp.foldedText);
         if (m == null) return null;
         String type = typeFor(ctx, group(mp, m, "type"));
         if (type == null) return null;
@@ -531,7 +531,7 @@ public class BuiltinAgent implements DirectAgent {
     private AgentAnswer list(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
         Matcher m = match("(?:(?:list|show|display|give me|liste|lister|listez|affiche|afficher|affichez|montre|montrer|montrez|donne-moi|donne moi)\\s+)?"
-                + "(?:la liste des |the list of )?" + ARTICLE + "(?<type>[\\p{L}\\- ]+)", mp.folded);
+                + "(?:la liste des |the list of )?" + ARTICLE + "(?<type>[\\p{L}\\- ]+)", mp.foldedText);
         if (m == null) return null;
         String type = typeFor(ctx, group(mp, m, "type"));
         if (type == null) return null;
@@ -543,7 +543,7 @@ public class BuiltinAgent implements DirectAgent {
 
     private AgentAnswer show(TranslationContext ctx) {
         TextNormalizer.FoldedText mp = TextNormalizer.FoldedText.of(ctx.question);
-        Matcher m = match("(?:show|display|open|describe|affiche|afficher|montre|montrer|ouvre|ouvrir|decris|decrire)\\s+(?<name>.+)", mp.folded);
+        Matcher m = match("(?:show|display|open|describe|affiche|afficher|montre|montrer|ouvre|ouvrir|decris|decrire)\\s+(?<name>.+)", mp.foldedText);
         if (m == null) return null;
         ctx.lookups.add("pattern: show an entity");
         CandidateEntityDto e = resolve(ctx, group(mp, m, "name"), null);
@@ -625,7 +625,7 @@ public class BuiltinAgent implements DirectAgent {
             try {
                 for (int i = 0; i < groupOrder.size(); i++) {
                     Slot slot = groupOrder.get(i);
-                    String text = mp.original(m.start(i + 1), m.end(i + 1)).trim();
+                    String text = mp.originalSubstring(m.start(i + 1), m.end(i + 1)).trim();
                     if (slot.iri != null) {
                         CandidateEntityDto found = resolve(ctx, text, null);
                         sparql = sparql.replace("<" + slot.iri + ">", "<" + found.iri + ">");

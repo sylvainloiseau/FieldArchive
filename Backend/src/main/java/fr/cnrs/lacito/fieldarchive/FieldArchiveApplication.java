@@ -14,21 +14,21 @@ public class FieldArchiveApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(FieldArchiveApplication.class, args);
-        String dataPath = System.getenv("FIELD_ARCHIVE_DATA");
+        String applicationConfigurationDirectory = System.getenv("FIELD_ARCHIVE_DATA");
 
-        if (dataPath == null) {
+        if (applicationConfigurationDirectory == null) {
             throw new IllegalStateException("FIELD_ARCHIVE_DATA is not defined");
         }
 
-        Path projectsPath = Paths.get(dataPath, "projects");
+        Path projectsDirectory = Paths.get(applicationConfigurationDirectory, "projects");
 
         try {
-            Files.createDirectories(projectsPath);
+            Files.createDirectories(projectsDirectory);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot create projects directory : " + projectsPath, e);
+            throw new IllegalStateException("Cannot create projects directory : " + projectsDirectory, e);
         }
 
-        LoggerFactory.getLogger(FieldArchiveApplication.class).info("Projects directory: {}", projectsPath);
+        LoggerFactory.getLogger(FieldArchiveApplication.class).info("Projects directory: {}", projectsDirectory);
     }
 
 }

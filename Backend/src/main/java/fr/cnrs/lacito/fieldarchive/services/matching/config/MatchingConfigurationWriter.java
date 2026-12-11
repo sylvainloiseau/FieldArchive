@@ -21,7 +21,7 @@ public final class MatchingConfigurationWriter {
 
     public static String toFileJson(MatchingConfigurationDto dto) {
         try {
-            return ProjectJsonFile.MAPPER.writeValueAsString(compacted(dto));
+            return ProjectJsonFile.JSON_MAPPER.writeValueAsString(compacted(dto));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }

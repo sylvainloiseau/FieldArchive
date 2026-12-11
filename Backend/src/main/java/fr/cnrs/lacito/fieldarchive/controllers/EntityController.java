@@ -14,10 +14,10 @@ import java.util.List;
 @RequestMapping("/entities")
 public class EntityController {
 
-    private final RdfEntityService service;
+    private final RdfEntityService rdfEntityService;
 
-    public EntityController(RdfEntityService service) {
-        this.service = service;
+    public EntityController(RdfEntityService rdfEntityService) {
+        this.rdfEntityService = rdfEntityService;
     }
 
     /** The entity summaries of the given types; without {@code typeIri}, the entities without rdf:type. */
@@ -27,35 +27,35 @@ public class EntityController {
             @RequestParam(value = "includeSubtypes", required = false, defaultValue = "false") boolean includeSubtypes) {
 
         if (typeIris == null || typeIris.isEmpty()) {
-            return service.listWithoutType();
+            return rdfEntityService.listWithoutType();
         }
 
-        return service.listByTypes(typeIris, includeSubtypes);
+        return rdfEntityService.listByTypes(typeIris, includeSubtypes);
     }
 
     /** One entity, its statements of every data source merged. */
     @GetMapping("/by-iri")
     public EntityDto getEntity(@RequestParam("iri") String entityIri) {
-        return service.getByIri(entityIri);
+        return rdfEntityService.getByIri(entityIri);
     }
 
     /** Creates an entity, always in the internal data source of the open project. */
     @PostMapping
     public EntityDto createEntity(@RequestBody CreateEntityRequest request) {
-        return service.create(request);
+        return rdfEntityService.create(request);
     }
 
     /** Replaces the internal part of an entity (its statements in the internal data source). */
     @PutMapping("/by-iri")
     public EntityDto replaceInternalPartOfEntity(@RequestParam("iri") String entityIri,
                                                  @RequestBody ReplaceInternalPartOfEntityRequest request) {
-        return service.replaceInternalPart(entityIri, request);
+        return rdfEntityService.replaceInternalPart(entityIri, request);
     }
 
     /** Deletes the statements of an entity in the internal data source. */
     @DeleteMapping("/by-iri")
     public ResponseEntity<Void> deleteEntityFromInternalSource(@RequestParam("iri") String entityIri) {
-        service.deleteFromInternalSource(entityIri);
+        rdfEntityService.deleteFromInternalSource(entityIri);
         return ResponseEntity.noContent().build();
     }
 }

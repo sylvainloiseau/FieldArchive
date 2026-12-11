@@ -62,10 +62,10 @@ class DataSourceImportTest {
         repo = new SailRepository(new MemoryStore());
         repo.init();
         try (RepositoryConnection conn = repo.getConnection()) {
-            conn.add(vf.createIRI(RdfNamespaces.APP + "/projects#" + PROJECT), vf.createIRI(RdfNamespaces.APP, "prefix"),
-                    vf.createLiteral(PREFIX), vf.createIRI(RdfNamespaces.APP + "/projects#" + PROJECT + "/metadata"));
+            conn.add(vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT), vf.createIRI(RdfNamespaces.APP_NAMESPACE, "prefix"),
+                    vf.createLiteral(PREFIX), vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT + "/metadata"));
         }
-        ProjectContext.set(repo, PROJECT);
+        ProjectContext.setOpenProject(repo, PROJECT);
 
         Path bundled = ImporterRegistry.defaultBundledDirectory();
         assertThat(bundled).as("target/ricImporterPlugins, filled by the build").isNotNull();
@@ -75,7 +75,7 @@ class DataSourceImportTest {
 
     @AfterEach
     void close() {
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
         registry.close();
     }
 
@@ -137,7 +137,7 @@ class DataSourceImportTest {
         try (RepositoryConnection conn = repo.getConnection()) {
             assertThat(conn.getContextIDs().stream().map(Resource::stringValue).toList())
                     .containsExactlyInAnyOrder(ds.graphIri, NamedGraphs.METADATA_GRAPH_IRI,
-                            RdfNamespaces.APP + "/projects#" + PROJECT + "/metadata");
+                            RdfNamespaces.APP_NAMESPACE + "/projects#" + PROJECT + "/metadata");
         }
 
         // A re-import gives the same IRIs and the same statements
@@ -173,7 +173,7 @@ class DataSourceImportTest {
                 .hasMessageContaining("Import with lameta failed for " + notALametaProject);
 
         assertThatThrownBy(() -> service.getDataSource("lameta-src")).isInstanceOf(NotFoundException.class);
-        IRI ds = vf.createIRI(RdfNamespaces.APP + "/datasource/lameta-src");
+        IRI ds = vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/datasource/lameta-src");
         try (RepositoryConnection conn = repo.getConnection()) {
             IRI meta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
             assertThat(conn.hasStatement(ds, null, null, false, meta)).isFalse();
@@ -280,8 +280,8 @@ class DataSourceImportTest {
         req.setShortName("gramps");
         req.setSourceLocation(ttl.toString());
         service.createExternalDataSource(req, null);
-        IRI ds = vf.createIRI(RdfNamespaces.APP + "/datasource/gramps");
-        IRI tool = vf.createIRI(RdfNamespaces.APP, "sourceTool");
+        IRI ds = vf.createIRI(RdfNamespaces.APP_NAMESPACE + "/datasource/gramps");
+        IRI tool = vf.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceTool");
         IRI meta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
 
         // Written by the former form

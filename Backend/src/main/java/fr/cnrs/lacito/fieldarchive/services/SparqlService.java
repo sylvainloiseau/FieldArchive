@@ -63,7 +63,7 @@ public class SparqlService {
             throw new BadRequestException("This endpoint only accepts SPARQL UPDATE requests (INSERT, DELETE…).");
         }
 
-        Repository repo = ProjectContext.getRepository();
+        Repository repo = ProjectContext.getOpenProjectRepository();
         IRI internalCtx = dsService.internalDataSourceGraphIri();
 
         try (RepositoryConnection conn = repo.getConnection()) {
@@ -105,11 +105,11 @@ public class SparqlService {
                 if (notifying != null) notifying.removeConnectionListener(listener);
             }
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
+        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
     }
 
     private void requireProjectOpen() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
     }
 
     public List<Map<String, String>> select(String sparql) {
@@ -123,7 +123,7 @@ public class SparqlService {
             throw new BadRequestException("This endpoint only accepts SELECT queries.");
         }
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             TupleQuery query = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
             query.setMaxExecutionTime(maxExecutionSeconds);
             try (TupleQueryResult res = query.evaluate()) {

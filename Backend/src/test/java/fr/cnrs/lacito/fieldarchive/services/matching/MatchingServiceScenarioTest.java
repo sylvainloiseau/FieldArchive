@@ -61,11 +61,11 @@ class MatchingServiceScenarioTest {
              InputStream in = getClass().getResourceAsStream("/matching/fixture.trig")) {
             conn.add(in, "", RDFFormat.TRIG);
         }
-        ProjectContext.set(repo, PROJECT);
+        ProjectContext.setOpenProject(repo, PROJECT);
 
         ApplicationConfigurationDirectory projects = new ApplicationConfigurationDirectory() {
             @Override
-            public Path getPublicPath() {
+            public Path projectsDirectory() {
                 return dataDir;
             }
         };
@@ -85,7 +85,7 @@ class MatchingServiceScenarioTest {
 
     @AfterEach
     void close() {
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
     }
 
     // =========================
@@ -124,7 +124,7 @@ class MatchingServiceScenarioTest {
     }
 
     long sameAsTriples() {
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             return conn.size(SimpleValueFactory.getInstance().createIRI(NamedGraphs.SAME_AS_GRAPH_IRI));
         }
     }
@@ -273,7 +273,7 @@ class MatchingServiceScenarioTest {
     void orphanedLinksAreFlaggedThenRemoved() {
         run("gramps", "tropy");
         act(proposal("gramps", "tropy", "P002|item2"), LinkAction.ACCEPT);
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             var vf = SimpleValueFactory.getInstance();
             conn.remove(vf.createIRI("http://gramps.local/P002"), null, null, vf.createIRI("urn:datasource:gramps"));
         }

@@ -28,16 +28,16 @@ public final class RdfLinkedValueLookup implements LinkedValueLookup {
     static {
         List<IRI> l = new ArrayList<>();
         for (String p : RdfEntityService.LABEL_PREDICATES) l.add(vf.createIRI(p));
-        l.add(vf.createIRI(RdfNamespaces.RICO, "textualValue"));
-        l.add(vf.createIRI(RdfNamespaces.RICO, "expressedDate"));
+        l.add(vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "textualValue"));
+        l.add(vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate"));
         TEXT_PREDICATES = List.copyOf(l);
     }
-    private static final IRI NORMALIZED_DATE = vf.createIRI(RdfNamespaces.RICO, "normalizedDateValue");
-    private static final IRI EXPRESSED_DATE = vf.createIRI(RdfNamespaces.RICO, "expressedDate");
-    private static final IRI BEGINNING = vf.createIRI(RdfNamespaces.RICO, "hasBeginningDate");
-    private static final IRI END = vf.createIRI(RdfNamespaces.RICO, "hasEndDate");
-    private static final IRI BEGINNING_LITERAL = vf.createIRI(RdfNamespaces.RICO, "beginningDate");
-    private static final IRI END_LITERAL = vf.createIRI(RdfNamespaces.RICO, "endDate");
+    private static final IRI NORMALIZED_DATE = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "normalizedDateValue");
+    private static final IRI EXPRESSED_DATE = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate");
+    private static final IRI BEGINNING = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasBeginningDate");
+    private static final IRI END = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasEndDate");
+    private static final IRI BEGINNING_LITERAL = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "beginningDate");
+    private static final IRI END_LITERAL = vf.createIRI(RdfNamespaces.RICO_NAMESPACE, "endDate");
 
     private final RepositoryConnection conn;
     private final Resource[] graphs;

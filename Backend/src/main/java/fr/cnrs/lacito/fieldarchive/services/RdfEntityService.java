@@ -46,7 +46,7 @@ public class RdfEntityService {
      * {@link #bestLabel}, the label search and the natural-language agent's prompt.
      */
     public static final List<String> LABEL_PREDICATES = List.of(
-            RdfNamespaces.RICO + "name",
+            RdfNamespaces.RICO_NAMESPACE + "name",
             "http://www.w3.org/2000/01/rdf-schema#label",
             "http://purl.org/dc/terms/title",
             "http://xmlns.com/foaf/0.1/name"
@@ -65,8 +65,8 @@ public class RdfEntityService {
     }
 
     private static final Map<String, String> PREFIX = Map.of(
-            "app", RdfNamespaces.APP,
-            "ric", RdfNamespaces.RICO,
+            "app", RdfNamespaces.APP_NAMESPACE,
+            "ric", RdfNamespaces.RICO_NAMESPACE,
             "rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
             "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
             "xsd", "http://www.w3.org/2001/XMLSchema#",
@@ -88,7 +88,7 @@ public class RdfEntityService {
     }
 
     private void requireProjectOpen() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
     }
 
     private String expand(String iriOrCurie) {
@@ -198,7 +198,7 @@ public class RdfEntityService {
         String entityKey = UUID.randomUUID().toString();
         IRI subject = iriFromKey(req.types.get(0).iri, entityKey);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             conn.begin();
             IRI CTX_INTERNAL = internalCtx();
 
@@ -221,7 +221,7 @@ public class RdfEntityService {
             bookkeeping.touchInternalDataSource(conn);
             conn.commit();
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
+        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
 
         return getByIri(subject);
     }
@@ -304,7 +304,7 @@ public class RdfEntityService {
         // so callers can group results by the entity's own type rather than the requested range.
         Map<IRI, EntitySummaryDto> bySubject = new LinkedHashMap<>();
         Map<IRI, Set<String>> matchedTypesBySubject = new LinkedHashMap<>();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (IRI typeIri : candidateTypes) {
                 try (var stmts = conn.getStatements(null, RDF.TYPE, typeIri)) {
                     while (stmts.hasNext()) {
@@ -351,7 +351,7 @@ public class RdfEntityService {
 
         List<EntitySummaryDto> out = new ArrayList<>();
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             TupleQuery query = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
 
@@ -410,7 +410,7 @@ public class RdfEntityService {
             throw new BadRequestException("IRI is missing.");
         }
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             boolean exists;
             try (var st = conn.getStatements(subject, null, null)) {
                 exists = st.hasNext();
@@ -540,7 +540,7 @@ public class RdfEntityService {
 
         IRI subject = vf.createIRI(entityIri);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             boolean exists;
             try (var st = conn.getStatements(subject, null, null)) {
@@ -592,7 +592,7 @@ public class RdfEntityService {
 
             conn.commit();
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
+        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
 
         return getByIri(subject);
     }
@@ -608,7 +608,7 @@ public class RdfEntityService {
 
         IRI subject = vf.createIRI(entityIri);
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             // 1 Vérifier existence
             boolean exists;
@@ -640,7 +640,7 @@ public class RdfEntityService {
 
             conn.commit();
         }
-        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getProjectName()));
+        events.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
     }
 
     // =========================
@@ -650,7 +650,7 @@ public class RdfEntityService {
     /** Name of an entity, in the {@link #LABEL_PREDICATES} order; null if the entity does not exist. */
     public String bestLabel(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!conn.hasStatement(subject, null, null, false)) return null;
             return bestLabel(conn, subject);
         }
@@ -658,14 +658,14 @@ public class RdfEntityService {
 
     public boolean exists(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             return conn.hasStatement(subject, null, null, false);
         }
     }
 
     public List<String> typesOf(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             return readTypes(conn, subject);
         }
     }
@@ -680,7 +680,7 @@ public class RdfEntityService {
      */
     public List<CandidateEntityDto> searchByLabel(String text, String typeIri, int limit) {
         requireProjectOpen();
-        Set<String> queryWords = new LinkedHashSet<>(TextNormalizer.tokens(text));
+        Set<String> queryWords = new LinkedHashSet<>(TextNormalizer.foldedTokens(text));
         if (queryWords.isEmpty()) return List.of();
         String foldedQuery = String.join(" ", queryWords);
 
@@ -695,12 +695,12 @@ public class RdfEntityService {
         String sparql = "SELECT ?s ?label WHERE { VALUES ?p { " + values + "} "
                 + "GRAPH ?g { ?s ?p ?label } FILTER(isLiteral(?label) && isIRI(?s)) "
                 + "FILTER(?g != <" + NamedGraphs.METADATA_GRAPH_IRI + "> && ?g != <" + NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI + ">) "
-                + "FILTER(!STRSTARTS(STR(?g), \"" + RdfNamespaces.APP + "/projects#\")) "
+                + "FILTER(!STRSTARTS(STR(?g), \"" + RdfNamespaces.APP_NAMESPACE + "/projects#\")) "
                 + typeFilter + " } LIMIT 50000";
 
         Map<IRI, Double> bestScore = new LinkedHashMap<>();
         Map<IRI, String> bestLabelOf = new HashMap<>();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             TupleQuery q = conn.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
             q.setMaxExecutionTime(10);
             try (TupleQueryResult res = q.evaluate()) {
@@ -748,7 +748,7 @@ public class RdfEntityService {
     /** Label, types and source of one existing entity, read from the store; null if it does not exist. */
     public CandidateEntityDto matchOf(IRI subject) {
         requireProjectOpen();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
+        try (RepositoryConnection conn = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!conn.hasStatement(subject, null, null, false)) return null;
             CandidateEntityDto m = new CandidateEntityDto();
             m.iri = subject.stringValue();
@@ -773,14 +773,14 @@ public class RdfEntityService {
 
     /** 1 for the same words, 0.9 when every query word appears, else a discounted mean best-word similarity. */
     private static double labelScore(String foldedQuery, Set<String> queryWords, String label) {
-        List<String> labelWords = TextNormalizer.tokens(label);
+        List<String> labelWords = TextNormalizer.foldedTokens(label);
         if (labelWords.isEmpty()) return 0;
         if (String.join(" ", labelWords).equals(foldedQuery)) return 1.0;
         if (labelWords.containsAll(queryWords)) return 0.9;
         double sum = 0;
         for (String q : queryWords) {
             double best = 0;
-            for (String w : labelWords) best = Math.max(best, TextNormalizer.similarity(q, w));
+            for (String w : labelWords) best = Math.max(best, TextNormalizer.levenshteinSimilarity(q, w));
             sum += best;
         }
         return (sum / queryWords.size()) * 0.85;
