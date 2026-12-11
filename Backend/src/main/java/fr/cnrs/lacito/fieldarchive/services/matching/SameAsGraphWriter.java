@@ -33,25 +33,25 @@ public class SameAsGraphWriter {
 
     /** @return the number of triples written */
     public int rewriteSameAsGraph(MatchClusters clusters) {
-        IRI ctx = sameAsGraphIri();
-        int count = 0;
+        IRI sameAsGraph = sameAsGraphIri();
+        int writtenTripleCount = 0;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             connection.begin();
-            connection.clear(ctx);
+            connection.clear(sameAsGraph);
             for (Set<EntityNode> cluster : clusters.clustersOfMinimumSize(2)) {
-                Set<String> iris = new TreeSet<>();
-                for (EntityNode n : cluster) iris.add(n.iri());
-                List<String> list = new ArrayList<>(iris);
-                for (String x : list) {
-                    for (String y : list) {
-                        if (x.equals(y)) continue;
-                        connection.add(VALUE_FACTORY.createIRI(x), OWL.SAMEAS, VALUE_FACTORY.createIRI(y), ctx);
-                        count++;
+                Set<String> clusterIris = new TreeSet<>();
+                for (EntityNode node : cluster) clusterIris.add(node.iri());
+                List<String> sortedClusterIris = new ArrayList<>(clusterIris);
+                for (String iriX : sortedClusterIris) {
+                    for (String iriY : sortedClusterIris) {
+                        if (iriX.equals(iriY)) continue;
+                        connection.add(VALUE_FACTORY.createIRI(iriX), OWL.SAMEAS, VALUE_FACTORY.createIRI(iriY), sameAsGraph);
+                        writtenTripleCount++;
                     }
                 }
             }
             connection.commit();
         }
-        return count;
+        return writtenTripleCount;
     }
 }

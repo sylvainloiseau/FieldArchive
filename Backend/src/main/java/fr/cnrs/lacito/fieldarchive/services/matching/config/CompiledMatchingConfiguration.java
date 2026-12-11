@@ -16,16 +16,16 @@ public record CompiledMatchingConfiguration(MatchingDefaults defaults,
                                     String configurationHash,
                                     MatchingConfigurationDto configurationDto) {
 
-    public Optional<TypeGroup> typeGroup(String id) {
-        return typeGroups.stream().filter(g -> g.id().equals(id)).findFirst();
+    public Optional<TypeGroup> typeGroup(String typeGroupId) {
+        return typeGroups.stream().filter(typeGroup -> typeGroup.id().equals(typeGroupId)).findFirst();
     }
 
     /** Every predicate of every concept, in configuration order. */
     public Set<String> allPredicateIris() {
-        Set<String> out = new LinkedHashSet<>();
-        for (TypeGroup g : typeGroups) {
-            for (MatchingConcept c : g.concepts()) out.addAll(c.predicateIris());
+        Set<String> predicateIris = new LinkedHashSet<>();
+        for (TypeGroup typeGroup : typeGroups) {
+            for (MatchingConcept concept : typeGroup.concepts()) predicateIris.addAll(concept.predicateIris());
         }
-        return out;
+        return predicateIris;
     }
 }

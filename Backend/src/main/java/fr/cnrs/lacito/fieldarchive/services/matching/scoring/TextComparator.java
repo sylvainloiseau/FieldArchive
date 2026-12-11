@@ -9,15 +9,15 @@ import java.util.Set;
 public class TextComparator implements ValueComparator {
 
     @Override
-    public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        return jaccard(a.text(), b.text());
+    public OptionalDouble compare(ComparableValue valueA, ComparableValue valueB, ComparisonContext comparisonContext) {
+        if (valueA.text() == null || valueB.text() == null) return OptionalDouble.empty();
+        return jaccard(valueA.text(), valueB.text());
     }
 
-    static OptionalDouble jaccard(String a, String b) {
-        Set<String> wa = TextNormalizer.foldedContentWords(a);
-        Set<String> wb = TextNormalizer.foldedContentWords(b);
-        if (wa.isEmpty() || wb.isEmpty()) return OptionalDouble.empty();
-        return OptionalDouble.of(TextNormalizer.jaccardSimilarity(wa, wb));
+    static OptionalDouble jaccard(String textA, String textB) {
+        Set<String> wordsA = TextNormalizer.foldedContentWords(textA);
+        Set<String> wordsB = TextNormalizer.foldedContentWords(textB);
+        if (wordsA.isEmpty() || wordsB.isEmpty()) return OptionalDouble.empty();
+        return OptionalDouble.of(TextNormalizer.jaccardSimilarity(wordsA, wordsB));
     }
 }

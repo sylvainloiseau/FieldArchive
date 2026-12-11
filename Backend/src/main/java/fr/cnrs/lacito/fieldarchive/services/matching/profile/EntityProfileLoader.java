@@ -28,70 +28,70 @@ public final class EntityProfileLoader {
 
     private EntityProfileLoader() {}
 
-    public static EntityProfiles loadProfiles(RepositoryConnection connection, String dataSource, IRI graph,
+    public static EntityProfiles loadProfiles(RepositoryConnection connection, String dataSourceShortName, IRI dataSourceGraph,
                                               CompiledMatchingConfiguration configuration) {
-        EntityProfiles out = new EntityProfiles(dataSource);
-        Map<String, EntityProfile> byIri = new HashMap<>();
+        EntityProfiles profiles = new EntityProfiles(dataSourceShortName);
+        Map<String, EntityProfile> profileByIri = new HashMap<>();
 
-        try (RepositoryResult<Statement> st = connection.getStatements(null, RDF.TYPE, null, false, graph)) {
-            for (Statement s : st) {
-                if (s.getSubject() instanceof IRI subject && s.getObject() instanceof IRI type) {
-                    byIri.computeIfAbsent(subject.stringValue(), k -> new EntityProfile(new EntityNode(dataSource, k)))
-                            .typeIris().add(type.stringValue());
+        try (RepositoryResult<Statement> statements = connection.getStatements(null, RDF.TYPE, null, false, dataSourceGraph)) {
+            for (Statement statement : statements) {
+                if (statement.getSubject() instanceof IRI subject && statement.getObject() instanceof IRI typeIri) {
+                    profileByIri.computeIfAbsent(subject.stringValue(), absentIri -> new EntityProfile(new EntityNode(dataSourceShortName, absentIri)))
+                            .typeIris().add(typeIri.stringValue());
                 }
             }
         }
-        for (String predicate : predicateIrisToRead(configuration)) {
-            try (RepositoryResult<Statement> st = connection.getStatements(null, VALUE_FACTORY.createIRI(predicate), null, false, graph)) {
-                for (Statement s : st) {
-                    if (s.getSubject() instanceof IRI subject) {
-                        byIri.computeIfAbsent(subject.stringValue(), k -> new EntityProfile(new EntityNode(dataSource, k)))
-                                .addValue(predicate, s.getObject());
+        for (String predicateIri : predicateIrisToRead(configuration)) {
+            try (RepositoryResult<Statement> statements = connection.getStatements(null, VALUE_FACTORY.createIRI(predicateIri), null, false, dataSourceGraph)) {
+                for (Statement statement : statements) {
+                    if (statement.getSubject() instanceof IRI subject) {
+                        profileByIri.computeIfAbsent(subject.stringValue(), absentIri -> new EntityProfile(new EntityNode(dataSourceShortName, absentIri)))
+                                .addValue(predicateIri, statement.getObject());
                     }
                 }
             }
         }
-        byIri.values().stream()
-                .sorted((x, y) -> x.iri().compareTo(y.iri()))
-                .forEach(p -> {
-                    p.setName(nameOf(p));
-                    out.add(p);
+        profileByIri.values().stream()
+                .sorted((profileX, profileY) -> profileX.iri().compareTo(profileY.iri()))
+                .forEach(profile -> {
+                    profile.setName(nameOf(profile));
+                    profiles.add(profile);
                 });
-        return out;
+        return profiles;
     }
 
     /** One entity's profile in one graph, or null when the graph says nothing about it. */
-    public static EntityProfile loadProfile(RepositoryConnection connection, String dataSource, IRI graph, String iri,
+    public static EntityProfile loadProfile(RepositoryConnection connection, String dataSourceShortName, IRI dataSourceGraph, String iri,
                                             CompiledMatchingConfiguration configuration) {
         IRI subject = VALUE_FACTORY.createIRI(iri);
-        if (!connection.hasStatement(subject, null, null, false, graph)) return null;
-        EntityProfile p = new EntityProfile(new EntityNode(dataSource, iri));
-        try (RepositoryResult<Statement> st = connection.getStatements(subject, null, null, false, graph)) {
-            Set<String> wanted = predicateIrisToRead(configuration);
-            for (Statement s : st) {
-                String predicate = s.getPredicate().stringValue();
-                if (s.getPredicate().equals(RDF.TYPE) && s.getObject() instanceof IRI type) {
-                    p.typeIris().add(type.stringValue());
-                } else if (wanted.contains(predicate)) {
-                    p.addValue(predicate, s.getObject());
+        if (!connection.hasStatement(subject, null, null, false, dataSourceGraph)) return null;
+        EntityProfile profile = new EntityProfile(new EntityNode(dataSourceShortName, iri));
+        try (RepositoryResult<Statement> statements = connection.getStatements(subject, null, null, false, dataSourceGraph)) {
+            Set<String> predicateIrisToRead = predicateIrisToRead(configuration);
+            for (Statement statement : statements) {
+                String predicateIri = statement.getPredicate().stringValue();
+                if (statement.getPredicate().equals(RDF.TYPE) && statement.getObject() instanceof IRI typeIri) {
+                    profile.typeIris().add(typeIri.stringValue());
+                } else if (predicateIrisToRead.contains(predicateIri)) {
+                    profile.addValue(predicateIri, statement.getObject());
                 }
             }
         }
-        p.setName(nameOf(p));
-        return p;
+        profile.setName(nameOf(profile));
+        return profile;
     }
 
     private static Set<String> predicateIrisToRead(CompiledMatchingConfiguration configuration) {
-        Set<String> out = new LinkedHashSet<>(configuration.allPredicateIris());
-        out.addAll(RdfEntityService.NAME_PREDICATES);
-        out.remove(RDF.TYPE.stringValue());
-        return out;
+        Set<String> predicateIris = new LinkedHashSet<>(configuration.allPredicateIris());
+        predicateIris.addAll(RdfEntityService.NAME_PREDICATES);
+        predicateIris.remove(RDF.TYPE.stringValue());
+        return predicateIris;
     }
 
-    private static String nameOf(EntityProfile p) {
-        for (String predicate : RdfEntityService.NAME_PREDICATES) {
-            for (var v : p.valuesOf(predicate)) {
-                if (v instanceof Literal l && !l.getLabel().isBlank()) return l.getLabel();
+    private static String nameOf(EntityProfile profile) {
+        for (String namePredicate : RdfEntityService.NAME_PREDICATES) {
+            for (var value : profile.valuesOf(namePredicate)) {
+                if (value instanceof Literal literal && !literal.getLabel().isBlank()) return literal.getLabel();
             }
         }
         return null;

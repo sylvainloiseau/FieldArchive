@@ -19,16 +19,16 @@ public final class ProposalSelection {
      * A pair survives when it is among the {@code maxPerEntity} best pairs of either of its
      * entities. Deterministic: ties are broken by the IRIs. The result is sorted best first.
      */
-    public static List<PairScore> keepBestProposalsPerEntity(List<PairScore> scored, int maxPerEntity) {
-        List<PairScore> sorted = new ArrayList<>(scored);
-        sorted.sort(BEST_FIRST);
-        Map<EntityNode, Integer> rank = new HashMap<>();
-        List<PairScore> out = new ArrayList<>();
-        for (PairScore s : sorted) {
-            int ra = rank.merge(s.candidatePair().profileA().node(), 1, Integer::sum);
-            int rb = rank.merge(s.candidatePair().profileB().node(), 1, Integer::sum);
-            if (ra <= maxPerEntity || rb <= maxPerEntity) out.add(s);
+    public static List<PairScore> keepBestProposalsPerEntity(List<PairScore> proposablePairs, int maxProposalsPerEntity) {
+        List<PairScore> bestFirst = new ArrayList<>(proposablePairs);
+        bestFirst.sort(BEST_FIRST);
+        Map<EntityNode, Integer> keptProposalCountByNode = new HashMap<>();
+        List<PairScore> keptProposals = new ArrayList<>();
+        for (PairScore pairScore : bestFirst) {
+            int rankForA = keptProposalCountByNode.merge(pairScore.candidatePair().profileA().node(), 1, Integer::sum);
+            int rankForB = keptProposalCountByNode.merge(pairScore.candidatePair().profileB().node(), 1, Integer::sum);
+            if (rankForA <= maxProposalsPerEntity || rankForB <= maxProposalsPerEntity) keptProposals.add(pairScore);
         }
-        return out;
+        return keptProposals;
     }
 }

@@ -19,47 +19,47 @@ public final class MatchingConfigurationWriter {
 
     private MatchingConfigurationWriter() {}
 
-    public static String toFileJson(MatchingConfigurationDto dto) {
+    public static String toFileJson(MatchingConfigurationDto configurationDto) {
         try {
-            return ProjectJsonFile.JSON_MAPPER.writeValueAsString(withCuries(dto));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
+            return ProjectJsonFile.JSON_MAPPER.writeValueAsString(withCuries(configurationDto));
+        } catch (JsonProcessingException unwritable) {
+            throw new IllegalStateException(unwritable);
         }
     }
 
     /** A copy of {@code dto} whose IRIs are CURIEs where a declared prefix applies. */
-    public static MatchingConfigurationDto withCuries(MatchingConfigurationDto dto) {
-        MatchingConfigurationDto copy = MatchingConfigurationLoader.deepCopy(dto);
-        for (TypeGroupDto g : copy.typeGroups) {
-            g.equivalentTypes = compactAllToCuries(g.equivalentTypes, copy.prefixes);
-            for (MatchingConceptDto c : g.concepts.values()) {
-                if (c != null) c.predicates = compactAllToCuries(c.predicates, copy.prefixes);
+    public static MatchingConfigurationDto withCuries(MatchingConfigurationDto configurationDto) {
+        MatchingConfigurationDto copy = MatchingConfigurationLoader.deepCopy(configurationDto);
+        for (TypeGroupDto typeGroup : copy.typeGroups) {
+            typeGroup.equivalentTypes = compactAllToCuries(typeGroup.equivalentTypes, copy.prefixes);
+            for (MatchingConceptDto concept : typeGroup.concepts.values()) {
+                if (concept != null) concept.predicates = compactAllToCuries(concept.predicates, copy.prefixes);
             }
         }
         return copy;
     }
 
     /** CURIE of {@code iri} with the longest matching namespace of {@code prefixes}, else the IRI. */
-    public static String compactToCurie(String iri, Map<String, String> prefixes) {
-        if (iri == null || prefixes == null) return iri;
+    public static String compactToCurie(String iri, Map<String, String> namespaceByPrefix) {
+        if (iri == null || namespaceByPrefix == null) return iri;
         String bestPrefix = null;
         String bestNamespace = "";
-        for (Map.Entry<String, String> e : prefixes.entrySet()) {
-            String ns = e.getValue();
-            if (ns != null && iri.startsWith(ns) && ns.length() > bestNamespace.length()) {
-                String local = iri.substring(ns.length());
-                if (!local.isEmpty() && !local.contains("/") && !local.contains("#")) {
-                    bestPrefix = e.getKey();
-                    bestNamespace = ns;
+        for (Map.Entry<String, String> prefixAndNamespace : namespaceByPrefix.entrySet()) {
+            String namespace = prefixAndNamespace.getValue();
+            if (namespace != null && iri.startsWith(namespace) && namespace.length() > bestNamespace.length()) {
+                String localName = iri.substring(namespace.length());
+                if (!localName.isEmpty() && !localName.contains("/") && !localName.contains("#")) {
+                    bestPrefix = prefixAndNamespace.getKey();
+                    bestNamespace = namespace;
                 }
             }
         }
         return bestPrefix == null ? iri : bestPrefix + ":" + iri.substring(bestNamespace.length());
     }
 
-    private static List<String> compactAllToCuries(List<String> iris, Map<String, String> prefixes) {
-        List<String> out = new ArrayList<>();
-        for (String iri : iris) out.add(compactToCurie(iri, prefixes));
-        return out;
+    private static List<String> compactAllToCuries(List<String> iris, Map<String, String> namespaceByPrefix) {
+        List<String> curies = new ArrayList<>();
+        for (String iri : iris) curies.add(compactToCurie(iri, namespaceByPrefix));
+        return curies;
     }
 }

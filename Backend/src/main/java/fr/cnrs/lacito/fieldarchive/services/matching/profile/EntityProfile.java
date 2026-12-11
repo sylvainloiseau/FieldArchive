@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
+import java.util.ArrayList;
+import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
 import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConcept;
 import fr.cnrs.lacito.fieldarchive.services.matching.scoring.ComparableValue;
@@ -45,26 +47,34 @@ public final class EntityProfile {
         this.name = name;
     }
 
-    public void addValue(String predicate, Value value) {
-        List<Value> values = valuesByPredicate.computeIfAbsent(predicate, k -> new ArrayList<>());
-        if (!values.contains(value)) values.add(value);
+    public void addValue(String predicateIri, Value value) {
+        List<Value> valuesOfPredicate = valuesByPredicate.computeIfAbsent(predicateIri, absentPredicateIri -> new ArrayList<>());
+        if (!valuesOfPredicate.contains(value)) valuesOfPredicate.add(value);
     }
 
-    public List<Value> valuesOf(String predicate) {
-        return valuesByPredicate.getOrDefault(predicate, List.of());
+    public List<Value> valuesOf(String predicateIri) {
+        return valuesByPredicate.getOrDefault(predicateIri, List.of());
     }
 
     /** The values of every predicate of the concept, in configuration order, without duplicates. */
     public List<Value> valuesOf(MatchingConcept concept) {
-        List<Value> out = new ArrayList<>();
-        for (String p : concept.predicateIris()) {
-            for (Value v : valuesOf(p)) if (!out.contains(v)) out.add(v);
+        List<Value> values = new ArrayList<>();
+        for (String predicateIri : concept.predicateIris()) {
+            for (Value value : valuesOf(predicateIri)) if (!values.contains(value)) values.add(value);
         }
-        return out;
+        return values;
     }
 
     public boolean hasAnyValue() {
         return !valuesByPredicate.isEmpty();
+    }
+
+    /** A snapshot of this entity for a link record: data source, IRI, name and types. */
+    public EntityNodeDto toNodeSnapshot() {
+        EntityNodeDto nodeSnapshot = new EntityNodeDto(node.dataSourceShortName(), iri());
+        nodeSnapshot.label = name;
+        nodeSnapshot.types = new ArrayList<>(typeIris);
+        return nodeSnapshot;
     }
 
     /** Label if known, else the IRI. */

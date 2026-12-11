@@ -30,7 +30,7 @@ public class DataSourceDescriptorReader {
 
     public List<DataSourceDescriptor> listDataSourceDescriptors() {
         if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
-        String q = """
+        String descriptorsQuery = """
                 PREFIX app: <%s>
                 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
                 PREFIX dcterms: <http://purl.org/dc/terms/>
@@ -42,21 +42,21 @@ public class DataSourceDescriptorReader {
                     OPTIONAL { ?ds dcterms:modified ?mod }
                   }
                 }""".formatted(RdfNamespaces.APP_NAMESPACE, NamedGraphs.METADATA_GRAPH_IRI);
-        Map<String, DataSourceDescriptor> byName = new TreeMap<>();
+        Map<String, DataSourceDescriptor> descriptorByShortName = new TreeMap<>();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection();
-             TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
-            for (BindingSet bs : r) {
-                if (!(bs.getValue("g") instanceof IRI graph)) continue;
-                String sn = bs.getValue("sn").stringValue();
-                Instant change = laterOf(instantOrNull(bs.getValue("sync")), instantOrNull(bs.getValue("mod")));
-                DataSourceDescriptor previous = byName.get(sn);
-                if (previous != null) change = laterOf(change, previous.lastChangedAt());
-                Value label = bs.getValue("label");
-                byName.put(sn, new DataSourceDescriptor(sn, label != null ? label.stringValue() : sn,
-                        bs.getValue("type").stringValue(), graph, change));
+             TupleQueryResult queryResult = connection.prepareTupleQuery(descriptorsQuery).evaluate()) {
+            for (BindingSet bindingSet : queryResult) {
+                if (!(bindingSet.getValue("g") instanceof IRI graphIri)) continue;
+                String shortName = bindingSet.getValue("sn").stringValue();
+                Instant lastChangedAt = laterOf(instantOrNull(bindingSet.getValue("sync")), instantOrNull(bindingSet.getValue("mod")));
+                DataSourceDescriptor previousDescriptor = descriptorByShortName.get(shortName);
+                if (previousDescriptor != null) lastChangedAt = laterOf(lastChangedAt, previousDescriptor.lastChangedAt());
+                Value displayName = bindingSet.getValue("label");
+                descriptorByShortName.put(shortName, new DataSourceDescriptor(shortName, displayName != null ? displayName.stringValue() : shortName,
+                        bindingSet.getValue("type").stringValue(), graphIri, lastChangedAt));
             }
         }
-        return new ArrayList<>(byName.values());
+        return new ArrayList<>(descriptorByShortName.values());
     }
 
     public DataSourceDescriptor getDataSourceDescriptor(String shortName) {
@@ -64,26 +64,26 @@ public class DataSourceDescriptorReader {
     }
 
     public Optional<DataSourceDescriptor> findDataSourceDescriptor(String shortName) {
-        return listDataSourceDescriptors().stream().filter(d -> d.shortName().equals(shortName)).findFirst();
+        return listDataSourceDescriptors().stream().filter(descriptor -> descriptor.shortName().equals(shortName)).findFirst();
     }
 
-    static Instant instantOrNull(Value v) {
-        if (v == null) return null;
-        String s = v.stringValue();
+    static Instant instantOrNull(Value value) {
+        if (value == null) return null;
+        String text = value.stringValue();
         try {
-            return OffsetDateTime.parse(s).toInstant();
-        } catch (DateTimeParseException e) {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException notOffsetDateTime) {
             try {
-                return Instant.parse(s);
-            } catch (DateTimeParseException e2) {
+                return Instant.parse(text);
+            } catch (DateTimeParseException notInstant) {
                 return null;
             }
         }
     }
 
-    static Instant laterOf(Instant x, Instant y) {
-        if (x == null) return y;
-        if (y == null) return x;
-        return x.isAfter(y) ? x : y;
+    static Instant laterOf(Instant instantX, Instant instantY) {
+        if (instantX == null) return instantY;
+        if (instantY == null) return instantX;
+        return instantX.isAfter(instantY) ? instantX : instantY;
     }
 }

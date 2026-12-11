@@ -15,19 +15,19 @@ public final class MultiValueComparison {
     private MultiValueComparison() {}
 
     public static Optional<BestValuePair> bestValuePairOf(List<ComparableValue> valuesA, List<ComparableValue> valuesB,
-                                          ValueComparator comparator, ComparisonContext ctx) {
-        BestValuePair best = null;
-        List<ComparableValue> la = valuesA.subList(0, Math.min(valuesA.size(), MAX_VALUES_PER_SIDE));
-        List<ComparableValue> lb = valuesB.subList(0, Math.min(valuesB.size(), MAX_VALUES_PER_SIDE));
-        for (ComparableValue a : la) {
-            for (ComparableValue b : lb) {
-                OptionalDouble s = comparator.compare(a, b, ctx);
-                if (s.isPresent() && (best == null || s.getAsDouble() > best.score())) {
-                    best = new BestValuePair(s.getAsDouble(), a, b);
-                    if (best.score() >= 1.0) return Optional.of(best);
+                                          ValueComparator valueComparator, ComparisonContext comparisonContext) {
+        BestValuePair bestValuePair = null;
+        List<ComparableValue> limitedValuesA = valuesA.subList(0, Math.min(valuesA.size(), MAX_VALUES_PER_SIDE));
+        List<ComparableValue> limitedValuesB = valuesB.subList(0, Math.min(valuesB.size(), MAX_VALUES_PER_SIDE));
+        for (ComparableValue valueA : limitedValuesA) {
+            for (ComparableValue valueB : limitedValuesB) {
+                OptionalDouble valueScore = valueComparator.compare(valueA, valueB, comparisonContext);
+                if (valueScore.isPresent() && (bestValuePair == null || valueScore.getAsDouble() > bestValuePair.score())) {
+                    bestValuePair = new BestValuePair(valueScore.getAsDouble(), valueA, valueB);
+                    if (bestValuePair.score() >= 1.0) return Optional.of(bestValuePair);
                 }
             }
         }
-        return Optional.ofNullable(best);
+        return Optional.ofNullable(bestValuePair);
     }
 }

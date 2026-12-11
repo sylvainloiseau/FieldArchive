@@ -34,7 +34,7 @@ public enum ComparatorKind {
         return optionTypeByName;
     }
 
-    public static Optional<ComparatorKind> fromJsonName(String name) {
-        return Arrays.stream(values()).filter(k -> k.jsonName.equals(name)).findFirst();
+    public static Optional<ComparatorKind> fromJsonName(String jsonName) {
+        return Arrays.stream(values()).filter(kind -> kind.jsonName.equals(jsonName)).findFirst();
     }
 }

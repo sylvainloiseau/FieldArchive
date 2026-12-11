@@ -29,86 +29,86 @@ public final class CandidateGenerator {
         this.valueResolver = valueResolver;
     }
 
-    public void generateCandidatePairs(EntityProfiles first, EntityProfiles second, MatchingExclusions exclusions,
-                                       MatchingRunSummaryDto summary, Consumer<CandidatePair> sink) {
-        List<EntityProfile> eligibleA = eligibleProfiles(first, second.dataSourceShortName(), exclusions, summary, true);
-        List<EntityProfile> eligibleB = eligibleProfiles(second, first.dataSourceShortName(), exclusions, summary, false);
+    public void generateCandidatePairs(EntityProfiles profilesOfSourceA, EntityProfiles profilesOfSourceB, MatchingExclusions exclusions,
+                                       MatchingRunSummaryDto runSummary, Consumer<CandidatePair> candidatePairConsumer) {
+        List<EntityProfile> eligibleProfilesOfA = eligibleProfiles(profilesOfSourceA, profilesOfSourceB.dataSourceShortName(), exclusions, runSummary, true);
+        List<EntityProfile> eligibleProfilesOfB = eligibleProfiles(profilesOfSourceB, profilesOfSourceA.dataSourceShortName(), exclusions, runSummary, false);
 
-        Map<TypeGroup, List<EntityProfile>> byGroupB = new LinkedHashMap<>();
-        for (EntityProfile b : eligibleB) {
-            for (TypeGroup g : typeGroupResolver.typeGroupsOf(b.typeIris())) byGroupB.computeIfAbsent(g, k -> new ArrayList<>()).add(b);
+        Map<TypeGroup, List<EntityProfile>> eligibleProfilesOfBByTypeGroup = new LinkedHashMap<>();
+        for (EntityProfile profileB : eligibleProfilesOfB) {
+            for (TypeGroup typeGroup : typeGroupResolver.typeGroupsOf(profileB.typeIris())) eligibleProfilesOfBByTypeGroup.computeIfAbsent(typeGroup, absentTypeGroup -> new ArrayList<>()).add(profileB);
         }
 
-        for (TypeGroup g : configuration.typeGroups()) {
-            List<EntityProfile> groupA = new ArrayList<>();
-            for (EntityProfile a : eligibleA) if (typeGroupResolver.typeGroupsOf(a.typeIris()).contains(g)) groupA.add(a);
-            List<EntityProfile> groupB = byGroupB.getOrDefault(g, List.of());
-            if (groupA.isEmpty() || groupB.isEmpty()) continue;
-            summary.possiblePairCount += (long) groupA.size() * groupB.size();
-            boolean blocking = BlockingIndex.isApplicableTo(g)
-                    && (long) groupA.size() * groupB.size() > configuration.defaults().blockingMinimumPairCount();
-            BlockingIndex index = blocking ? BlockingIndex.build(g, valueResolver, groupB) : null;
-            for (EntityProfile a : groupA) {
-                for (EntityProfile b : blocking ? index.candidatesFor(a) : groupB) {
-                    Optional<TypeGroup> shared = typeGroupResolver.comparisonTypeGroupOf(a.typeIris(), b.typeIris());
-                    if (shared.isEmpty() || shared.get() != g) continue;   // emitted under another group
-                    emitUnlessExcluded(a, b, g, exclusions, summary, sink);
+        for (TypeGroup typeGroup : configuration.typeGroups()) {
+            List<EntityProfile> profilesOfAInTypeGroup = new ArrayList<>();
+            for (EntityProfile profileA : eligibleProfilesOfA) if (typeGroupResolver.typeGroupsOf(profileA.typeIris()).contains(typeGroup)) profilesOfAInTypeGroup.add(profileA);
+            List<EntityProfile> profilesOfBInTypeGroup = eligibleProfilesOfBByTypeGroup.getOrDefault(typeGroup, List.of());
+            if (profilesOfAInTypeGroup.isEmpty() || profilesOfBInTypeGroup.isEmpty()) continue;
+            runSummary.possiblePairCount += (long) profilesOfAInTypeGroup.size() * profilesOfBInTypeGroup.size();
+            boolean isBlockingUsed = BlockingIndex.isApplicableTo(typeGroup)
+                    && (long) profilesOfAInTypeGroup.size() * profilesOfBInTypeGroup.size() > configuration.defaults().blockingMinimumPairCount();
+            BlockingIndex blockingIndex = isBlockingUsed ? BlockingIndex.build(typeGroup, valueResolver, profilesOfBInTypeGroup) : null;
+            for (EntityProfile profileA : profilesOfAInTypeGroup) {
+                for (EntityProfile profileB : isBlockingUsed ? blockingIndex.candidatesFor(profileA) : profilesOfBInTypeGroup) {
+                    Optional<TypeGroup> comparisonTypeGroup = typeGroupResolver.comparisonTypeGroupOf(profileA.typeIris(), profileB.typeIris());
+                    if (comparisonTypeGroup.isEmpty() || comparisonTypeGroup.get() != typeGroup) continue;   // emitted under another group
+                    emitUnlessExcluded(profileA, profileB, typeGroup, exclusions, runSummary, candidatePairConsumer);
                 }
             }
         }
 
         if (configuration.defaults().compareUntypedEntities()) {
-            for (EntityProfile a : eligibleA) {
-                if (!a.isUntyped()) continue;
-                for (EntityProfile b : eligibleB) {
-                    if (b.isUntyped()) continue;
-                    summary.possiblePairCount++;
-                    typeGroupResolver.comparisonTypeGroupOf(a.typeIris(), b.typeIris()).ifPresent(g -> emitUnlessExcluded(a, b, g, exclusions, summary, sink));
+            for (EntityProfile profileA : eligibleProfilesOfA) {
+                if (!profileA.isUntyped()) continue;
+                for (EntityProfile profileB : eligibleProfilesOfB) {
+                    if (profileB.isUntyped()) continue;
+                    runSummary.possiblePairCount++;
+                    typeGroupResolver.comparisonTypeGroupOf(profileA.typeIris(), profileB.typeIris()).ifPresent(typeGroup -> emitUnlessExcluded(profileA, profileB, typeGroup, exclusions, runSummary, candidatePairConsumer));
                 }
             }
-            for (EntityProfile b : eligibleB) {
-                if (!b.isUntyped()) continue;
-                for (EntityProfile a : eligibleA) {
-                    if (a.isUntyped()) continue;
-                    summary.possiblePairCount++;
-                    typeGroupResolver.comparisonTypeGroupOf(a.typeIris(), b.typeIris()).ifPresent(g -> emitUnlessExcluded(a, b, g, exclusions, summary, sink));
+            for (EntityProfile profileB : eligibleProfilesOfB) {
+                if (!profileB.isUntyped()) continue;
+                for (EntityProfile profileA : eligibleProfilesOfA) {
+                    if (profileA.isUntyped()) continue;
+                    runSummary.possiblePairCount++;
+                    typeGroupResolver.comparisonTypeGroupOf(profileA.typeIris(), profileB.typeIris()).ifPresent(typeGroup -> emitUnlessExcluded(profileA, profileB, typeGroup, exclusions, runSummary, candidatePairConsumer));
                 }
             }
         }
     }
 
-    private void emitUnlessExcluded(EntityProfile a, EntityProfile b, TypeGroup g, MatchingExclusions exclusions,
-                      MatchingRunSummaryDto summary, Consumer<CandidatePair> sink) {
-        Optional<MatchingExclusions.ExclusionReason> reason = exclusions.exclusionReasonFor(a, b);
-        if (reason.isPresent()) {
-            switch (reason.get()) {
-                case REJECTED -> summary.excludedRejectedCount++;
-                case INVARIANT -> summary.excludedInvariantCount++;
+    private void emitUnlessExcluded(EntityProfile profileA, EntityProfile profileB, TypeGroup typeGroup, MatchingExclusions exclusions,
+                      MatchingRunSummaryDto runSummary, Consumer<CandidatePair> candidatePairConsumer) {
+        Optional<MatchingExclusions.ExclusionReason> exclusionReason = exclusions.exclusionReasonFor(profileA, profileB);
+        if (exclusionReason.isPresent()) {
+            switch (exclusionReason.get()) {
+                case REJECTED -> runSummary.excludedRejectedCount++;
+                case INVARIANT -> runSummary.excludedInvariantCount++;
                 default -> { }
             }
             return;
         }
-        summary.comparedPairCount++;
-        sink.accept(new CandidatePair(a, b, g));
+        runSummary.comparedPairCount++;
+        candidatePairConsumer.accept(new CandidatePair(profileA, profileB, typeGroup));
     }
 
-    private List<EntityProfile> eligibleProfiles(EntityProfiles profiles, String otherSource, MatchingExclusions exclusions,
-                                         MatchingRunSummaryDto summary, boolean isA) {
-        List<EntityProfile> out = new ArrayList<>();
-        for (EntityProfile p : profiles.allProfiles()) {
-            if (p.isUntyped()) {
-                if (isA) summary.untypedA++; else summary.untypedB++;
+    private List<EntityProfile> eligibleProfiles(EntityProfiles profiles, String otherDataSourceShortName, MatchingExclusions exclusions,
+                                         MatchingRunSummaryDto runSummary, boolean isSourceA) {
+        List<EntityProfile> eligible = new ArrayList<>();
+        for (EntityProfile profile : profiles.allProfiles()) {
+            if (profile.isUntyped()) {
+                if (isSourceA) runSummary.untypedA++; else runSummary.untypedB++;
                 if (!configuration.defaults().compareUntypedEntities()) continue;
-            } else if (typeGroupResolver.typeGroupsOf(p.typeIris()).isEmpty()) {
-                if (isA) summary.notInAnyGroupA++; else summary.notInAnyGroupB++;
+            } else if (typeGroupResolver.typeGroupsOf(profile.typeIris()).isEmpty()) {
+                if (isSourceA) runSummary.notInAnyGroupA++; else runSummary.notInAnyGroupB++;
                 continue;
             }
-            if (exclusions.hasCounterpartIn(p, otherSource)) {
-                if (isA) summary.excludedMatchedA++; else summary.excludedMatchedB++;
+            if (exclusions.hasCounterpartIn(profile, otherDataSourceShortName)) {
+                if (isSourceA) runSummary.excludedMatchedA++; else runSummary.excludedMatchedB++;
                 continue;
             }
-            out.add(p);
+            eligible.add(profile);
         }
-        return out;
+        return eligible;
     }
 }

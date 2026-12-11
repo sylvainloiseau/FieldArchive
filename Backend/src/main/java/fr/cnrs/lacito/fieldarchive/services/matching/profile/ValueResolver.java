@@ -34,57 +34,57 @@ public final class ValueResolver {
         this.linkedValueLookup = linkedValueLookup;
     }
 
-    public List<ComparableValue> resolve(EntityProfile profile, MatchingConcept concept) {
-        return profile.comparableValuesByConcept.computeIfAbsent(concept, c -> {
-            List<ComparableValue> out = new ArrayList<>();
-            for (Value v : profile.valuesOf(c)) resolve(v, c).ifPresent(out::add);
-            return out;
+    public List<ComparableValue> comparableValuesOf(EntityProfile profile, MatchingConcept concept) {
+        return profile.comparableValuesByConcept.computeIfAbsent(concept, cachedConcept -> {
+            List<ComparableValue> comparableValues = new ArrayList<>();
+            for (Value value : profile.valuesOf(cachedConcept)) toComparableValue(value, cachedConcept).ifPresent(comparableValues::add);
+            return comparableValues;
         });
     }
 
-    public Optional<ComparableValue> resolve(Value v, MatchingConcept concept) {
+    public Optional<ComparableValue> toComparableValue(Value value, MatchingConcept concept) {
         return switch (concept.comparator()) {
-            case STRING, NAME, TEXT, EXACT -> asTextValue(v);
-            case DATE -> asDateValue(v);
-            case NUMBER -> v instanceof Literal l ? asNumberValue(l) : Optional.empty();
-            case LINKED_ENTITY -> v instanceof IRI iri
+            case STRING, NAME, TEXT, EXACT -> asTextValue(value);
+            case DATE -> asDateValue(value);
+            case NUMBER -> value instanceof Literal literal ? asNumberValue(literal) : Optional.empty();
+            case LINKED_ENTITY -> value instanceof IRI iri
                     ? Optional.of(ComparableValue.entity(iri.stringValue(), linkedValueLookup.textOf(iri.stringValue()).orElse(null)))
-                    : v instanceof Literal l ? Optional.of(ComparableValue.entity(null, l.getLabel())) : Optional.empty();
-            case AUTO -> autoComparableValueOf(v);
+                    : value instanceof Literal literal ? Optional.of(ComparableValue.entity(null, literal.getLabel())) : Optional.empty();
+            case AUTO -> autoComparableValueOf(value);
         };
     }
 
-    private Optional<ComparableValue> autoComparableValueOf(Value v) {
-        if (v instanceof IRI iri) {
+    private Optional<ComparableValue> autoComparableValueOf(Value value) {
+        if (value instanceof IRI iri) {
             return Optional.of(ComparableValue.entity(iri.stringValue(), linkedValueLookup.textOf(iri.stringValue()).orElse(null)));
         }
-        if (!(v instanceof Literal l)) return Optional.empty();
-        if (DATE_DATATYPES.contains(l.getDatatype())) return asDateValue(l);
-        if (NUMBER_DATATYPES.contains(l.getDatatype())) return asNumberValue(l);
-        return Optional.of(ComparableValue.text(l.getLabel()));
+        if (!(value instanceof Literal literal)) return Optional.empty();
+        if (DATE_DATATYPES.contains(literal.getDatatype())) return asDateValue(literal);
+        if (NUMBER_DATATYPES.contains(literal.getDatatype())) return asNumberValue(literal);
+        return Optional.of(ComparableValue.text(literal.getLabel()));
     }
 
-    private Optional<ComparableValue> asTextValue(Value v) {
-        if (v instanceof Literal l) return Optional.of(ComparableValue.text(l.getLabel()));
-        if (v instanceof IRI iri) return linkedValueLookup.textOf(iri.stringValue()).map(ComparableValue::text);
+    private Optional<ComparableValue> asTextValue(Value value) {
+        if (value instanceof Literal literal) return Optional.of(ComparableValue.text(literal.getLabel()));
+        if (value instanceof IRI iri) return linkedValueLookup.textOf(iri.stringValue()).map(ComparableValue::text);
         return Optional.empty();
     }
 
-    private Optional<ComparableValue> asDateValue(Value v) {
-        if (v instanceof Literal l) {
-            return PartialDate.parse(l.getLabel()).map(d -> ComparableValue.date(d, l.getLabel()));
+    private Optional<ComparableValue> asDateValue(Value value) {
+        if (value instanceof Literal literal) {
+            return PartialDate.parse(literal.getLabel()).map(date -> ComparableValue.date(date, literal.getLabel()));
         }
-        if (v instanceof IRI iri) {
-            Optional<DateInterval> d = linkedValueLookup.dateOf(iri.stringValue());
-            return d.map(x -> ComparableValue.date(x, linkedValueLookup.textOf(iri.stringValue()).orElse(x.toString())));
+        if (value instanceof IRI iri) {
+            Optional<DateInterval> date = linkedValueLookup.dateOf(iri.stringValue());
+            return date.map(dateInterval -> ComparableValue.date(dateInterval, linkedValueLookup.textOf(iri.stringValue()).orElse(dateInterval.toString())));
         }
         return Optional.empty();
     }
 
-    private Optional<ComparableValue> asNumberValue(Literal l) {
+    private Optional<ComparableValue> asNumberValue(Literal literal) {
         try {
-            return Optional.of(ComparableValue.number(Double.parseDouble(l.getLabel().trim()), l.getLabel()));
-        } catch (NumberFormatException e) {
+            return Optional.of(ComparableValue.number(Double.parseDouble(literal.getLabel().trim()), literal.getLabel()));
+        } catch (NumberFormatException notANumber) {
             return Optional.empty();
         }
     }

@@ -34,50 +34,50 @@ public final class BlockingIndex {
         this.typeGroup = typeGroup;
         this.valueResolver = valueResolver;
         this.allProfiles = profiles;
-        for (EntityProfile p : profiles) {
-            Set<String> keys = blockingKeysOf(p);
-            if (keys.isEmpty()) profilesWithoutBlockingKey.add(p);
-            for (String k : keys) profilesByBlockingKey.computeIfAbsent(k, x -> new ArrayList<>()).add(p);
+        for (EntityProfile profile : profiles) {
+            Set<String> blockingKeys = blockingKeysOf(profile);
+            if (blockingKeys.isEmpty()) profilesWithoutBlockingKey.add(profile);
+            for (String blockingKey : blockingKeys) profilesByBlockingKey.computeIfAbsent(blockingKey, absentKey -> new ArrayList<>()).add(profile);
         }
     }
 
     public static boolean isApplicableTo(TypeGroup typeGroup) {
-        return typeGroup.concepts().stream().anyMatch(c -> c.isBlocking() && BLOCKABLE_COMPARATOR_KINDS.contains(c.comparator()));
+        return typeGroup.concepts().stream().anyMatch(concept -> concept.isBlocking() && BLOCKABLE_COMPARATOR_KINDS.contains(concept.comparator()));
     }
 
     public static BlockingIndex build(TypeGroup typeGroup, ValueResolver valueResolver, List<EntityProfile> profiles) {
         return new BlockingIndex(typeGroup, valueResolver, profiles);
     }
 
-    public Collection<EntityProfile> candidatesFor(EntityProfile p) {
-        Set<String> keys = blockingKeysOf(p);
-        if (keys.isEmpty()) return allProfiles;
-        Set<EntityProfile> out = new LinkedHashSet<>();
-        for (String k : keys) out.addAll(profilesByBlockingKey.getOrDefault(k, List.of()));
-        out.addAll(profilesWithoutBlockingKey);
-        return out;
+    public Collection<EntityProfile> candidatesFor(EntityProfile profile) {
+        Set<String> blockingKeys = blockingKeysOf(profile);
+        if (blockingKeys.isEmpty()) return allProfiles;
+        Set<EntityProfile> candidates = new LinkedHashSet<>();
+        for (String blockingKey : blockingKeys) candidates.addAll(profilesByBlockingKey.getOrDefault(blockingKey, List.of()));
+        candidates.addAll(profilesWithoutBlockingKey);
+        return candidates;
     }
 
-    Set<String> blockingKeysOf(EntityProfile p) {
-        Set<String> keys = new HashSet<>();
-        for (MatchingConcept c : typeGroup.concepts()) {
-            if (!c.isBlocking() || !BLOCKABLE_COMPARATOR_KINDS.contains(c.comparator())) continue;
-            for (ComparableValue v : valueResolver.resolve(p, c)) {
-                if (c.comparator() == ComparatorKind.EXACT && v.text() != null) {
-                    String n = StringSimilarity.normalizeForMatching(v.text());
-                    if (!n.isEmpty()) keys.add("e:" + n);
-                } else if (v.date() != null) {
-                    int from = v.date().start().getYear(), to = Math.min(v.date().end().getYear(), from + MAX_YEAR_KEYS);
-                    for (int y = from; y <= to; y++) keys.add("y:" + y);
-                } else if (v.text() != null) {
-                    for (String token : TextNormalizer.foldedTokens(v.text())) {
+    Set<String> blockingKeysOf(EntityProfile profile) {
+        Set<String> blockingKeys = new HashSet<>();
+        for (MatchingConcept concept : typeGroup.concepts()) {
+            if (!concept.isBlocking() || !BLOCKABLE_COMPARATOR_KINDS.contains(concept.comparator())) continue;
+            for (ComparableValue comparableValue : valueResolver.comparableValuesOf(profile, concept)) {
+                if (concept.comparator() == ComparatorKind.EXACT && comparableValue.text() != null) {
+                    String normalizedExactValue = StringSimilarity.normalizeForMatching(comparableValue.text());
+                    if (!normalizedExactValue.isEmpty()) blockingKeys.add("e:" + normalizedExactValue);
+                } else if (comparableValue.date() != null) {
+                    int firstYear = comparableValue.date().start().getYear(), lastYear = Math.min(comparableValue.date().end().getYear(), firstYear + MAX_YEAR_KEYS);
+                    for (int year = firstYear; year <= lastYear; year++) blockingKeys.add("y:" + year);
+                } else if (comparableValue.text() != null) {
+                    for (String token : TextNormalizer.foldedTokens(comparableValue.text())) {
                         if (token.length() < 3) continue;
-                        keys.add("t:" + token);
-                        keys.add("p:" + token.substring(0, Math.min(4, token.length())));
+                        blockingKeys.add("t:" + token);
+                        blockingKeys.add("p:" + token.substring(0, Math.min(4, token.length())));
                     }
                 }
             }
         }
-        return keys;
+        return blockingKeys;
     }
 }

@@ -38,10 +38,10 @@ public final class MatchingEngine {
     private final ValueResolver valueResolver;
     private final ComparatorRegistry comparatorRegistry = new ComparatorRegistry();
 
-    public MatchingEngine(CompiledMatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes,
+    public MatchingEngine(CompiledMatchingConfiguration configuration, Function<String, Set<String>> typeIriAndSubtypeIris,
                           ValueResolver valueResolver) {
         this.configuration = configuration;
-        this.typeGroupResolver = new TypeGroupResolver(configuration, expandWithSubtypes);
+        this.typeGroupResolver = new TypeGroupResolver(configuration, typeIriAndSubtypeIris);
         this.valueResolver = valueResolver;
     }
 
@@ -57,34 +57,34 @@ public final class MatchingEngine {
      * @param first  profiles of {@code pair.first()}
      * @param second profiles of {@code pair.second()}
      */
-    public MatchingEngineResult run(SourcePair pair, EntityProfiles first, EntityProfiles second,
+    public MatchingEngineResult run(SourcePair sourcePair, EntityProfiles profilesOfSourceA, EntityProfiles profilesOfSourceB,
                       Collection<? extends MatchLink> links, MatchClusters clusters, int identicalIriCount) {
-        MatchingRunSummaryDto summary = new MatchingRunSummaryDto();
-        summary.dataSourceShortNameA = pair.dataSourceShortNameA();
-        summary.dataSourceShortNameB = pair.dataSourceShortNameB();
-        summary.algorithmVersion = ALGORITHM_VERSION;
-        summary.configurationHash = configuration.configurationHash();
-        summary.entityCountA = first.size();
-        summary.entityCountB = second.size();
-        summary.identicalIriCount = identicalIriCount;
+        MatchingRunSummaryDto runSummary = new MatchingRunSummaryDto();
+        runSummary.dataSourceShortNameA = sourcePair.dataSourceShortNameA();
+        runSummary.dataSourceShortNameB = sourcePair.dataSourceShortNameB();
+        runSummary.algorithmVersion = ALGORITHM_VERSION;
+        runSummary.configurationHash = configuration.configurationHash();
+        runSummary.entityCountA = profilesOfSourceA.size();
+        runSummary.entityCountB = profilesOfSourceB.size();
+        runSummary.identicalIriCount = identicalIriCount;
 
-        MatchingExclusions exclusions = MatchingExclusions.forSourcePair(pair, links, clusters);
+        MatchingExclusions exclusions = MatchingExclusions.forSourcePair(sourcePair, links, clusters);
         PairScorer pairScorer = newPairScorer(clusters);
-        List<PairScore> scores = new ArrayList<>();
-        List<PairScore> proposable = new ArrayList<>();
-        new CandidateGenerator(configuration, typeGroupResolver, valueResolver).generateCandidatePairs(first, second, exclusions, summary, candidate -> {
-            PairScore s = pairScorer.scorePair(candidate);
-            scores.add(s);
-            switch (s.outcome()) {
-                case PROPOSABLE -> proposable.add(s);
-                case BELOW_THRESHOLD -> summary.belowThresholdCount++;
-                case INSUFFICIENT_EVIDENCE -> summary.insufficientEvidenceCount++;
+        List<PairScore> allScoredPairs = new ArrayList<>();
+        List<PairScore> proposablePairs = new ArrayList<>();
+        new CandidateGenerator(configuration, typeGroupResolver, valueResolver).generateCandidatePairs(profilesOfSourceA, profilesOfSourceB, exclusions, runSummary, candidatePair -> {
+            PairScore pairScore = pairScorer.scorePair(candidatePair);
+            allScoredPairs.add(pairScore);
+            switch (pairScore.outcome()) {
+                case PROPOSABLE -> proposablePairs.add(pairScore);
+                case BELOW_THRESHOLD -> runSummary.belowThresholdCount++;
+                case INSUFFICIENT_EVIDENCE -> runSummary.insufficientEvidenceCount++;
             }
         });
         List<PairScore> proposals = ProposalSelection.keepBestProposalsPerEntity(
-                proposable, configuration.defaults().maxProposalsPerEntity());
-        summary.proposalCount = proposals.size();
-        for (PairScore p : proposals) summary.proposalCountByTypeGroupId.merge(p.typeGroup().id(), 1, Integer::sum);
-        return new MatchingEngineResult(proposals, scores, summary);
+                proposablePairs, configuration.defaults().maxProposalsPerEntity());
+        runSummary.proposalCount = proposals.size();
+        for (PairScore proposal : proposals) runSummary.proposalCountByTypeGroupId.merge(proposal.typeGroup().id(), 1, Integer::sum);
+        return new MatchingEngineResult(proposals, allScoredPairs, runSummary);
     }
 }

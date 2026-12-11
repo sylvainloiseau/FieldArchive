@@ -25,15 +25,15 @@ public class MatchingFileStore {
     }
 
     public MatchingFile readMatchingFile(String projectName) {
-        MatchingFile f = matchingJsonFile.read(projectName);
-        if (f.links == null) f.links = new ArrayList<>();
-        if (f.runs == null) f.runs = new java.util.LinkedHashMap<>();
-        f.links.removeIf(l -> l == null || l.entityA == null || l.entityB == null || l.status == null);
-        return f;
+        MatchingFile matchingFile = matchingJsonFile.read(projectName);
+        if (matchingFile.links == null) matchingFile.links = new ArrayList<>();
+        if (matchingFile.runs == null) matchingFile.runs = new java.util.LinkedHashMap<>();
+        matchingFile.links.removeIf(link -> link == null || link.entityA == null || link.entityB == null || link.status == null);
+        return matchingFile;
     }
 
-    public void writeMatchingFile(String projectName, MatchingFile f) {
-        matchingJsonFile.write(projectName, f);
+    public void writeMatchingFile(String projectName, MatchingFile matchingFile) {
+        matchingJsonFile.write(projectName, matchingFile);
     }
 
     public String lastUnreadableFileWarning() {
@@ -45,36 +45,36 @@ public class MatchingFileStore {
     // =========================
 
     /** Key of an unordered pair of nodes (the canonical order is applied). */
-    public static String nodePairKey(EntityNode x, EntityNode y) {
-        boolean swap = x.dataSourceShortName().compareTo(y.dataSourceShortName()) > 0
-                || x.dataSourceShortName().equals(y.dataSourceShortName()) && x.iri().compareTo(y.iri()) > 0;
-        EntityNode a = swap ? y : x, b = swap ? x : y;
-        return a.dataSourceShortName() + "\u0000" + a.iri() + "\u0000" + b.dataSourceShortName() + "\u0000" + b.iri();
+    public static String nodePairKey(EntityNode nodeX, EntityNode nodeY) {
+        boolean isSwapped = nodeX.dataSourceShortName().compareTo(nodeY.dataSourceShortName()) > 0
+                || nodeX.dataSourceShortName().equals(nodeY.dataSourceShortName()) && nodeX.iri().compareTo(nodeY.iri()) > 0;
+        EntityNode firstNode = isSwapped ? nodeY : nodeX, secondNode = isSwapped ? nodeX : nodeY;
+        return firstNode.dataSourceShortName() + "\u0000" + firstNode.iri() + "\u0000" + secondNode.dataSourceShortName() + "\u0000" + secondNode.iri();
     }
 
-    public static String nodePairKey(MatchLink l) {
-        return nodePairKey(EntityNode.of(l.entityA), EntityNode.of(l.entityB));
+    public static String nodePairKey(MatchLink link) {
+        return nodePairKey(EntityNode.of(link.entityA), EntityNode.of(link.entityB));
     }
 
-    public static SourcePair sourcePairOf(MatchLink l) {
-        return SourcePair.of(l.entityA.dataSourceShortName, l.entityB.dataSourceShortName);
+    public static SourcePair sourcePairOf(MatchLink link) {
+        return SourcePair.of(link.entityA.dataSourceShortName, link.entityB.dataSourceShortName);
     }
 
     /** Puts {@code a} and {@code b} in the canonical order of their pair. */
-    public static void putNodesInSourcePairOrder(MatchLink l) {
-        if (l.entityA.dataSourceShortName.compareTo(l.entityB.dataSourceShortName) > 0) {
-            EntityNodeDto swap = l.entityA;
-            l.entityA = l.entityB;
-            l.entityB = swap;
+    public static void putNodesInSourcePairOrder(MatchLink link) {
+        if (link.entityA.dataSourceShortName.compareTo(link.entityB.dataSourceShortName) > 0) {
+            EntityNodeDto swap = link.entityA;
+            link.entityA = link.entityB;
+            link.entityB = swap;
         }
     }
 
-    public static Optional<MatchLink> findLinkById(MatchingFile f, String linkId) {
-        return f.links.stream().filter(l -> l.id.equals(linkId)).findFirst();
+    public static Optional<MatchLink> findLinkById(MatchingFile matchingFile, String linkId) {
+        return matchingFile.links.stream().filter(link -> link.id.equals(linkId)).findFirst();
     }
 
-    public static Optional<MatchLink> findLinkByNodes(MatchingFile f, EntityNode x, EntityNode y) {
-        String key = nodePairKey(x, y);
-        return f.links.stream().filter(l -> nodePairKey(l).equals(key)).findFirst();
+    public static Optional<MatchLink> findLinkByNodes(MatchingFile matchingFile, EntityNode nodeX, EntityNode nodeY) {
+        String nodePairKey = nodePairKey(nodeX, nodeY);
+        return matchingFile.links.stream().filter(link -> nodePairKey(link).equals(nodePairKey)).findFirst();
     }
 }

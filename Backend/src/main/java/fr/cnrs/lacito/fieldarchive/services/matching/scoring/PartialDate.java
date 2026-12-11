@@ -25,39 +25,39 @@ public final class PartialDate {
 
     public static Optional<DateInterval> parse(String value) {
         if (value == null) return Optional.empty();
-        String s = value.trim();
-        if (s.isEmpty()) return Optional.empty();
-        int slash = s.indexOf('/');
-        if (slash > 0) {
-            Optional<DateInterval> from = parseSingle(s.substring(0, slash));
-            Optional<DateInterval> to = parseSingle(s.substring(slash + 1));
-            if (from.isEmpty() || to.isEmpty() || from.get().start().isAfter(to.get().end())) return Optional.empty();
-            boolean exact = from.get().isDayPrecise() && from.get().equals(to.get());
-            return Optional.of(new DateInterval(from.get().start(), to.get().end(), exact));
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return Optional.empty();
+        int slashIndex = trimmed.indexOf('/');
+        if (slashIndex > 0) {
+            Optional<DateInterval> startDate = parseSingle(trimmed.substring(0, slashIndex));
+            Optional<DateInterval> endDate = parseSingle(trimmed.substring(slashIndex + 1));
+            if (startDate.isEmpty() || endDate.isEmpty() || startDate.get().start().isAfter(endDate.get().end())) return Optional.empty();
+            boolean isDayPrecise = startDate.get().isDayPrecise() && startDate.get().equals(endDate.get());
+            return Optional.of(new DateInterval(startDate.get().start(), endDate.get().end(), isDayPrecise));
         }
-        return parseSingle(s);
+        return parseSingle(trimmed);
     }
 
-    private static Optional<DateInterval> parseSingle(String raw) {
-        String s = raw.trim();
-        Matcher dt = DATE_TIME.matcher(s);
-        if (dt.matches()) s = dt.group(1);
-        s = TIMEZONE.matcher(s).replaceFirst("");
+    private static Optional<DateInterval> parseSingle(String rawDate) {
+        String dateText = rawDate.trim();
+        Matcher dateTimeMatcher = DATE_TIME.matcher(dateText);
+        if (dateTimeMatcher.matches()) dateText = dateTimeMatcher.group(1);
+        dateText = TIMEZONE.matcher(dateText).replaceFirst("");
         try {
-            Matcher m = DAY.matcher(s);
-            if (m.matches()) {
-                LocalDate d = LocalDate.of(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
-                return Optional.of(new DateInterval(d, d, true));
+            Matcher matcher = DAY.matcher(dateText);
+            if (matcher.matches()) {
+                LocalDate day = LocalDate.of(Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)), Integer.parseInt(matcher.group(3)));
+                return Optional.of(new DateInterval(day, day, true));
             }
-            m = YEAR_MONTH.matcher(s);
-            if (m.matches()) {
-                YearMonth ym = YearMonth.of(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)));
-                return Optional.of(new DateInterval(ym.atDay(1), ym.atEndOfMonth(), false));
+            matcher = YEAR_MONTH.matcher(dateText);
+            if (matcher.matches()) {
+                YearMonth yearMonth = YearMonth.of(Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)));
+                return Optional.of(new DateInterval(yearMonth.atDay(1), yearMonth.atEndOfMonth(), false));
             }
-            m = YEAR.matcher(s);
-            if (m.matches()) {
-                int y = Integer.parseInt(m.group(1));
-                return Optional.of(new DateInterval(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31), false));
+            matcher = YEAR.matcher(dateText);
+            if (matcher.matches()) {
+                int year = Integer.parseInt(matcher.group(1));
+                return Optional.of(new DateInterval(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), false));
             }
         } catch (DateTimeException e) {
             return Optional.empty();

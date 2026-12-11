@@ -11,19 +11,19 @@ public class AutoComparator implements ValueComparator {
     private final ValueComparator linkedEntityComparator = new LinkedEntityComparator();
 
     @Override
-    public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        ComparableValue.ComparableValueKind ka = a.kind(), kb = b.kind();
-        if (ka == ComparableValue.ComparableValueKind.ENTITY || kb == ComparableValue.ComparableValueKind.ENTITY) {
-            boolean other = ka == ComparableValue.ComparableValueKind.ENTITY ? kb == ComparableValue.ComparableValueKind.ENTITY || kb == ComparableValue.ComparableValueKind.TEXT
-                    : ka == ComparableValue.ComparableValueKind.TEXT;
-            return other ? linkedEntityComparator.compare(a, b, ctx) : OptionalDouble.empty();
+    public OptionalDouble compare(ComparableValue valueA, ComparableValue valueB, ComparisonContext comparisonContext) {
+        ComparableValue.ComparableValueKind kindA = valueA.kind(), kindB = valueB.kind();
+        if (kindA == ComparableValue.ComparableValueKind.ENTITY || kindB == ComparableValue.ComparableValueKind.ENTITY) {
+            boolean isComparableAsEntity = kindA == ComparableValue.ComparableValueKind.ENTITY ? kindB == ComparableValue.ComparableValueKind.ENTITY || kindB == ComparableValue.ComparableValueKind.TEXT
+                    : kindA == ComparableValue.ComparableValueKind.TEXT;
+            return isComparableAsEntity ? linkedEntityComparator.compare(valueA, valueB, comparisonContext) : OptionalDouble.empty();
         }
-        if (ka != kb) return OptionalDouble.empty();
-        return switch (ka) {
-            case TEXT -> stringComparator.compare(a, b, ctx);
-            case DATE -> dateComparator.compare(a, b, ctx);
-            case NUMBER -> numberComparator.compare(a, b, ctx);
-            case ENTITY -> linkedEntityComparator.compare(a, b, ctx);
+        if (kindA != kindB) return OptionalDouble.empty();
+        return switch (kindA) {
+            case TEXT -> stringComparator.compare(valueA, valueB, comparisonContext);
+            case DATE -> dateComparator.compare(valueA, valueB, comparisonContext);
+            case NUMBER -> numberComparator.compare(valueA, valueB, comparisonContext);
+            case ENTITY -> linkedEntityComparator.compare(valueA, valueB, comparisonContext);
         };
     }
 }

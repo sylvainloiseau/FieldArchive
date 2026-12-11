@@ -8,15 +8,15 @@ import java.util.OptionalDouble;
 public class NameComparator implements ValueComparator {
 
     @Override
-    public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        return nameSimilarity(a.text(), b.text());
+    public OptionalDouble compare(ComparableValue valueA, ComparableValue valueB, ComparisonContext comparisonContext) {
+        if (valueA.text() == null || valueB.text() == null) return OptionalDouble.empty();
+        return nameSimilarity(valueA.text(), valueB.text());
     }
 
-    static OptionalDouble nameSimilarity(String a, String b) {
-        String na = StringSimilarity.normalizeForMatching(a);
-        String nb = StringSimilarity.normalizeForMatching(b);
-        if (na.isEmpty() || nb.isEmpty()) return OptionalDouble.empty();
-        return OptionalDouble.of(Math.max(StringSimilarity.indelRatio(na, nb), StringSimilarity.tokenSortRatio(a, b)));
+    static OptionalDouble nameSimilarity(String textA, String textB) {
+        String normalizedA = StringSimilarity.normalizeForMatching(textA);
+        String normalizedB = StringSimilarity.normalizeForMatching(textB);
+        if (normalizedA.isEmpty() || normalizedB.isEmpty()) return OptionalDouble.empty();
+        return OptionalDouble.of(Math.max(StringSimilarity.indelRatio(normalizedA, normalizedB), StringSimilarity.tokenSortRatio(textA, textB)));
     }
 }

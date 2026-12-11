@@ -12,12 +12,12 @@ public record MatchingConcept(String conceptName,
                               Map<String, Object> options) {
 
     public double numberOption(String name, double defaultValue) {
-        Object v = options.get(name);
-        return v instanceof Number n ? n.doubleValue() : defaultValue;
+        Object optionValue = options.get(name);
+        return optionValue instanceof Number n ? n.doubleValue() : defaultValue;
     }
 
     public boolean booleanOption(String name, boolean defaultValue) {
-        Object v = options.get(name);
-        return v instanceof Boolean b ? b : defaultValue;
+        Object optionValue = options.get(name);
+        return optionValue instanceof Boolean b ? b : defaultValue;
     }
 }

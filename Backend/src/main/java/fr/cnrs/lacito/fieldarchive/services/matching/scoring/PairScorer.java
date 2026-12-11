@@ -31,37 +31,37 @@ public final class PairScorer {
         this.denoteSameEntity = denoteSameEntity;
     }
 
-    public PairScore scorePair(CandidatePair pair) {
-        TypeGroup group = pair.typeGroup();
+    public PairScore scorePair(CandidatePair candidatePair) {
+        TypeGroup typeGroup = candidatePair.typeGroup();
         List<ConceptEvidenceDto> evidence = new ArrayList<>();
-        Set<String> compared = new HashSet<>();
-        double weighted = 0, comparedWeight = 0;
-        for (MatchingConcept concept : group.concepts()) {
-            List<ComparableValue> valuesA = valueResolver.resolve(pair.profileA(), concept);
-            List<ComparableValue> valuesB = valueResolver.resolve(pair.profileB(), concept);
+        Set<String> comparedConceptNames = new HashSet<>();
+        double weightedScoreSum = 0, comparedWeight = 0;
+        for (MatchingConcept concept : typeGroup.concepts()) {
+            List<ComparableValue> valuesA = valueResolver.comparableValuesOf(candidatePair.profileA(), concept);
+            List<ComparableValue> valuesB = valueResolver.comparableValuesOf(candidatePair.profileB(), concept);
             if (valuesA.isEmpty() || valuesB.isEmpty()) continue;
-            ComparisonContext ctx = new ComparisonContext(concept, denoteSameEntity);
-            Optional<MultiValueComparison.BestValuePair> best =
-                    MultiValueComparison.bestValuePairOf(valuesA, valuesB, comparatorRegistry.comparatorFor(concept.comparator()), ctx);
-            if (best.isEmpty()) continue;
-            ConceptEvidenceDto e = new ConceptEvidenceDto();
-            e.concept = concept.conceptName();
-            e.comparator = concept.comparator().jsonName();
-            e.weight = concept.weight();
-            e.score = roundToFourDecimals(best.get().score());
-            e.valueA = best.get().valueA().displayText();
-            e.valueB = best.get().valueB().displayText();
-            evidence.add(e);
-            compared.add(concept.conceptName());
-            weighted += best.get().score() * concept.weight();
+            ComparisonContext comparisonContext = new ComparisonContext(concept, denoteSameEntity);
+            Optional<MultiValueComparison.BestValuePair> bestValuePair =
+                    MultiValueComparison.bestValuePairOf(valuesA, valuesB, comparatorRegistry.comparatorFor(concept.comparator()), comparisonContext);
+            if (bestValuePair.isEmpty()) continue;
+            ConceptEvidenceDto conceptEvidence = new ConceptEvidenceDto();
+            conceptEvidence.concept = concept.conceptName();
+            conceptEvidence.comparator = concept.comparator().jsonName();
+            conceptEvidence.weight = concept.weight();
+            conceptEvidence.score = roundToFourDecimals(bestValuePair.get().score());
+            conceptEvidence.valueA = bestValuePair.get().valueA().displayText();
+            conceptEvidence.valueB = bestValuePair.get().valueB().displayText();
+            evidence.add(conceptEvidence);
+            comparedConceptNames.add(concept.conceptName());
+            weightedScoreSum += bestValuePair.get().score() * concept.weight();
             comparedWeight += concept.weight();
         }
-        double score = comparedWeight == 0 ? 0 : weighted / comparedWeight;
-        boolean requiredCovered = compared.containsAll(group.requiredConceptNames());
-        return new PairScore(pair, group, roundToFourDecimals(score), comparedWeight, evidence, requiredCovered);
+        double score = comparedWeight == 0 ? 0 : weightedScoreSum / comparedWeight;
+        boolean areRequiredConceptsCovered = comparedConceptNames.containsAll(typeGroup.requiredConceptNames());
+        return new PairScore(candidatePair, typeGroup, roundToFourDecimals(score), comparedWeight, evidence, areRequiredConceptsCovered);
     }
 
-    public static double roundToFourDecimals(double v) {
-        return Math.round(v * 10_000) / 10_000.0;
+    public static double roundToFourDecimals(double value) {
+        return Math.round(value * 10_000) / 10_000.0;
     }
 }

@@ -33,33 +33,33 @@ public class IdenticalIriFinder {
 
     /** IRI → short names of the data sources in which it is a subject (two or more). */
     public synchronized Map<String, Set<String>> dataSourceShortNamesByIdenticalIri() {
-        String project = ProjectContext.getOpenProjectName();
-        if (cachedDataSourceShortNamesByIri != null && Objects.equals(project, cachedProjectName)) return cachedDataSourceShortNamesByIri;
-        Map<String, String> graphToSource = new HashMap<>();
-        StringBuilder values = new StringBuilder();
-        for (DataSourceDescriptorReader.DataSourceDescriptor ds : dataSourceDescriptorReader.listDataSourceDescriptors()) {
-            graphToSource.put(ds.graphIri().stringValue(), ds.shortName());
-            values.append('<').append(ds.graphIri().stringValue()).append("> ");
+        String projectName = ProjectContext.getOpenProjectName();
+        if (cachedDataSourceShortNamesByIri != null && Objects.equals(projectName, cachedProjectName)) return cachedDataSourceShortNamesByIri;
+        Map<String, String> dataSourceShortNameByGraphIri = new HashMap<>();
+        StringBuilder graphValues = new StringBuilder();
+        for (DataSourceDescriptorReader.DataSourceDescriptor dataSourceDescriptor : dataSourceDescriptorReader.listDataSourceDescriptors()) {
+            dataSourceShortNameByGraphIri.put(dataSourceDescriptor.graphIri().stringValue(), dataSourceDescriptor.shortName());
+            graphValues.append('<').append(dataSourceDescriptor.graphIri().stringValue()).append("> ");
         }
-        Map<String, Set<String>> out = new HashMap<>();
-        if (graphToSource.size() >= 2) {
-            String q = "SELECT DISTINCT ?s ?g WHERE { VALUES ?g { " + values + "} GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) }";
-            Map<String, Set<String>> all = new HashMap<>();
+        Map<String, Set<String>> dataSourceShortNamesByIri = new HashMap<>();
+        if (dataSourceShortNameByGraphIri.size() >= 2) {
+            String subjectsQuery = "SELECT DISTINCT ?s ?g WHERE { VALUES ?g { " + graphValues + "} GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) }";
+            Map<String, Set<String>> dataSourceShortNamesBySubjectIri = new HashMap<>();
             try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection();
-                 TupleQueryResult r = connection.prepareTupleQuery(q).evaluate()) {
-                for (BindingSet bs : r) {
-                    if (bs.getValue("s") instanceof IRI s) {
-                        all.computeIfAbsent(s.stringValue(), k -> new TreeSet<>())
-                                .add(graphToSource.get(bs.getValue("g").stringValue()));
+                 TupleQueryResult queryResult = connection.prepareTupleQuery(subjectsQuery).evaluate()) {
+                for (BindingSet bindingSet : queryResult) {
+                    if (bindingSet.getValue("s") instanceof IRI subject) {
+                        dataSourceShortNamesBySubjectIri.computeIfAbsent(subject.stringValue(), absentIri -> new TreeSet<>())
+                                .add(dataSourceShortNameByGraphIri.get(bindingSet.getValue("g").stringValue()));
                     }
                 }
             }
-            all.forEach((iri, sources) -> {
-                if (sources.size() > 1) out.put(iri, sources);
+            dataSourceShortNamesBySubjectIri.forEach((iri, dataSourceShortNames) -> {
+                if (dataSourceShortNames.size() > 1) dataSourceShortNamesByIri.put(iri, dataSourceShortNames);
             });
         }
-        cachedDataSourceShortNamesByIri = out;
-        cachedProjectName = project;
-        return out;
+        cachedDataSourceShortNamesByIri = dataSourceShortNamesByIri;
+        cachedProjectName = projectName;
+        return dataSourceShortNamesByIri;
     }
 }

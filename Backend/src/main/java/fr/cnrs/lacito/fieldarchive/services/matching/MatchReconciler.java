@@ -28,28 +28,28 @@ public final class MatchReconciler {
 
     private MatchReconciler() {}
 
-    public static ReconciliationResult reconcile(MatchingFile file, MatchClusters clusters) {
-        List<MatchLink> added = new ArrayList<>();
-        List<MatchLink> removed = new ArrayList<>();
-        boolean changed = false;
+    public static ReconciliationResult reconcile(MatchingFile matchingFile, MatchClusters clusters) {
+        List<MatchLink> inferredLinksAddedOrPromoted = new ArrayList<>();
+        List<MatchLink> inferredLinksRemoved = new ArrayList<>();
+        boolean isMatchingFileChanged = false;
 
-        Map<String, MatchLink> byNodes = new HashMap<>();
-        Map<EntityNode, EntityNodeDto> snapshots = new HashMap<>();
-        for (MatchLink l : file.links) {
-            byNodes.put(MatchingFileStore.nodePairKey(l), l);
-            snapshots.put(EntityNode.of(l.entityA), l.entityA);
-            snapshots.put(EntityNode.of(l.entityB), l.entityB);
+        Map<String, MatchLink> linkByNodePairKey = new HashMap<>();
+        Map<EntityNode, EntityNodeDto> nodeSnapshotByNode = new HashMap<>();
+        for (MatchLink link : matchingFile.links) {
+            linkByNodePairKey.put(MatchingFileStore.nodePairKey(link), link);
+            nodeSnapshotByNode.put(EntityNode.of(link.entityA), link.entityA);
+            nodeSnapshotByNode.put(EntityNode.of(link.entityB), link.entityB);
         }
 
         // 1) INFERRED links that are no longer supported
-        Iterator<MatchLink> it = file.links.iterator();
-        while (it.hasNext()) {
-            MatchLink l = it.next();
-            if (l.status == MatchStatus.INFERRED && !clusters.areInSameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
-                it.remove();
-                byNodes.remove(MatchingFileStore.nodePairKey(l));
-                removed.add(l);
-                changed = true;
+        Iterator<MatchLink> linkIterator = matchingFile.links.iterator();
+        while (linkIterator.hasNext()) {
+            MatchLink link = linkIterator.next();
+            if (link.status == MatchStatus.INFERRED && !clusters.areInSameCluster(EntityNode.of(link.entityA), EntityNode.of(link.entityB))) {
+                linkIterator.remove();
+                linkByNodePairKey.remove(MatchingFileStore.nodePairKey(link));
+                inferredLinksRemoved.add(link);
+                isMatchingFileChanged = true;
             }
         }
 
@@ -60,47 +60,47 @@ public final class MatchReconciler {
             nodes.sort(Comparator.comparing(EntityNode::dataSourceShortName).thenComparing(EntityNode::iri));
             for (int i = 0; i < nodes.size(); i++) {
                 for (int j = i + 1; j < nodes.size(); j++) {
-                    EntityNode x = nodes.get(i), y = nodes.get(j);
-                    if (x.dataSourceShortName().equals(y.dataSourceShortName()) || x.iri().equals(y.iri())) continue;
-                    MatchLink existing = byNodes.get(MatchingFileStore.nodePairKey(x, y));
-                    if (existing != null && (existing.status.isConfirmed() || existing.status == MatchStatus.REJECTED)) continue;
-                    List<String> steps = new ArrayList<>();
-                    for (MatchClusters.PathStep s : clusters.shortestPath(x, y)) steps.add(s.edgeId());
-                    if (existing == null) {
-                        MatchLink l = new MatchLink();
-                        l.id = UUID.randomUUID().toString();
-                        l.entityA = copy(snapshots.getOrDefault(x, x.toDto()));
-                        l.entityB = copy(snapshots.getOrDefault(y, y.toDto()));
-                        MatchingFileStore.putNodesInSourcePairOrder(l);
-                        l.status = MatchStatus.INFERRED;
-                        l.origin = LinkOrigin.INFERENCE;
-                        l.inferredFrom = steps;
-                        l.decidedAt = now;
-                        file.links.add(l);
-                        byNodes.put(MatchingFileStore.nodePairKey(l), l);
-                        added.add(l);
-                        changed = true;
-                    } else if (existing.status == MatchStatus.PROPOSED) {
-                        existing.status = MatchStatus.INFERRED;
-                        existing.origin = LinkOrigin.INFERENCE;
-                        existing.inferredFrom = steps;
-                        existing.decidedAt = now;
-                        added.add(existing);
-                        changed = true;
-                    } else if (!steps.equals(existing.inferredFrom)) {
-                        existing.inferredFrom = steps;
-                        changed = true;
+                    EntityNode nodeX = nodes.get(i), nodeY = nodes.get(j);
+                    if (nodeX.dataSourceShortName().equals(nodeY.dataSourceShortName()) || nodeX.iri().equals(nodeY.iri())) continue;
+                    MatchLink existingLink = linkByNodePairKey.get(MatchingFileStore.nodePairKey(nodeX, nodeY));
+                    if (existingLink != null && (existingLink.status.isConfirmed() || existingLink.status == MatchStatus.REJECTED)) continue;
+                    List<String> pathEdgeIds = new ArrayList<>();
+                    for (MatchClusters.PathStep pathStep : clusters.shortestPath(nodeX, nodeY)) pathEdgeIds.add(pathStep.edgeId());
+                    if (existingLink == null) {
+                        MatchLink link = new MatchLink();
+                        link.id = UUID.randomUUID().toString();
+                        link.entityA = copyNodeSnapshot(nodeSnapshotByNode.getOrDefault(nodeX, nodeX.toDto()));
+                        link.entityB = copyNodeSnapshot(nodeSnapshotByNode.getOrDefault(nodeY, nodeY.toDto()));
+                        MatchingFileStore.putNodesInSourcePairOrder(link);
+                        link.status = MatchStatus.INFERRED;
+                        link.origin = LinkOrigin.INFERENCE;
+                        link.inferredFrom = pathEdgeIds;
+                        link.decidedAt = now;
+                        matchingFile.links.add(link);
+                        linkByNodePairKey.put(MatchingFileStore.nodePairKey(link), link);
+                        inferredLinksAddedOrPromoted.add(link);
+                        isMatchingFileChanged = true;
+                    } else if (existingLink.status == MatchStatus.PROPOSED) {
+                        existingLink.status = MatchStatus.INFERRED;
+                        existingLink.origin = LinkOrigin.INFERENCE;
+                        existingLink.inferredFrom = pathEdgeIds;
+                        existingLink.decidedAt = now;
+                        inferredLinksAddedOrPromoted.add(existingLink);
+                        isMatchingFileChanged = true;
+                    } else if (!pathEdgeIds.equals(existingLink.inferredFrom)) {
+                        existingLink.inferredFrom = pathEdgeIds;
+                        isMatchingFileChanged = true;
                     }
                 }
             }
         }
-        return new ReconciliationResult(added, removed, changed);
+        return new ReconciliationResult(inferredLinksAddedOrPromoted, inferredLinksRemoved, isMatchingFileChanged);
     }
 
-    private static EntityNodeDto copy(EntityNodeDto n) {
-        EntityNodeDto c = new EntityNodeDto(n.dataSourceShortName, n.iri);
-        c.label = n.label;
-        c.types = new ArrayList<>(n.types != null ? n.types : List.of());
-        return c;
+    private static EntityNodeDto copyNodeSnapshot(EntityNodeDto nodeSnapshot) {
+        EntityNodeDto nodeSnapshotCopy = new EntityNodeDto(nodeSnapshot.dataSourceShortName, nodeSnapshot.iri);
+        nodeSnapshotCopy.label = nodeSnapshot.label;
+        nodeSnapshotCopy.types = new ArrayList<>(nodeSnapshot.types != null ? nodeSnapshot.types : List.of());
+        return nodeSnapshotCopy;
     }
 }

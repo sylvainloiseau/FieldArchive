@@ -18,8 +18,8 @@ public final class EntityProfiles {
         return dataSourceShortName;
     }
 
-    public void add(EntityProfile p) {
-        profileByIri.put(p.iri(), p);
+    public void add(EntityProfile profile) {
+        profileByIri.put(profile.iri(), profile);
     }
 
     public EntityProfile profileOf(String iri) {
