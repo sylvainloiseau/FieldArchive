@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationLoader;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.TypeGroup;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.TypeGroupResolver;
@@ -22,7 +22,7 @@ class TypeGroupResolverTest {
             FOAF + "Agent", Set.of(FOAF + "Agent", FOAF + "Person", FOAF + "Organization", FOAF + "Group"));
 
     static TypeGroupResolver resolver(boolean compareUntyped) {
-        MatchingConfiguration c = MatchingConfigurationLoader.compile(MatchingConfigurationLoader.parse("""
+        CompiledMatchingConfiguration c = MatchingConfigurationLoader.compile(MatchingConfigurationLoader.parse("""
                 { "defaults": { "compareUntypedEntities": %s },
                   "equivalentGroups": [
                     { "groupLabel": "Person", "equivalentTypes": ["foaf:Person", "rico:Person"], "properties": { "name": ["foaf:name"] } },

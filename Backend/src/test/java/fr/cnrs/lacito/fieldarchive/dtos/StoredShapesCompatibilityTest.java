@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
 import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFile;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService.HistoryFile;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService.QuestionHistoryFile;
 import fr.cnrs.lacito.fieldarchive.utils.ProjectJsonFile;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +27,7 @@ class StoredShapesCompatibilityTest {
                     "targetEntityIri": "http://ex.org/r1", "createdEntityIris": [], "resultCount": null, "useCount": 3,
                     "provider": "builtin", "model": "patterns" } ] }""";
 
-        HistoryFile historyFile = ProjectJsonFile.MAPPER.readValue(earlierHistoryFile, HistoryFile.class);
+        QuestionHistoryFile historyFile = ProjectJsonFile.MAPPER.readValue(earlierHistoryFile, QuestionHistoryFile.class);
 
         assertThat(historyFile.formatVersion).isEqualTo(1);
         QuestionHistoryEntryDto entry = historyFile.entries.get(0);

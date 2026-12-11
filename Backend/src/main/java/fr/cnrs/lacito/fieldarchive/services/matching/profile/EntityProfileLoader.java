@@ -1,8 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Statement;
@@ -29,7 +29,7 @@ public final class EntityProfileLoader {
     private EntityProfileLoader() {}
 
     public static EntityProfiles loadProfiles(RepositoryConnection conn, String dataSource, IRI graph,
-                                              MatchingConfiguration configuration) {
+                                              CompiledMatchingConfiguration configuration) {
         EntityProfiles out = new EntityProfiles(dataSource);
         Map<String, EntityProfile> byIri = new HashMap<>();
 
@@ -62,7 +62,7 @@ public final class EntityProfileLoader {
 
     /** One entity's profile in one graph, or null when the graph says nothing about it. */
     public static EntityProfile loadProfile(RepositoryConnection conn, String dataSource, IRI graph, String iri,
-                                            MatchingConfiguration configuration) {
+                                            CompiledMatchingConfiguration configuration) {
         IRI subject = vf.createIRI(iri);
         if (!conn.hasStatement(subject, null, null, false, graph)) return null;
         EntityProfile p = new EntityProfile(new EntityNode(dataSource, iri));
@@ -81,7 +81,7 @@ public final class EntityProfileLoader {
         return p;
     }
 
-    private static Set<String> predicatesToRead(MatchingConfiguration configuration) {
+    private static Set<String> predicatesToRead(CompiledMatchingConfiguration configuration) {
         Set<String> out = new LinkedHashSet<>(configuration.allPredicates());
         out.addAll(RdfEntityService.LABEL_PREDICATES);
         out.remove(RDF.TYPE.stringValue());

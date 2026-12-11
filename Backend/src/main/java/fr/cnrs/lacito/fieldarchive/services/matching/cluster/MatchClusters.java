@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.cluster;
 
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ConflictDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
@@ -16,16 +17,16 @@ public final class MatchClusters {
     public static final String IDENTICAL_PREFIX = "identical:";
 
     /** One edge of a path: a link id or {@code identical:<iri>}, between two nodes. */
-    public record Step(String edgeId, EntityNode from, EntityNode to) {
+    public record PathStep(String edgeId, EntityNode from, EntityNode to) {
         public boolean isIdentical() {
             return edgeId.startsWith(IDENTICAL_PREFIX);
         }
     }
 
-    private record Edge(String id, EntityNode other) {}
+    private record ClusterEdge(String id, EntityNode other) {}
 
     private final Map<EntityNode, EntityNode> parent = new HashMap<>();
-    private final Map<EntityNode, List<Edge>> adjacency = new HashMap<>();
+    private final Map<EntityNode, List<ClusterEdge>> adjacency = new HashMap<>();
     private final Map<String, Set<EntityNode>> nodesByIri = new HashMap<>();
     private Map<EntityNode, Set<EntityNode>> members;
 
@@ -52,8 +53,8 @@ public final class MatchClusters {
     }
 
     private void addEdge(String id, EntityNode x, EntityNode y) {
-        adjacency.computeIfAbsent(x, k -> new ArrayList<>()).add(new Edge(id, y));
-        adjacency.computeIfAbsent(y, k -> new ArrayList<>()).add(new Edge(id, x));
+        adjacency.computeIfAbsent(x, k -> new ArrayList<>()).add(new ClusterEdge(id, y));
+        adjacency.computeIfAbsent(y, k -> new ArrayList<>()).add(new ClusterEdge(id, x));
         nodesByIri.computeIfAbsent(x.iri(), k -> new HashSet<>()).add(x);
         nodesByIri.computeIfAbsent(y.iri(), k -> new HashSet<>()).add(y);
         union(x, y);
@@ -124,24 +125,24 @@ public final class MatchClusters {
     }
 
     /** Shortest path between two nodes of the same cluster (empty if they are not connected). */
-    public List<Step> path(EntityNode from, EntityNode to) {
+    public List<PathStep> path(EntityNode from, EntityNode to) {
         if (from.equals(to) || !sameCluster(from, to)) return List.of();
-        Map<EntityNode, Step> reachedBy = new HashMap<>();
+        Map<EntityNode, PathStep> reachedBy = new HashMap<>();
         Deque<EntityNode> queue = new ArrayDeque<>(List.of(from));
         Set<EntityNode> seen = new HashSet<>(List.of(from));
         while (!queue.isEmpty()) {
             EntityNode n = queue.poll();
             if (n.equals(to)) break;
-            List<Edge> edges = new ArrayList<>(adjacency.getOrDefault(n, List.of()));
-            edges.sort(Comparator.comparing(Edge::id));     // deterministic paths
-            for (Edge e : edges) {
+            List<ClusterEdge> edges = new ArrayList<>(adjacency.getOrDefault(n, List.of()));
+            edges.sort(Comparator.comparing(ClusterEdge::id));     // deterministic paths
+            for (ClusterEdge e : edges) {
                 if (seen.add(e.other())) {
-                    reachedBy.put(e.other(), new Step(e.id(), n, e.other()));
+                    reachedBy.put(e.other(), new PathStep(e.id(), n, e.other()));
                     queue.add(e.other());
                 }
             }
         }
-        LinkedList<Step> path = new LinkedList<>();
+        LinkedList<PathStep> path = new LinkedList<>();
         for (EntityNode n = to; reachedBy.containsKey(n); n = reachedBy.get(n).from()) {
             path.addFirst(reachedBy.get(n));
         }

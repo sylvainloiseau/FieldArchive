@@ -12,10 +12,10 @@ public class AutoComparator implements ValueComparator {
 
     @Override
     public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        ComparableValue.Kind ka = a.kind(), kb = b.kind();
-        if (ka == ComparableValue.Kind.ENTITY || kb == ComparableValue.Kind.ENTITY) {
-            boolean other = ka == ComparableValue.Kind.ENTITY ? kb == ComparableValue.Kind.ENTITY || kb == ComparableValue.Kind.TEXT
-                    : ka == ComparableValue.Kind.TEXT;
+        ComparableValue.ComparableValueKind ka = a.kind(), kb = b.kind();
+        if (ka == ComparableValue.ComparableValueKind.ENTITY || kb == ComparableValue.ComparableValueKind.ENTITY) {
+            boolean other = ka == ComparableValue.ComparableValueKind.ENTITY ? kb == ComparableValue.ComparableValueKind.ENTITY || kb == ComparableValue.ComparableValueKind.TEXT
+                    : ka == ComparableValue.ComparableValueKind.TEXT;
             return other ? linked.compare(a, b, ctx) : OptionalDouble.empty();
         }
         if (ka != kb) return OptionalDouble.empty();

@@ -41,7 +41,7 @@ public final class ImporterPluginScanner {
     }
 
     /** The plugins found, the problems met, and the class loaders to close when discarded. */
-    public record ScanResult(List<PluginImporter> plugins, List<PluginProblem> problems,
+    public record PluginScanResult(List<PluginImporter> plugins, List<PluginProblem> problems,
                              List<URLClassLoader> loaders) {
     }
 
@@ -55,7 +55,7 @@ public final class ImporterPluginScanner {
     }
 
     /** Scans the directories in order; later directories take precedence over earlier ones. */
-    public ScanResult scan(List<PluginDirectory> directories) {
+    public PluginScanResult scan(List<PluginDirectory> directories) {
         Map<String, PluginImporter> byName = new LinkedHashMap<>();
         List<PluginProblem> problems = new ArrayList<>();
         List<URLClassLoader> loaders = new ArrayList<>();
@@ -86,7 +86,7 @@ public final class ImporterPluginScanner {
                 }
             }
         }
-        return new ScanResult(List.copyOf(byName.values()), List.copyOf(problems), List.copyOf(loaders));
+        return new PluginScanResult(List.copyOf(byName.values()), List.copyOf(problems), List.copyOf(loaders));
     }
 
     static String key(String name) {

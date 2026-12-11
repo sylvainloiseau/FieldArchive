@@ -1,7 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
@@ -20,7 +20,7 @@ import java.util.Set;
 /**
  * The triples the application maintains itself, whatever way the data was changed:
  * {@code dcterms:created} / {@code dcterms:modified} on entities of the internal graph, and
- * the internal data source's {@code dcterms:modified} in {@code CTX_META}.
+ * the internal data source's {@code dcterms:modified} in {@code METADATA_GRAPH_IRI}.
  * Shared by {@link RdfEntityService} (UI edits) and {@link SparqlService} (SPARQL updates).
  */
 @Component
@@ -36,7 +36,7 @@ public class InternalDataBookkeeping {
 
     /** Refreshes the internal data source's modification date. */
     public void touchInternalDataSource(RepositoryConnection conn) {
-        IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
+        IRI ctxMeta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
         IRI ds = DataSourceService.internalDataSourceDescriptor(conn);
         if (ds == null) return;
 

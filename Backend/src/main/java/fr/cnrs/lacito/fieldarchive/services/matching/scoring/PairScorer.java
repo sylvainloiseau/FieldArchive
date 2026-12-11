@@ -41,7 +41,7 @@ public final class PairScorer {
             List<ComparableValue> valuesB = resolver.resolve(pair.b(), concept);
             if (valuesA.isEmpty() || valuesB.isEmpty()) continue;
             ComparisonContext ctx = new ComparisonContext(concept, sameEntity);
-            Optional<MultiValueComparison.Best> best =
+            Optional<MultiValueComparison.BestValuePair> best =
                     MultiValueComparison.bestOver(valuesA, valuesB, comparators.of(concept.comparator()), ctx);
             if (best.isEmpty()) continue;
             ConceptEvidenceDto e = new ConceptEvidenceDto();

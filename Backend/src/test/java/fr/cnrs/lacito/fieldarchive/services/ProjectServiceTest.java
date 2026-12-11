@@ -6,7 +6,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.ProjectDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
@@ -44,13 +44,13 @@ class ProjectServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         Path projects = Files.createDirectories(dataDirectory.resolve("projects"));
-        ProjectsDirectory projectsDirectory = new ProjectsDirectory() {
+        ApplicationConfigurationDirectory projectsDirectory = new ApplicationConfigurationDirectory() {
             @Override public Path getPublicPath() { return projects; }
         };
         registry = new ImporterRegistry(Files.createDirectories(dataDirectory.resolve("bundled")),
                 Files.createDirectories(dataDirectory.resolve("user-plugins")));
         dataSourceService = new DataSourceService(null, registry, events::add);
-        projectService = new ProjectService(new BuiltinOntologyService(), dataSourceService, projectsDirectory, events::add);
+        projectService = new ProjectService(new RicoOntologyGraphService(), dataSourceService, projectsDirectory, events::add);
         entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(),
                 new InternalDataBookkeeping(), events::add);
         exportService = new FileExportService(projectService, dataSourceService, projectsDirectory);

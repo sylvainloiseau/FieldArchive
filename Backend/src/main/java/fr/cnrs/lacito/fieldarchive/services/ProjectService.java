@@ -1,14 +1,14 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.CreateInternalDataSourceRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.ProjectDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
@@ -39,7 +39,7 @@ import java.util.*;
 public class ProjectService {
 
     private final DataSourceService dsService ;
-    private final ProjectsDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory projectsDirectory;
 
     private static final IRI TYPE_PROJECT = org.eclipse.rdf4j.model.impl.SimpleValueFactory.getInstance()
             .createIRI(RdfNamespaces.APP, "Project");
@@ -49,9 +49,9 @@ public class ProjectService {
 
     private final ApplicationEventPublisher events;
 
-    public ProjectService(BuiltinOntologyService builtinOntologyService,
+    public ProjectService(RicoOntologyGraphService builtinOntologyService,
                           @Lazy DataSourceService dsService,
-                          ProjectsDirectory projectsDirectory,
+                          ApplicationConfigurationDirectory projectsDirectory,
                           ApplicationEventPublisher events
     ) {
         this.builtinOntologyService = builtinOntologyService;
@@ -67,14 +67,14 @@ public class ProjectService {
 
     /**
      * The project property graph ({@code app:/projects#<name>/metadata}): the project's name,
-     * description, dates and IRI prefix. Not the metadata graph ({@code RdfContexts.CTX_META}),
+     * description, dates and IRI prefix. Not the metadata graph ({@code NamedGraphs.METADATA_GRAPH_IRI}),
      * which describes the data sources.
      */
     public IRI projectPropertyGraphCtx(String projectName, ValueFactory vf) {
         return vf.createIRI(RdfNamespaces.APP + "/projects#" + projectName + "/metadata");
     }
 
-    private final BuiltinOntologyService builtinOntologyService;
+    private final RicoOntologyGraphService builtinOntologyService;
 
     public void initEmptyProjectRepository(String name) {
         if (name == null || name.isBlank()) {

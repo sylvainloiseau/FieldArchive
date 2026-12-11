@@ -23,13 +23,13 @@ public class ProjectJsonFile<T> {
             .enable(SerializationFeature.INDENT_OUTPUT)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
-    private final ProjectsDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory projectsDirectory;
     private final String fileName;
     private final Class<T> type;
     private final Supplier<T> emptyValue;
     private volatile String lastWarning;
 
-    public ProjectJsonFile(ProjectsDirectory projectsDirectory, String fileName, Class<T> type, Supplier<T> emptyValue) {
+    public ProjectJsonFile(ApplicationConfigurationDirectory projectsDirectory, String fileName, Class<T> type, Supplier<T> emptyValue) {
         this.projectsDirectory = projectsDirectory;
         this.fileName = fileName;
         this.type = type;

@@ -22,7 +22,7 @@ import java.util.*;
 
 /**
  * Reads a matching configuration (bundled default, project file, imported file or API body)
- * into its full form, and compiles it into the runtime {@link MatchingConfiguration}.
+ * into its full form, and compiles it into the runtime {@link CompiledMatchingConfiguration}.
  *
  * <p>Accepted on read, so that the notebook's {@code ENTITY_EQUIVALENCES} loads unchanged:
  * a concept written as a bare array of predicates (shorthand for comparator {@code auto},
@@ -256,7 +256,7 @@ public final class MatchingConfigurationLoader {
     }
 
     /** Runtime form of a configuration that passed validation (no errors). */
-    public static MatchingConfiguration compile(MatchingConfigurationDto dto) {
+    public static CompiledMatchingConfiguration compile(MatchingConfigurationDto dto) {
         MatchingDefaultsDto d = dto.defaults;
         MatchingDefaults defaults = new MatchingDefaults(
                 orDefault(d.threshold, 0.75),
@@ -286,7 +286,7 @@ public final class MatchingConfigurationLoader {
                     Set.copyOf(g.requiredConcepts),
                     List.copyOf(concepts)));
         }
-        return new MatchingConfiguration(defaults, List.copyOf(groups), hash(dto), dto);
+        return new CompiledMatchingConfiguration(defaults, List.copyOf(groups), hash(dto), dto);
     }
 
     /** Deep copy through JSON. */

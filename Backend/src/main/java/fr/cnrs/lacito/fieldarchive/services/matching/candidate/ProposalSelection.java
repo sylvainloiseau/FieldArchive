@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.candidate;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.scoring.PairScore;
 
 import java.util.*;

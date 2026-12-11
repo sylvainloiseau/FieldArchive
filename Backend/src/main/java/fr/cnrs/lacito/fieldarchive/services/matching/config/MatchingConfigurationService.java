@@ -7,8 +7,8 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationEnvelopeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ValidationReportDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
-import fr.cnrs.lacito.fieldarchive.exception.InvalidConfigurationException;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.exception.InvalidMatchingConfigurationException;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
@@ -32,15 +32,15 @@ public class MatchingConfigurationService {
     public static final String FILE_NAME = "matching-configuration.json";
     public static final String DEFAULT_RESOURCE = "matching/default-matching-configuration.json";
 
-    private final ProjectsDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory projectsDirectory;
     private MatchingConfigurationDto defaultConfiguration;
 
     private String cachedProject;
     private FileTime cachedModified;
     private MatchingConfigurationDto cachedDto;
-    private MatchingConfiguration compiled;
+    private CompiledMatchingConfiguration compiled;
 
-    public MatchingConfigurationService(ProjectsDirectory projectsDirectory) {
+    public MatchingConfigurationService(ApplicationConfigurationDirectory projectsDirectory) {
         this.projectsDirectory = projectsDirectory;
     }
 
@@ -95,13 +95,13 @@ public class MatchingConfigurationService {
     /**
      * The configuration the algorithm uses.
      *
-     * @throws InvalidConfigurationException when the project configuration has errors
+     * @throws InvalidMatchingConfigurationException when the project configuration has errors
      */
-    public MatchingConfiguration effectiveConfiguration() {
+    public CompiledMatchingConfiguration effectiveConfiguration() {
         MatchingConfigurationDto dto = currentConfiguration();
         ValidationReportDto report = MatchingConfigurationValidator.validate(dto, null);
         if (report.hasErrors()) {
-            throw new InvalidConfigurationException(
+            throw new InvalidMatchingConfigurationException(
                     "The project's matching configuration has errors; fix them in the matching settings.", report);
         }
         String hash = MatchingConfigurationLoader.hash(dto);
@@ -113,7 +113,7 @@ public class MatchingConfigurationService {
     }
 
     public MatchingConfigurationEnvelopeDto envelope(MatchingConfigurationDto dto, ConfigurationOrigin origin,
-                                                     MatchingConfigurationValidator.DataContext data) {
+                                                     MatchingConfigurationValidator.ProjectVocabulary data) {
         MatchingConfigurationEnvelopeDto e = new MatchingConfigurationEnvelopeDto();
         e.configuration = dto;
         e.origin = origin;
@@ -126,12 +126,12 @@ public class MatchingConfigurationService {
     //  Writing
     // =========================
 
-    /** Validates and writes the project file. @throws InvalidConfigurationException on errors */
+    /** Validates and writes the project file. @throws InvalidMatchingConfigurationException on errors */
     public synchronized MatchingConfigurationDto save(MatchingConfigurationDto dto) {
         MatchingConfigurationDto normalized = MatchingConfigurationLoader.normalize(dto);
         ValidationReportDto report = MatchingConfigurationValidator.validate(normalized, null);
         if (report.hasErrors()) {
-            throw new InvalidConfigurationException("The configuration has errors and was not saved.", report);
+            throw new InvalidMatchingConfigurationException("The configuration has errors and was not saved.", report);
         }
         Path file = fileOf(currentProject());
         try {

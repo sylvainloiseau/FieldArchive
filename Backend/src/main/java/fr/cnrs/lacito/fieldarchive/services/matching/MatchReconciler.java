@@ -4,7 +4,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.LinkOrigin;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 
 import java.time.Instant;
@@ -24,11 +24,11 @@ import java.util.*;
  */
 public final class MatchReconciler {
 
-    public record Result(List<MatchLink> added, List<MatchLink> removed, boolean changed) {}
+    public record ReconciliationResult(List<MatchLink> added, List<MatchLink> removed, boolean changed) {}
 
     private MatchReconciler() {}
 
-    public static Result reconcile(MatchingFile file, MatchClusters clusters) {
+    public static ReconciliationResult reconcile(MatchingFile file, MatchClusters clusters) {
         List<MatchLink> added = new ArrayList<>();
         List<MatchLink> removed = new ArrayList<>();
         boolean changed = false;
@@ -36,7 +36,7 @@ public final class MatchReconciler {
         Map<String, MatchLink> byNodes = new HashMap<>();
         Map<EntityNode, EntityNodeDto> snapshots = new HashMap<>();
         for (MatchLink l : file.links) {
-            byNodes.put(MatchStore.nodePairKey(l), l);
+            byNodes.put(MatchingFileStore.nodePairKey(l), l);
             snapshots.put(EntityNode.of(l.entityA), l.entityA);
             snapshots.put(EntityNode.of(l.entityB), l.entityB);
         }
@@ -47,7 +47,7 @@ public final class MatchReconciler {
             MatchLink l = it.next();
             if (l.status == MatchStatus.INFERRED && !clusters.sameCluster(EntityNode.of(l.entityA), EntityNode.of(l.entityB))) {
                 it.remove();
-                byNodes.remove(MatchStore.nodePairKey(l));
+                byNodes.remove(MatchingFileStore.nodePairKey(l));
                 removed.add(l);
                 changed = true;
             }
@@ -62,22 +62,22 @@ public final class MatchReconciler {
                 for (int j = i + 1; j < nodes.size(); j++) {
                     EntityNode x = nodes.get(i), y = nodes.get(j);
                     if (x.dataSource().equals(y.dataSource()) || x.iri().equals(y.iri())) continue;
-                    MatchLink existing = byNodes.get(MatchStore.nodePairKey(x, y));
+                    MatchLink existing = byNodes.get(MatchingFileStore.nodePairKey(x, y));
                     if (existing != null && (existing.status.isConfirmed() || existing.status == MatchStatus.REJECTED)) continue;
                     List<String> steps = new ArrayList<>();
-                    for (MatchClusters.Step s : clusters.path(x, y)) steps.add(s.edgeId());
+                    for (MatchClusters.PathStep s : clusters.path(x, y)) steps.add(s.edgeId());
                     if (existing == null) {
                         MatchLink l = new MatchLink();
                         l.id = UUID.randomUUID().toString();
                         l.entityA = copy(snapshots.getOrDefault(x, x.toDto()));
                         l.entityB = copy(snapshots.getOrDefault(y, y.toDto()));
-                        MatchStore.canonicalize(l);
+                        MatchingFileStore.canonicalize(l);
                         l.status = MatchStatus.INFERRED;
                         l.origin = LinkOrigin.INFERENCE;
                         l.inferredFrom = steps;
                         l.decidedAt = now;
                         file.links.add(l);
-                        byNodes.put(MatchStore.nodePairKey(l), l);
+                        byNodes.put(MatchingFileStore.nodePairKey(l), l);
                         added.add(l);
                         changed = true;
                     } else if (existing.status == MatchStatus.PROPOSED) {
@@ -94,7 +94,7 @@ public final class MatchReconciler {
                 }
             }
         }
-        return new Result(added, removed, changed);
+        return new ReconciliationResult(added, removed, changed);
     }
 
     private static EntityNodeDto copy(EntityNodeDto n) {

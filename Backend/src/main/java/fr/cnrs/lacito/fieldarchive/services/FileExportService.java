@@ -1,8 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
-import fr.cnrs.lacito.fieldarchive.exceptions.ImportException;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
+import fr.cnrs.lacito.fieldarchive.exception.ImportException;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -15,10 +15,10 @@ import org.eclipse.rdf4j.rio.RDFWriter;
 import org.eclipse.rdf4j.rio.Rio;
 import org.springframework.stereotype.Service;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.MatchStore;
+import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFileStore;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -32,9 +32,9 @@ public class FileExportService {
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
     private final ProjectService projectService;
     private final DataSourceService dsService;
-    private final ProjectsDirectory projectsDirectory;
+    private final ApplicationConfigurationDirectory projectsDirectory;
 
-    public FileExportService(ProjectService projectService, DataSourceService dsService, ProjectsDirectory projectsDirectory) {
+    public FileExportService(ProjectService projectService, DataSourceService dsService, ApplicationConfigurationDirectory projectsDirectory) {
         this.projectService = projectService;
         this.dsService = dsService;
         this.projectsDirectory = projectsDirectory;
@@ -88,7 +88,7 @@ public class FileExportService {
 
         String projectName = projectService.readCurrentProject().name;
         IRI ctxInternal = dsService.internalDataSourceGraphIri();
-        IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
+        IRI ctxMeta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
         IRI projectPropertyGraph = projectService.projectPropertyGraphCtx(projectName, vf);
 
         try (RepositoryConnection conn = repo.getConnection()) {
@@ -102,7 +102,7 @@ public class FileExportService {
 
             try (RepositoryResult<Statement> statements =
                          conn.getStatements(null, null, null, false, ctxInternal, ctxMeta, projectPropertyGraph,
-                                 vf.createIRI(RdfContexts.CTX_MATCHING))) {
+                                 vf.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI))) {
                 for (Statement st : statements) {
                     writer.handleStatement(st); // keep context — this is a quad export
                 }
@@ -114,14 +114,14 @@ public class FileExportService {
             zip.closeEntry();
 
             // The natural-language query history lives next to the store, outside the RDF data.
-            Path history = projectsDirectory.getPublicPath().resolve(projectName).resolve(NlQueryHistoryService.FILE_NAME);
+            Path history = projectsDirectory.getPublicPath().resolve(projectName).resolve(QuestionHistoryService.FILE_NAME);
             if (Files.exists(history)) {
-                zip.putNextEntry(new ZipEntry(projectName + "/" + NlQueryHistoryService.FILE_NAME));
+                zip.putNextEntry(new ZipEntry(projectName + "/" + QuestionHistoryService.FILE_NAME));
                 zip.write(Files.readAllBytes(history));
                 zip.closeEntry();
             }
             // Data matching decisions and configuration, also next to the store
-            for (String name : List.of(MatchStore.FILE_NAME, MatchingConfigurationService.FILE_NAME)) {
+            for (String name : List.of(MatchingFileStore.FILE_NAME, MatchingConfigurationService.FILE_NAME)) {
                 Path file = projectsDirectory.getPublicPath().resolve(projectName).resolve(name);
                 if (Files.exists(file)) {
                     zip.putNextEntry(new ZipEntry(projectName + "/" + name));

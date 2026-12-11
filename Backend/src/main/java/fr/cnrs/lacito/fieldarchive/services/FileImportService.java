@@ -2,7 +2,7 @@ package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
-import fr.cnrs.lacito.fieldarchive.exceptions.ImportException;
+import fr.cnrs.lacito.fieldarchive.exception.ImportException;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
@@ -18,10 +18,10 @@ import org.springframework.stereotype.Service;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.core.ProjectOpenedEvent;
-import fr.cnrs.lacito.fieldarchive.services.matching.MatchStore;
+import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFileStore;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.InputStream;
@@ -39,14 +39,14 @@ public class FileImportService {
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
     private final ProjectService projectService;
     private final DataSourceService dsService;
-    private final BuiltinOntologyService builtinOntologyService; // ✅ pour recharger RICO après restauration
-    private final ProjectsDirectory projectsDirectory;
+    private final RicoOntologyGraphService builtinOntologyService; // ✅ pour recharger RICO après restauration
+    private final ApplicationConfigurationDirectory projectsDirectory;
     private final ApplicationEventPublisher events;
 
     public FileImportService(ProjectService projectService,
                              DataSourceService dsService,
-                             BuiltinOntologyService builtinOntologyService,
-                             ProjectsDirectory projectsDirectory,
+                             RicoOntologyGraphService builtinOntologyService,
+                             ApplicationConfigurationDirectory projectsDirectory,
                              ApplicationEventPublisher events
     ) {
         this.projectService = projectService;
@@ -130,11 +130,11 @@ public class FileImportService {
                     ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                     zip.transferTo(buffer);
                     trigContent = buffer.toByteArray();
-                } else if (entry.getName().endsWith("/" + NlQueryHistoryService.FILE_NAME)) {
+                } else if (entry.getName().endsWith("/" + QuestionHistoryService.FILE_NAME)) {
                     ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                     zip.transferTo(buffer);
                     historyContent = buffer.toByteArray();
-                } else if (entry.getName().endsWith("/" + MatchStore.FILE_NAME)
+                } else if (entry.getName().endsWith("/" + MatchingFileStore.FILE_NAME)
                         || entry.getName().endsWith("/" + MatchingConfigurationService.FILE_NAME)) {
                     ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                     zip.transferTo(buffer);
@@ -182,7 +182,7 @@ public class FileImportService {
         // 4) The natural-language query history, when the backup has one
         if (historyContent != null) {
             try {
-                Files.write(projectsDirectory.getPublicPath().resolve(projectName).resolve(NlQueryHistoryService.FILE_NAME),
+                Files.write(projectsDirectory.getPublicPath().resolve(projectName).resolve(QuestionHistoryService.FILE_NAME),
                         historyContent);
             } catch (Exception e) {
                 System.err.println("WARNING: could not restore the natural-language query history: " + e.getMessage());

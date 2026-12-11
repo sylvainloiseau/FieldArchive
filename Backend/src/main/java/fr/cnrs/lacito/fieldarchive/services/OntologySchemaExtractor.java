@@ -24,7 +24,7 @@ public final class OntologySchemaExtractor {
     private static final IRI OWL_ON_CLASS =
             VF.createIRI("http://www.w3.org/2002/07/owl#onClass");
 
-    private static final Map<String, DataTypeCategory> XSD_CATEGORY_MAP = buildXsdMap();
+    private static final Map<String, DatatypeCategory> XSD_CATEGORY_MAP = buildXsdMap();
 
     private OntologySchemaExtractor() {}
 
@@ -272,25 +272,25 @@ public final class OntologySchemaExtractor {
 
     private static void applyDatatypeInfo(OntologyPropertyDto dto, IRI range) {
         if (range == null) {
-            dto.setDatatypeCategory(DataTypeCategory.LITERAL);
+            dto.setDatatypeCategory(DatatypeCategory.LITERAL);
             return;
         }
         String uri = range.stringValue();
 
         if (uri.equals(RDF.LANGSTRING.stringValue())) {
-            dto.setDatatypeCategory(DataTypeCategory.STRING);
+            dto.setDatatypeCategory(DatatypeCategory.STRING);
             dto.setLanguage("*");
             dto.setDatatypeIri(uri);
             return;
         }
         if (uri.equals(RDFS.LITERAL.stringValue())) {
-            dto.setDatatypeCategory(DataTypeCategory.LITERAL);
+            dto.setDatatypeCategory(DatatypeCategory.LITERAL);
             dto.setDatatypeIri(uri);
             return;
         }
 
         dto.setDatatypeIri(uri);
-        dto.setDatatypeCategory(XSD_CATEGORY_MAP.getOrDefault(uri, DataTypeCategory.LITERAL));
+        dto.setDatatypeCategory(XSD_CATEGORY_MAP.getOrDefault(uri, DatatypeCategory.LITERAL));
     }
 
     private static boolean isDatatype(IRI range) {
@@ -300,26 +300,26 @@ public final class OntologySchemaExtractor {
                 || uri.equals(RDF.LANGSTRING.stringValue());
     }
 
-    private static Map<String, DataTypeCategory> buildXsdMap() {
-        Map<String, DataTypeCategory> map = new HashMap<>();
-        put(map, DataTypeCategory.STRING, "string");
-        put(map, DataTypeCategory.BOOLEAN, "boolean");
-        put(map, DataTypeCategory.INTEGER,
+    private static Map<String, DatatypeCategory> buildXsdMap() {
+        Map<String, DatatypeCategory> map = new HashMap<>();
+        put(map, DatatypeCategory.STRING, "string");
+        put(map, DatatypeCategory.BOOLEAN, "boolean");
+        put(map, DatatypeCategory.INTEGER,
                 "integer", "int", "long", "short", "byte",
                 "positiveInteger", "nonNegativeInteger", "negativeInteger", "nonPositiveInteger",
                 "unsignedInt", "unsignedLong", "unsignedShort", "unsignedByte");
-        put(map, DataTypeCategory.DECIMAL, "decimal");
-        put(map, DataTypeCategory.FLOAT, "float", "double");
-        put(map, DataTypeCategory.DATETIME,
+        put(map, DatatypeCategory.DECIMAL, "decimal");
+        put(map, DatatypeCategory.FLOAT, "float", "double");
+        put(map, DatatypeCategory.DATETIME,
                 "date", "time", "dateTime", "dateTimeStamp",
                 "gYear", "gMonth", "gDay", "gYearMonth", "gMonthDay",
                 "duration", "yearMonthDuration", "dayTimeDuration");
-        put(map, DataTypeCategory.BINARY, "hexBinary", "base64Binary");
-        put(map, DataTypeCategory.URI, "anyURI");
+        put(map, DatatypeCategory.BINARY, "hexBinary", "base64Binary");
+        put(map, DatatypeCategory.URI, "anyURI");
         return map;
     }
 
-    private static void put(Map<String, DataTypeCategory> map, DataTypeCategory category, String... localNames) {
+    private static void put(Map<String, DatatypeCategory> map, DatatypeCategory category, String... localNames) {
         for (String ln : localNames) map.put(XSD.NAMESPACE + ln, category);
     }
 

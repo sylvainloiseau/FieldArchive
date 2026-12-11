@@ -33,8 +33,8 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
     }
 
-    @ExceptionHandler(InvalidConfigurationException.class)
-    public ProblemDetail invalidConfiguration(InvalidConfigurationException ex) {
+    @ExceptionHandler(InvalidMatchingConfigurationException.class)
+    public ProblemDetail invalidConfiguration(InvalidMatchingConfigurationException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setProperty("validation", ex.getReport());
         return problem;

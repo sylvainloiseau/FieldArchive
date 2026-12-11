@@ -1,8 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.*;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryService;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionTranslationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,10 +13,10 @@ import java.util.List;
 @RequestMapping("/nl-query")
 public class NlQueryController {
 
-    private final NlQueryService service;
-    private final NlQueryHistoryService historyService;
+    private final QuestionTranslationService service;
+    private final QuestionHistoryService historyService;
 
-    public NlQueryController(NlQueryService service, NlQueryHistoryService historyService) {
+    public NlQueryController(QuestionTranslationService service, QuestionHistoryService historyService) {
         this.service = service;
         this.historyService = historyService;
     }

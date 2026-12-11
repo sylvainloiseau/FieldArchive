@@ -5,18 +5,18 @@ import java.util.List;
 
 /** Result of validating a matching configuration; errors block saving, warnings do not. */
 public class ValidationReportDto {
-    public List<Issue> errors = new ArrayList<>();
-    public List<Issue> warnings = new ArrayList<>();
+    public List<ValidationIssueDto> errors = new ArrayList<>();
+    public List<ValidationIssueDto> warnings = new ArrayList<>();
 
-    public static class Issue {
+    public static class ValidationIssueDto {
         /** Location in the configuration, e.g. {@code typeGroups[2].concepts.name.weight}. */
         public String path;
         public String code;
         public String message;
 
-        public Issue() {}
+        public ValidationIssueDto() {}
 
-        public Issue(String path, String code, String message) {
+        public ValidationIssueDto(String path, String code, String message) {
             this.path = path;
             this.code = code;
             this.message = message;
@@ -24,11 +24,11 @@ public class ValidationReportDto {
     }
 
     public void error(String path, String code, String message) {
-        errors.add(new Issue(path, code, message));
+        errors.add(new ValidationIssueDto(path, code, message));
     }
 
     public void warning(String path, String code, String message) {
-        warnings.add(new Issue(path, code, message));
+        warnings.add(new ValidationIssueDto(path, code, message));
     }
 
     public boolean hasErrors() {

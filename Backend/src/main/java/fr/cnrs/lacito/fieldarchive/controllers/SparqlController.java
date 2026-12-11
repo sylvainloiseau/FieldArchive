@@ -2,7 +2,7 @@ package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.SparqlRunRequest;
 import fr.cnrs.lacito.fieldarchive.services.SparqlService;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,9 +14,9 @@ import java.util.Map;
 public class SparqlController {
 
     private final SparqlService service;
-    private final NlQueryHistoryService historyService;
+    private final QuestionHistoryService historyService;
 
-    public SparqlController(SparqlService service, NlQueryHistoryService historyService) {
+    public SparqlController(SparqlService service, QuestionHistoryService historyService) {
         this.service = service;
         this.historyService = historyService;
     }

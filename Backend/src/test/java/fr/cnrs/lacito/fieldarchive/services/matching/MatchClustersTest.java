@@ -3,7 +3,7 @@ package fr.cnrs.lacito.fieldarchive.services.matching;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +36,7 @@ class MatchClustersTest {
         assertThat(c.clusterOf(a)).hasSize(4);                     // a, b@B, c, b@D
         assertThat(c.memberIn(a, "D")).contains(new EntityNode("D", "b"));
         assertThat(c.sameCluster(new EntityNode("A", "x"), new EntityNode("B", "y"))).isFalse();
-        assertThat(c.path(a, cc)).extracting(MatchClusters.Step::edgeId).containsExactly("1", "2");
+        assertThat(c.path(a, cc)).extracting(MatchClusters.PathStep::edgeId).containsExactly("1", "2");
         assertThat(c.sameEntity("a", "c")).isTrue();
     }
 

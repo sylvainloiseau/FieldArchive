@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * Checks a (normalised) configuration. Errors make it unusable and block saving; warnings
  * point at choices that are legal but probably not intended. Warnings about the project's
- * data need a {@link DataContext}; without one they are skipped.
+ * data need a {@link ProjectVocabulary}; without one they are skipped.
  */
 public final class MatchingConfigurationValidator {
 
@@ -20,7 +20,7 @@ public final class MatchingConfigurationValidator {
     private static final Pattern CONCEPT_KEY = Pattern.compile("^[A-Za-z][A-Za-z0-9_]*$");
 
     /** What the validator may know about the open project. Any method may return null (unknown). */
-    public interface DataContext {
+    public interface ProjectVocabulary {
         /** Types declared by the DefinedOntologies. */
         Set<String> definedTypes();
         /** Types used in the data graphs. */
@@ -33,7 +33,7 @@ public final class MatchingConfigurationValidator {
 
     private MatchingConfigurationValidator() {}
 
-    public static ValidationReportDto validate(MatchingConfigurationDto dto, DataContext data) {
+    public static ValidationReportDto validate(MatchingConfigurationDto dto, ProjectVocabulary data) {
         ValidationReportDto r = new ValidationReportDto();
         if (dto.formatVersion > MatchingConfigurationLoader.SUPPORTED_FORMAT_VERSION || dto.formatVersion < 1) {
             r.error("formatVersion", "UNSUPPORTED_VERSION",
@@ -89,7 +89,7 @@ public final class MatchingConfigurationValidator {
     }
 
     private static void validateGroup(TypeGroupDto g, String path, MatchingConfigurationDto dto,
-                                      ValidationReportDto r, DataContext data) {
+                                      ValidationReportDto r, ProjectVocabulary data) {
         if (g.id == null || !GROUP_ID.matcher(g.id).matches()) {
             r.error(path + ".id", "INVALID_ID", "The id must be lowercase letters, digits and dashes.");
         }
@@ -173,7 +173,7 @@ public final class MatchingConfigurationValidator {
 
     private static void validateOptions(ComparatorKind kind, Map<String, Object> options, String path, ValidationReportDto r) {
         for (Map.Entry<String, Object> o : options.entrySet()) {
-            ComparatorKind.OptionType type = kind.options().get(o.getKey());
+            ComparatorKind.ComparatorOptionType type = kind.options().get(o.getKey());
             if (type == null) {
                 r.error(path + "." + o.getKey(), "UNKNOWN_OPTION",
                         "The " + kind.jsonName() + " comparator has no option \"" + o.getKey() + "\".");

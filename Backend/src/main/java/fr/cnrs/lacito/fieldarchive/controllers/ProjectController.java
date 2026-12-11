@@ -7,7 +7,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.UpdateProjectRequest;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
-import fr.cnrs.lacito.fieldarchive.exceptions.ImportException;
+import fr.cnrs.lacito.fieldarchive.exception.ImportException;
 import fr.cnrs.lacito.fieldarchive.services.FileExportService;
 import fr.cnrs.lacito.fieldarchive.services.FileImportService;
 import fr.cnrs.lacito.fieldarchive.services.ProjectService;

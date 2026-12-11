@@ -1,8 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Rewrites the {@code owl:sameAs} graph ({@link RdfContexts#CTX_MATCHING}) from the clusters:
+ * Rewrites the {@code owl:sameAs} graph ({@link NamedGraphs#SAME_AS_GRAPH_IRI}) from the clusters:
  * for every two distinct IRIs of a cluster, both {@code x owl:sameAs y} and
  * {@code y owl:sameAs x}, so that a plain triple pattern finds every equivalent without
  * reasoning. Derived data: it does not publish a data change event.
@@ -28,7 +28,7 @@ public class SameAsGraphWriter {
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
 
     public static IRI graph() {
-        return vf.createIRI(RdfContexts.CTX_MATCHING);
+        return vf.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
     }
 
     /** @return the number of triples written */

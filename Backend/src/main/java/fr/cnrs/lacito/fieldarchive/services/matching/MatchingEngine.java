@@ -5,9 +5,9 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
 import fr.cnrs.lacito.fieldarchive.services.matching.candidate.CandidateGenerator;
 import fr.cnrs.lacito.fieldarchive.services.matching.candidate.MatchingExclusions;
 import fr.cnrs.lacito.fieldarchive.services.matching.candidate.ProposalSelection;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.DataSourcePair;
+import fr.cnrs.lacito.fieldarchive.services.matching.SourcePair;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.EntityProfiles;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.TypeGroupResolver;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.ValueResolver;
@@ -31,14 +31,14 @@ public final class MatchingEngine {
     public static final int ALGORITHM_VERSION = 1;
 
     /** @param scores every scored candidate (for the preview's histogram) */
-    public record Result(List<PairScore> proposals, List<PairScore> scores, MatchingRunSummaryDto summary) {}
+    public record MatchingEngineResult(List<PairScore> proposals, List<PairScore> scores, MatchingRunSummaryDto summary) {}
 
-    private final MatchingConfiguration configuration;
+    private final CompiledMatchingConfiguration configuration;
     private final TypeGroupResolver types;
     private final ValueResolver values;
     private final ComparatorRegistry comparators = new ComparatorRegistry();
 
-    public MatchingEngine(MatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes,
+    public MatchingEngine(CompiledMatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes,
                           ValueResolver values) {
         this.configuration = configuration;
         this.types = new TypeGroupResolver(configuration, expandWithSubtypes);
@@ -57,7 +57,7 @@ public final class MatchingEngine {
      * @param first  profiles of {@code pair.first()}
      * @param second profiles of {@code pair.second()}
      */
-    public Result run(DataSourcePair pair, EntityProfiles first, EntityProfiles second,
+    public MatchingEngineResult run(SourcePair pair, EntityProfiles first, EntityProfiles second,
                       Collection<? extends MatchLink> links, MatchClusters clusters, int identicalIriCount) {
         MatchingRunSummaryDto summary = new MatchingRunSummaryDto();
         summary.dataSourceShortNameA = pair.first();
@@ -85,6 +85,6 @@ public final class MatchingEngine {
                 proposable, configuration.defaults().maxProposalsPerEntity());
         summary.proposalCount = proposals.size();
         for (PairScore p : proposals) summary.proposalCountByTypeGroupId.merge(p.group().id(), 1, Integer::sum);
-        return new Result(proposals, scores, summary);
+        return new MatchingEngineResult(proposals, scores, summary);
     }
 }

@@ -92,18 +92,18 @@ public final class TextNormalizer {
      * original character it comes from — so that a regex matched on the folded text can
      * extract the original, case- and accent-preserving substring.
      */
-    public static final class Mapped {
+    public static final class FoldedText {
         public final String original;
         public final String folded;
         private final int[] origStart;
 
-        private Mapped(String original, String folded, int[] origStart) {
+        private FoldedText(String original, String folded, int[] origStart) {
             this.original = original;
             this.folded = folded;
             this.origStart = origStart;
         }
 
-        public static Mapped of(String original) {
+        public static FoldedText of(String original) {
             StringBuilder sb = new StringBuilder();
             List<Integer> idx = new ArrayList<>();
             for (int i = 0; i < original.length(); i++) {
@@ -116,7 +116,7 @@ public final class TextNormalizer {
             int[] arr = new int[idx.size() + 1];
             for (int i = 0; i < idx.size(); i++) arr[i] = idx.get(i);
             arr[idx.size()] = original.length();
-            return new Mapped(original, sb.toString(), arr);
+            return new FoldedText(original, sb.toString(), arr);
         }
 
         /** Original substring corresponding to folded[start, end). */

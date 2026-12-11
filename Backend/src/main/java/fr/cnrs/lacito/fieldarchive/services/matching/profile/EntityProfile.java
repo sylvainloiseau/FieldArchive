@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConcept;
 import fr.cnrs.lacito.fieldarchive.services.matching.scoring.ComparableValue;
 import org.eclipse.rdf4j.model.Value;

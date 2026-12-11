@@ -2,7 +2,7 @@ package fr.cnrs.lacito.fieldarchive.services.importer;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.CreateExternalDataSourceRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceDto;
@@ -136,7 +136,7 @@ class DataSourceImportTest {
         // Nothing outside the source graph and the metadata graph
         try (RepositoryConnection conn = repo.getConnection()) {
             assertThat(conn.getContextIDs().stream().map(Resource::stringValue).toList())
-                    .containsExactlyInAnyOrder(ds.graphIri, RdfContexts.CTX_META,
+                    .containsExactlyInAnyOrder(ds.graphIri, NamedGraphs.METADATA_GRAPH_IRI,
                             RdfNamespaces.APP + "/projects#" + PROJECT + "/metadata");
         }
 
@@ -175,7 +175,7 @@ class DataSourceImportTest {
         assertThatThrownBy(() -> service.getDataSource("lameta-src")).isInstanceOf(NotFoundException.class);
         IRI ds = vf.createIRI(RdfNamespaces.APP + "/datasource/lameta-src");
         try (RepositoryConnection conn = repo.getConnection()) {
-            IRI meta = vf.createIRI(RdfContexts.CTX_META);
+            IRI meta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
             assertThat(conn.hasStatement(ds, null, null, false, meta)).isFalse();
             assertThat(conn.hasStatement(null, null, ds, false, meta)).isFalse();
         }
@@ -282,7 +282,7 @@ class DataSourceImportTest {
         service.createExternalDataSource(req, null);
         IRI ds = vf.createIRI(RdfNamespaces.APP + "/datasource/gramps");
         IRI tool = vf.createIRI(RdfNamespaces.APP, "sourceTool");
-        IRI meta = vf.createIRI(RdfContexts.CTX_META);
+        IRI meta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
 
         // Written by the former form
         try (RepositoryConnection conn = repo.getConnection()) {

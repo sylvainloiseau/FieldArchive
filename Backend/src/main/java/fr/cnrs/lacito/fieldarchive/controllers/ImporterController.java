@@ -36,7 +36,7 @@ public class ImporterController {
         return toDto(registry.rescan());
     }
 
-    private static ImporterCatalogDto toDto(ImporterRegistry.Snapshot snapshot) {
+    private static ImporterCatalogDto toDto(ImporterRegistry.ImporterCatalog snapshot) {
         return new ImporterCatalogDto(
                 snapshot.importers().stream().map(ImporterController::toDto).toList(),
                 snapshot.problems().stream().map(p -> new PluginProblemDto(p.location(), p.message(), p.error())).toList(),

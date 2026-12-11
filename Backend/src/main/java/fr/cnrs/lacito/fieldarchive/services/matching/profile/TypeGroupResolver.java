@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.TypeGroup;
 
 import java.util.*;
@@ -22,7 +22,7 @@ import java.util.function.Function;
  */
 public final class TypeGroupResolver {
 
-    private final MatchingConfiguration configuration;
+    private final CompiledMatchingConfiguration configuration;
     private final Map<TypeGroup, Set<String>> expandedTypes = new LinkedHashMap<>();
     private final Map<Set<String>, List<TypeGroup>> groupsCache = new HashMap<>();
     private final Map<Set<String>, List<TypeGroup>> primaryCache = new HashMap<>();
@@ -31,7 +31,7 @@ public final class TypeGroupResolver {
      * @param expandWithSubtypes a type → the type plus its transitive subclasses
      *                           ({@code OntologyService::expandWithSubtypes})
      */
-    public TypeGroupResolver(MatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes) {
+    public TypeGroupResolver(CompiledMatchingConfiguration configuration, Function<String, Set<String>> expandWithSubtypes) {
         this.configuration = configuration;
         for (TypeGroup g : configuration.groups()) {
             Set<String> types = new LinkedHashSet<>();

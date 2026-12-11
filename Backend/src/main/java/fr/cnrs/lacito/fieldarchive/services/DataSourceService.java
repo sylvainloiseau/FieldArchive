@@ -3,22 +3,22 @@ package fr.cnrs.lacito.fieldarchive.services;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
-import fr.cnrs.lacito.fieldarchive.services.importer.GraphReplacingSink;
+import fr.cnrs.lacito.fieldarchive.services.importer.SourceGraphInserter;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImportInput;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImportSettings;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImportWarningCollector;
 import fr.cnrs.lacito.fieldarchive.services.importer.Importer;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterOrigin;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry.Resolution;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry.Status;
+import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry.ImporterResolution;
+import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry.ImporterResolutionStatus;
 import fr.cnrs.lacito.ricimporterplugin.OptionDescriptor;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,7 +58,7 @@ public class DataSourceService {
 
     // --- Helpers IRI ---
     private IRI metaCtx() {
-        return vf.createIRI(RdfContexts.CTX_META);
+        return vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
     }
 
     private IRI dsIri(String shortName) {
@@ -194,7 +194,7 @@ public class DataSourceService {
             // Démarrer une transaction RDF
             conn.begin();
 
-            // Métadonnées (dans CTX_META)
+            // Métadonnées (dans METADATA_GRAPH_IRI)
             // ===== Métadonnées de la source =====
             // Dire que c’est une source interne
             conn.add(ds, RDF.TYPE, typeInternalDataSource(), ctxMeta);
@@ -336,7 +336,7 @@ public class DataSourceService {
         dto.sourceLocation = getLiteral(conn, ds, pSourceLocation(), ctxMeta);
 
         if (dto.kind == DataSourceKind.EXTERNAL) {
-            Resolution importer = importers.resolve(dto.storedImporterValue);
+            ImporterResolution importer = importers.resolve(dto.storedImporterValue);
             dto.importerId = importer.id();
             dto.importerStatus = importer.status().name();
             dto.importerOptions = readOptions(conn, ds, ctxMeta);
@@ -470,7 +470,7 @@ public class DataSourceService {
         IRI ctxMeta = metaCtx();
         IRI ds = dsIri(req.getShortName());
         IRI ctxGraph = graphCtx(req.getShortName());
-        Resolution importer = importers.resolve(requestedImporterId(req.getImporterId(), null));
+        ImporterResolution importer = importers.resolve(requestedImporterId(req.getImporterId(), null));
         String sourceLocation = normalizeFileLocation(req.getSourceLocation());
 
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
@@ -494,7 +494,7 @@ public class DataSourceService {
             conn.add(ds, pSourceType(), vf.createLiteral(DataSourceKind.EXTERNAL.storedValue()), ctxMeta);
             conn.add(ds, pEditable(), vf.createLiteral(false), ctxMeta);
             conn.add(ds, pSourceTool(), vf.createLiteral(importer.id()), ctxMeta);
-            if (importer.status() == Status.PLUGIN) {
+            if (importer.status() == ImporterResolutionStatus.PLUGIN) {
                 writeOptions(conn, ds, cleanOptions(req.getImporterOptions(), importer.importer()), ctxMeta);
                 replaceLiteral(conn, ds, pImportBaseIri(), blankToNull(req.getImportBaseIri()), ctxMeta);
             }
@@ -593,15 +593,15 @@ public class DataSourceService {
 
             // The importer: the one chosen in the form, else the recorded one
             String storedImporter = getLiteral(conn, ds, pSourceTool(), ctxMeta);
-            Resolution resolution = importers.resolve(req.importer() != null ? req.importer() : storedImporter);
-            if (resolution.status() == Status.MISSING) {
+            ImporterResolution resolution = importers.resolve(req.importer() != null ? req.importer() : storedImporter);
+            if (resolution.status() == ImporterResolutionStatus.MISSING) {
                 Path userDir = importers.snapshot().userDirectory();
                 throw new ConflictException("No plugin for this data source: \"" + resolution.rawValue() + "\". "
                         + "Put the plugin in " + (userDir != null ? userDir : "the plugin directory")
                         + " or turn the value to raw RDF.");
             }
             Importer importer = resolution.importer();
-            boolean plugin = resolution.status() == Status.PLUGIN;
+            boolean plugin = resolution.status() == ImporterResolutionStatus.PLUGIN;
 
             // The input: an upload (RDF files only), else a path on this machine
             MultipartFile upload = req.upload() != null && !req.upload().isEmpty() ? req.upload() : null;
@@ -657,7 +657,7 @@ public class DataSourceService {
                                    boolean plugin, ImportInput input, ImportSettings settings, String newLocation) {
         conn.begin();
         try {
-            GraphReplacingSink sink = new GraphReplacingSink(conn, ctxGraph);
+            SourceGraphInserter sink = new SourceGraphInserter(conn, ctxGraph);
             List<String> warnings;
             try (ImportWarningCollector collector = ImportWarningCollector.start()) {
                 conn.clear(ctxGraph);
@@ -723,8 +723,8 @@ public class DataSourceService {
      * is refused, unless it is the value already stored (a source whose plugin is missing).
      */
     private String requestedImporterId(String requested, String stored) {
-        Resolution resolution = importers.resolve(requested);
-        if (resolution.status() == Status.MISSING
+        ImporterResolution resolution = importers.resolve(requested);
+        if (resolution.status() == ImporterResolutionStatus.MISSING
                 && (stored == null || !requested.trim().equalsIgnoreCase(stored.trim()))) {
             throw new BadRequestException("Unknown importer: " + requested);
         }
@@ -808,12 +808,12 @@ public class DataSourceService {
     }
 
     /**
-     * The descriptor (subject in {@code CTX_META}) of the project's internal data source, found by
+     * The descriptor (subject in {@code METADATA_GRAPH_IRI}) of the project's internal data source, found by
      * its kind ({@code app:sourceType "internal"}); null when the project has none yet. Never derive
      * it from the project name: a renamed project keeps the internal source it was created with.
      */
     public static IRI internalDataSourceDescriptor(RepositoryConnection conn) {
-        IRI ctxMeta = vf.createIRI(RdfContexts.CTX_META);
+        IRI ctxMeta = vf.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
         IRI sourceType = vf.createIRI(RdfNamespaces.APP, "sourceType");
         try (var statements = conn.getStatements(null, sourceType,
                 vf.createLiteral(DataSourceKind.INTERNAL.storedValue()), false, ctxMeta)) {

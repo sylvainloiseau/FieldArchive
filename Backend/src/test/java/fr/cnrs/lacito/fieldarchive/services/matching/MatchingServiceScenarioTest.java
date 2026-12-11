@@ -2,7 +2,7 @@ package fr.cnrs.lacito.fieldarchive.services.matching;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLinkDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingDtos.*;
@@ -10,7 +10,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.sail.SailRepository;
@@ -63,23 +63,23 @@ class MatchingServiceScenarioTest {
         }
         ProjectContext.set(repo, PROJECT);
 
-        ProjectsDirectory projects = new ProjectsDirectory() {
+        ApplicationConfigurationDirectory projects = new ApplicationConfigurationDirectory() {
             @Override
             public Path getPublicPath() {
                 return dataDir;
             }
         };
         Path projectDir = Files.createDirectories(dataDir.resolve(PROJECT));
-        for (String[] f : new String[][]{{"fixture-decisions.json", MatchStore.FILE_NAME},
+        for (String[] f : new String[][]{{"fixture-decisions.json", MatchingFileStore.FILE_NAME},
                 {"fixture-configuration.json", MatchingConfigurationService.FILE_NAME}}) {
             try (InputStream in = getClass().getResourceAsStream("/matching/" + f[0])) {
                 Files.copy(in, projectDir.resolve(f[1]));
             }
         }
-        DataSourceCatalog catalog = new DataSourceCatalog();
+        DataSourceDescriptorReader catalog = new DataSourceDescriptorReader();
         identicalIriFinder = new IdenticalIriFinder(catalog);
         configurationService = new MatchingConfigurationService(projects);
-        service = new MatchingService(new MatchStore(projects), configurationService, catalog, identicalIriFinder,
+        service = new MatchingService(new MatchingFileStore(projects), configurationService, catalog, identicalIriFinder,
                 new SameAsGraphWriter(), ontologyService);
     }
 
@@ -125,7 +125,7 @@ class MatchingServiceScenarioTest {
 
     long sameAsTriples() {
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            return conn.size(SimpleValueFactory.getInstance().createIRI(RdfContexts.CTX_MATCHING));
+            return conn.size(SimpleValueFactory.getInstance().createIRI(NamedGraphs.SAME_AS_GRAPH_IRI));
         }
     }
 

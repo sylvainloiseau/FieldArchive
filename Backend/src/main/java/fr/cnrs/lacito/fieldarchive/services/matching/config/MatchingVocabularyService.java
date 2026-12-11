@@ -12,8 +12,8 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingDtos.*;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
-import fr.cnrs.lacito.fieldarchive.services.matching.DataSourceCatalog;
-import fr.cnrs.lacito.fieldarchive.services.matching.MatchStore;
+import fr.cnrs.lacito.fieldarchive.services.matching.DataSourceDescriptorReader;
+import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFileStore;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Value;
@@ -43,15 +43,15 @@ public class MatchingVocabularyService {
             XSD.NON_NEGATIVE_INTEGER.stringValue(), XSD.POSITIVE_INTEGER.stringValue(), XSD.SHORT.stringValue());
 
     private final OntologyService ontologyService;
-    private final DataSourceCatalog catalog;
-    private final MatchStore store;
+    private final DataSourceDescriptorReader catalog;
+    private final MatchingFileStore store;
     private final MatchingConfigurationService configurationService;
 
     private Set<String> usedTypesCache;
     private Set<String> usedPredicatesCache;
     private String cacheProject;
 
-    public MatchingVocabularyService(OntologyService ontologyService, DataSourceCatalog catalog, MatchStore store,
+    public MatchingVocabularyService(OntologyService ontologyService, DataSourceDescriptorReader catalog, MatchingFileStore store,
                                      MatchingConfigurationService configurationService) {
         this.ontologyService = ontologyService;
         this.catalog = catalog;
@@ -69,7 +69,7 @@ public class MatchingVocabularyService {
     //  Validation context
     // =========================
 
-    public MatchingConfigurationValidator.DataContext dataContext() {
+    public MatchingConfigurationValidator.ProjectVocabulary dataContext() {
         if (!ProjectContext.isOpen()) return null;
         Set<String> defined = definedTypes().keySet();
         Set<String> usedTypes = usedTypes();
@@ -78,7 +78,7 @@ public class MatchingVocabularyService {
         for (MatchLink l : store.read(ProjectContext.getProjectName()).links) {
             if (l.typeGroupId != null) referenced.add(l.typeGroupId);
         }
-        return new MatchingConfigurationValidator.DataContext() {
+        return new MatchingConfigurationValidator.ProjectVocabulary() {
             public Set<String> definedTypes() { return defined; }
             public Set<String> usedTypes() { return usedTypes; }
             public Set<String> usedPredicates() { return usedPredicates; }
@@ -101,7 +101,7 @@ public class MatchingVocabularyService {
         if (usedTypesCache != null && Objects.equals(project, cacheProject)) return;
         Set<String> types = new HashSet<>(), predicates = new HashSet<>();
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            for (DataSourceCatalog.DataSourceInfo s : catalog.list()) {
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 String g = s.graph().stringValue();
                 for (BindingSet bs : select(conn, "SELECT DISTINCT ?t WHERE { GRAPH <" + g + "> { ?s a ?t } }")) {
                     types.add(bs.getValue("t").stringValue());
@@ -134,7 +134,7 @@ public class MatchingVocabularyService {
             out.put(iri, t);
         });
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            for (DataSourceCatalog.DataSourceInfo s : catalog.list()) {
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 String q = "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { GRAPH <" + s.graph().stringValue()
                         + "> { ?s a ?t } FILTER(isIRI(?t)) } GROUP BY ?t";
                 for (BindingSet bs : select(conn, q)) {
@@ -181,7 +181,7 @@ public class MatchingVocabularyService {
 
         if (!types.isEmpty()) {
             try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-                for (DataSourceCatalog.DataSourceInfo s : catalog.list()) {
+                for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                     String q = "SELECT ?s ?p ?o WHERE { GRAPH <" + s.graph().stringValue() + "> { ?s a ?t . VALUES ?t { "
                             + values(types) + "} ?s ?p ?o } } LIMIT " + MAX_ROWS;
                     Map<String, Set<String>> subjects = new HashMap<>();
@@ -274,7 +274,7 @@ public class MatchingVocabularyService {
         Set<String> types = expandTypes(request.group.equivalentTypes, prefixes, subclasses);
         GroupCoverageDto out = new GroupCoverageDto();
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            for (DataSourceCatalog.DataSourceInfo s : catalog.list()) {
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) {
                 SourceCoverageDto sc = new SourceCoverageDto();
                 sc.dataSourceShortName = s.shortName();
                 String g = s.graph().stringValue();

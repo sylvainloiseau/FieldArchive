@@ -2,8 +2,8 @@ package fr.cnrs.lacito.fieldarchive.services.matching.candidate;
 
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.DataSourcePair;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.SourcePair;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.EntityProfile;
 
@@ -22,19 +22,19 @@ import java.util.*;
  */
 public final class MatchingExclusions {
 
-    public enum Reason { ALREADY_MATCHED, IDENTICAL_IRI, REJECTED, INVARIANT }
+    public enum ExclusionReason { ALREADY_MATCHED, IDENTICAL_IRI, REJECTED, INVARIANT }
 
-    private final DataSourcePair pair;
+    private final SourcePair pair;
     private final MatchClusters clusters;
     private final Set<String> rejectedPairs = new HashSet<>();
     private final List<MatchLink> rejectedLinks = new ArrayList<>();
 
-    private MatchingExclusions(DataSourcePair pair, MatchClusters clusters) {
+    private MatchingExclusions(SourcePair pair, MatchClusters clusters) {
         this.pair = pair;
         this.clusters = clusters;
     }
 
-    public static MatchingExclusions forPair(DataSourcePair pair, Collection<? extends MatchLink> links, MatchClusters clusters) {
+    public static MatchingExclusions forPair(SourcePair pair, Collection<? extends MatchLink> links, MatchClusters clusters) {
         MatchingExclusions e = new MatchingExclusions(pair, clusters);
         for (MatchLink l : links) {
             if (l.status != MatchStatus.REJECTED) continue;
@@ -52,17 +52,17 @@ public final class MatchingExclusions {
     }
 
     /** Rules 2–4 for a ({@code a} from the first source, {@code b} from the second). */
-    public Optional<Reason> reasonFor(EntityProfile a, EntityProfile b) {
-        if (a.iri().equals(b.iri())) return Optional.of(Reason.IDENTICAL_IRI);
-        if (rejectedPairs.contains(a.iri() + "\u0000" + b.iri())) return Optional.of(Reason.REJECTED);
+    public Optional<ExclusionReason> reasonFor(EntityProfile a, EntityProfile b) {
+        if (a.iri().equals(b.iri())) return Optional.of(ExclusionReason.IDENTICAL_IRI);
+        if (rejectedPairs.contains(a.iri() + "\u0000" + b.iri())) return Optional.of(ExclusionReason.REJECTED);
         EntityNode na = a.node(), nb = b.node();
         if (clusters.clusterOf(na).size() > 1 || clusters.clusterOf(nb).size() > 1) {
-            if (!clusters.mergeViolations(na, nb, rejectedLinks, null).isEmpty()) return Optional.of(Reason.INVARIANT);
+            if (!clusters.mergeViolations(na, nb, rejectedLinks, null).isEmpty()) return Optional.of(ExclusionReason.INVARIANT);
         }
         return Optional.empty();
     }
 
-    public DataSourcePair pair() {
+    public SourcePair pair() {
         return pair;
     }
 }

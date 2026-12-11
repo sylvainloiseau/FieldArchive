@@ -5,7 +5,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
@@ -431,7 +431,7 @@ public class RdfEntityService {
             // de-dupe (type, source) pairs in case the same type is asserted in multiple graphs
             Map<String, EntityTypeDto> typesByKey = new LinkedHashMap<>();
 
-            IRI ctxMatching = vf.createIRI(RdfContexts.CTX_MATCHING);
+            IRI ctxMatching = vf.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
             try (var stmts = conn.getStatements(subject, null, null)) {
                 while (stmts.hasNext()) {
                     Statement st = stmts.next();
@@ -516,8 +516,8 @@ public class RdfEntityService {
             while (st.hasNext()) graphs.add(st.next().getContext());
         }
         for (Resource g : graphs) {
-            if (!(g instanceof IRI gi) || gi.stringValue().equals(RdfContexts.CTX_MATCHING)
-                    || gi.stringValue().equals(RdfContexts.CTX_META)) continue;
+            if (!(g instanceof IRI gi) || gi.stringValue().equals(NamedGraphs.SAME_AS_GRAPH_IRI)
+                    || gi.stringValue().equals(NamedGraphs.METADATA_GRAPH_IRI)) continue;
             String name = shortNameCache.computeIfAbsent(g, c -> dsService.getShortNameByGraph((IRI) c));
             if (name != null && !s.dataSourceShortNames.contains(name)) s.dataSourceShortNames.add(name);
         }
@@ -694,7 +694,7 @@ public class RdfEntityService {
         }
         String sparql = "SELECT ?s ?label WHERE { VALUES ?p { " + values + "} "
                 + "GRAPH ?g { ?s ?p ?label } FILTER(isLiteral(?label) && isIRI(?s)) "
-                + "FILTER(?g != <" + RdfContexts.CTX_META + "> && ?g != <" + RdfContexts.CTX_ONTO_RICO + ">) "
+                + "FILTER(?g != <" + NamedGraphs.METADATA_GRAPH_IRI + "> && ?g != <" + NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI + ">) "
                 + "FILTER(!STRSTARTS(STR(?g), \"" + RdfNamespaces.APP + "/projects#\")) "
                 + typeFilter + " } LIMIT 50000";
 
@@ -732,7 +732,7 @@ public class RdfEntityService {
                     try (var st = conn.getStatements(s, null, null)) {
                         while (st.hasNext() && m.dataSourceShortName == null) {
                             Resource ctx = st.next().getContext();
-                            if (ctx instanceof IRI g && !g.stringValue().equals(RdfContexts.CTX_META)) {
+                            if (ctx instanceof IRI g && !g.stringValue().equals(NamedGraphs.METADATA_GRAPH_IRI)) {
                                 m.dataSourceShortName = dsService.getShortNameByGraph(g);
                             }
                         }
@@ -760,7 +760,7 @@ public class RdfEntityService {
                 try (var st = conn.getStatements(subject, null, null)) {
                     while (st.hasNext() && m.dataSourceShortName == null) {
                         Resource ctx = st.next().getContext();
-                        if (ctx instanceof IRI g && !g.stringValue().equals(RdfContexts.CTX_META)) {
+                        if (ctx instanceof IRI g && !g.stringValue().equals(NamedGraphs.METADATA_GRAPH_IRI)) {
                             m.dataSourceShortName = dsService.getShortNameByGraph(g);
                         }
                     }

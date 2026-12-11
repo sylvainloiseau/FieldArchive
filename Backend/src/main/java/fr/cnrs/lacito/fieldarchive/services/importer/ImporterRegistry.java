@@ -1,7 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.importer;
 
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginDirectory;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.ScanResult;
+import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginScanResult;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,10 +38,10 @@ public class ImporterRegistry {
     /** Old {@code app:sourceTool} value meaning "an RDF file", from the former form. */
     private static final String LEGACY_RDF_FILE = "other";
 
-    public enum Status { RDF_FILE, PLUGIN, MISSING }
+    public enum ImporterResolutionStatus { RDF_FILE, PLUGIN, MISSING }
 
     /** How a stored {@code app:sourceTool} value resolves; {@code importer} is null when MISSING. */
-    public record Resolution(Status status, Importer importer, String rawValue) {
+    public record ImporterResolution(ImporterResolutionStatus status, Importer importer, String rawValue) {
         /** The id to store and show: the importer's, or the unknown raw value. */
         public String id() {
             return importer != null ? importer.id() : rawValue;
@@ -49,7 +49,7 @@ public class ImporterRegistry {
     }
 
     /** One immutable state of the registry. */
-    public record Snapshot(List<Importer> importers, List<PluginProblem> problems, Path bundledDirectory,
+    public record ImporterCatalog(List<Importer> importers, List<PluginProblem> problems, Path bundledDirectory,
                            Path userDirectory) {
     }
 
@@ -59,7 +59,7 @@ public class ImporterRegistry {
     /** Imports hold the read lock, so that a rescan never closes a class loader in use. */
     private final ReadWriteLock lock = new ReentrantReadWriteLock();
 
-    private volatile Snapshot snapshot;
+    private volatile ImporterCatalog snapshot;
     private List<URLClassLoader> loaders = List.of();
 
     @Autowired
@@ -105,15 +105,15 @@ public class ImporterRegistry {
     }
 
     /** Scans the directories again; the importers of the previous scan are discarded. */
-    public Snapshot rescan() {
-        ScanResult result = new ImporterPluginScanner(ImporterRegistry.class.getClassLoader()).scan(List.of(
+    public ImporterCatalog rescan() {
+        PluginScanResult result = new ImporterPluginScanner(ImporterRegistry.class.getClassLoader()).scan(List.of(
                 new PluginDirectory(bundledDirectory, ImporterOrigin.BUNDLED),
                 new PluginDirectory(userDirectory, ImporterOrigin.USER)));
 
         List<Importer> importers = new ArrayList<>(result.plugins());
         importers.sort(Comparator.comparing(i -> i.label().toLowerCase(Locale.ROOT)));
         importers.add(rdfFileImporter);
-        Snapshot next = new Snapshot(List.copyOf(importers), result.problems(), bundledDirectory, userDirectory);
+        ImporterCatalog next = new ImporterCatalog(List.copyOf(importers), result.problems(), bundledDirectory, userDirectory);
 
         lock.writeLock().lock();
         try {
@@ -131,7 +131,7 @@ public class ImporterRegistry {
         return next;
     }
 
-    public Snapshot snapshot() {
+    public ImporterCatalog snapshot() {
         return snapshot;
     }
 
@@ -151,14 +151,14 @@ public class ImporterRegistry {
      * {@code Other} mean an RDF file; a plugin name (any case) that plugin; anything else
      * (Tropy, Gramps, an uninstalled plugin) a missing importer.
      */
-    public Resolution resolve(String stored) {
+    public ImporterResolution resolve(String stored) {
         String value = stored == null ? "" : stored.trim();
         if (value.isEmpty() || value.equalsIgnoreCase(LEGACY_RDF_FILE) || value.equalsIgnoreCase(RdfFileImporter.ID)) {
-            return new Resolution(Status.RDF_FILE, rdfFileImporter, value);
+            return new ImporterResolution(ImporterResolutionStatus.RDF_FILE, rdfFileImporter, value);
         }
         return find(value)
-                .map(i -> new Resolution(Status.PLUGIN, i, value))
-                .orElseGet(() -> new Resolution(Status.MISSING, null, value));
+                .map(i -> new ImporterResolution(ImporterResolutionStatus.PLUGIN, i, value))
+                .orElseGet(() -> new ImporterResolution(ImporterResolutionStatus.MISSING, null, value));
     }
 
     /** Runs {@code work} (an import) while no rescan can close the plugins' class loaders. */

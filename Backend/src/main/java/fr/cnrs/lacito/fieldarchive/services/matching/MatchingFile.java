@@ -13,7 +13,7 @@ public class MatchingFile {
     public int formatVersion = 1;
     /** Last time a confirmed link was undone, rejected or removed: pairs run before are stale. */
     public String confirmedLinksRevokedAt;
-    /** Last run of each data-source pair, keyed by {@code DataSourcePair.key()}. */
+    /** Last run of each data-source pair, keyed by {@code SourcePair.key()}. */
     public Map<String, MatchingRunSummaryDto> runs = new LinkedHashMap<>();
     public List<MatchLink> links = new ArrayList<>();
 }

@@ -9,14 +9,14 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.*;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingDtos.*;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
-import fr.cnrs.lacito.fieldarchive.exception.InvalidConfigurationException;
+import fr.cnrs.lacito.fieldarchive.exception.InvalidMatchingConfigurationException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.DataSourcePair;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.SourcePair;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConcept;
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationLoader;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationWriter;
@@ -52,9 +52,9 @@ public class MatchingService {
 
     private static final ValueFactory vf = SimpleValueFactory.getInstance();
 
-    private final MatchStore store;
+    private final MatchingFileStore store;
     private final MatchingConfigurationService configurationService;
-    private final DataSourceCatalog catalog;
+    private final DataSourceDescriptorReader catalog;
     private final IdenticalIriFinder identicalIriFinder;
     private final SameAsGraphWriter sameAsGraphWriter;
     private final OntologyService ontologyService;
@@ -64,7 +64,7 @@ public class MatchingService {
     private final Map<String, EntityProfiles> profileCache = new HashMap<>();
     private String profileCacheKey;
 
-    public MatchingService(MatchStore store, MatchingConfigurationService configurationService, DataSourceCatalog catalog,
+    public MatchingService(MatchingFileStore store, MatchingConfigurationService configurationService, DataSourceDescriptorReader catalog,
                            IdenticalIriFinder identicalIriFinder, SameAsGraphWriter sameAsGraphWriter,
                            OntologyService ontologyService) {
         this.store = store;
@@ -98,7 +98,7 @@ public class MatchingService {
             String project = requireProject();
             MatchingFile file = store.read(project);
             MatchClusters clusters = clusters(file);
-            MatchReconciler.Result r = MatchReconciler.reconcile(file, clusters);
+            MatchReconciler.ReconciliationResult r = MatchReconciler.reconcile(file, clusters);
             if (r.changed()) store.write(project, file);
             sameAsGraphWriter.rewrite(clusters);
         } catch (RuntimeException e) {
@@ -115,8 +115,8 @@ public class MatchingService {
     public MatchingOverviewDto getOverview() {
         String project = requireProject();
         MatchingOverviewDto out = new MatchingOverviewDto();
-        List<DataSourceCatalog.DataSourceInfo> sources = catalog.list();
-        Map<String, DataSourceCatalog.DataSourceInfo> byName = new LinkedHashMap<>();
+        List<DataSourceDescriptorReader.DataSourceDescriptor> sources = catalog.list();
+        Map<String, DataSourceDescriptorReader.DataSourceDescriptor> byName = new LinkedHashMap<>();
         sources.forEach(s -> byName.put(s.shortName(), s));
 
         String hash = null;
@@ -124,7 +124,7 @@ public class MatchingService {
             out.configurationOrigin = configurationService.origin();
             hash = configurationService.effectiveConfiguration().hash();
             out.configurationHash = hash;
-        } catch (InvalidConfigurationException | BadRequestException e) {
+        } catch (InvalidMatchingConfigurationException | BadRequestException e) {
             out.configurationError = e.getMessage();
         }
 
@@ -135,7 +135,7 @@ public class MatchingService {
         out.conflicts = conflicts;
 
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            for (DataSourceCatalog.DataSourceInfo s : sources) {
+            for (DataSourceDescriptorReader.DataSourceDescriptor s : sources) {
                 DataSourceSummaryDto d = new DataSourceSummaryDto();
                 d.shortName = s.shortName();
                 d.displayName = s.longName();
@@ -145,21 +145,21 @@ public class MatchingService {
             }
 
             OrphanDetector orphans = new OrphanDetector(conn, graphs(sources));
-            LinkFlags flags = new LinkFlags(clusters, orphans, conflicts, file.links, null);
-            Map<String, DataSourcePair> pairs = new TreeMap<>();
+            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, orphans, conflicts, file.links, null);
+            Map<String, SourcePair> pairs = new TreeMap<>();
             List<String> names = new ArrayList<>(byName.keySet());
             for (int i = 0; i < names.size(); i++) {
                 for (int j = i + 1; j < names.size(); j++) {
-                    DataSourcePair p = DataSourcePair.of(names.get(i), names.get(j));
+                    SourcePair p = SourcePair.of(names.get(i), names.get(j));
                     pairs.put(p.key(), p);
                 }
             }
             for (MatchLink l : file.links) {                     // pairs of deleted sources still holding links
-                DataSourcePair p = MatchStore.pairOf(l);
+                SourcePair p = MatchingFileStore.pairOf(l);
                 pairs.putIfAbsent(p.key(), p);
             }
             Instant revoked = parseInstant(file.confirmedLinksRevokedAt);
-            for (DataSourcePair p : pairs.values()) {
+            for (SourcePair p : pairs.values()) {
                 SourcePairOverviewDto po = new SourcePairOverviewDto();
                 po.sourcePairKey = p.key();
                 po.dataSourceShortNameA = p.first();
@@ -169,7 +169,7 @@ public class MatchingService {
                 po.linkCountByStatus.put("superseded", 0);
                 po.linkCountByStatus.put("orphaned", 0);
                 for (MatchLink l : file.links) {
-                    if (!MatchStore.pairOf(l).equals(p)) continue;
+                    if (!MatchingFileStore.pairOf(l).equals(p)) continue;
                     po.linkCountByStatus.merge(l.status.name(), 1, Integer::sum);
                     MatchLinkDto dto = flags.toDto(l);
                     if (dto.isOrphanA || dto.isOrphanB) po.linkCountByStatus.merge("orphaned", 1, Integer::sum);
@@ -185,7 +185,7 @@ public class MatchingService {
         return out;
     }
 
-    private void staleReasons(SourcePairOverviewDto po, DataSourcePair p, Map<String, DataSourceCatalog.DataSourceInfo> sources,
+    private void staleReasons(SourcePairOverviewDto po, SourcePair p, Map<String, DataSourceDescriptorReader.DataSourceDescriptor> sources,
                               String hash, Instant revoked) {
         if (!sources.containsKey(p.first()) || !sources.containsKey(p.second())) return;  // deleted source: nothing to run
         if (po.lastRun == null) {
@@ -213,28 +213,28 @@ public class MatchingService {
         lock.lock();
         try {
             String project = requireProject();
-            MatchingConfiguration configuration = configurationService.effectiveConfiguration();
-            List<DataSourceCatalog.DataSourceInfo> sources = catalog.list();
-            List<DataSourcePair> pairs = new ArrayList<>();
+            CompiledMatchingConfiguration configuration = configurationService.effectiveConfiguration();
+            List<DataSourceDescriptorReader.DataSourceDescriptor> sources = catalog.list();
+            List<SourcePair> pairs = new ArrayList<>();
             if (Boolean.TRUE.equals(request.allSourcePairs)) {
                 for (int i = 0; i < sources.size(); i++) {
                     for (int j = i + 1; j < sources.size(); j++) {
-                        pairs.add(DataSourcePair.of(sources.get(i).shortName(), sources.get(j).shortName()));
+                        pairs.add(SourcePair.of(sources.get(i).shortName(), sources.get(j).shortName()));
                     }
                 }
             } else {
                 pairs.add(pairOf(request.dataSourceShortNameA, request.dataSourceShortNameB));
             }
             List<MatchingRunSummaryDto> out = new ArrayList<>();
-            for (DataSourcePair pair : pairs) out.add(runPair(project, configuration, pair, sources));
+            for (SourcePair pair : pairs) out.add(runPair(project, configuration, pair, sources));
             return out;
         } finally {
             lock.unlock();
         }
     }
 
-    private MatchingRunSummaryDto runPair(String project, MatchingConfiguration configuration, DataSourcePair pair,
-                                          List<DataSourceCatalog.DataSourceInfo> sources) {
+    private MatchingRunSummaryDto runPair(String project, CompiledMatchingConfiguration configuration, SourcePair pair,
+                                          List<DataSourceDescriptorReader.DataSourceDescriptor> sources) {
         long started = System.currentTimeMillis();
         String startedAt = Instant.now().toString();
         MatchingFile file = store.read(project);
@@ -242,7 +242,7 @@ public class MatchingService {
         MatchClusters clusters = MatchClusters.build(file.links, identical);
         Map<String, IRI> graphs = graphs(sources);
 
-        MatchingEngine.Result result;
+        MatchingEngine.MatchingEngineResult result;
         EntityProfiles first, second;
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
             ValueResolver values = new ValueResolver(new RdfLinkedValueLookup(conn, graphs.values()));
@@ -258,17 +258,17 @@ public class MatchingService {
         }
 
         // replace the proposals of this pair, keep every decided link
-        file.links.removeIf(l -> l.status == MatchStatus.PROPOSED && MatchStore.pairOf(l).equals(pair));
-        Set<String> existing = file.links.stream().map(MatchStore::nodePairKey).collect(Collectors.toSet());
+        file.links.removeIf(l -> l.status == MatchStatus.PROPOSED && MatchingFileStore.pairOf(l).equals(pair));
+        Set<String> existing = file.links.stream().map(MatchingFileStore::nodePairKey).collect(Collectors.toSet());
         String now = Instant.now().toString();
         for (PairScore s : result.proposals()) {
             MatchLink l = linkFrom(s, MatchStatus.PROPOSED, LinkOrigin.ALGORITHM);
             l.proposedAt = now;
-            if (existing.add(MatchStore.nodePairKey(l))) file.links.add(l);
+            if (existing.add(MatchingFileStore.nodePairKey(l))) file.links.add(l);
         }
         // refresh the snapshots of this pair's links
         for (MatchLink l : file.links) {
-            if (!MatchStore.pairOf(l).equals(pair)) continue;
+            if (!MatchingFileStore.pairOf(l).equals(pair)) continue;
             refreshSnapshot(l.entityA, l.entityA.dataSourceShortName.equals(pair.first()) ? first : second);
             refreshSnapshot(l.entityB, l.entityB.dataSourceShortName.equals(pair.first()) ? first : second);
         }
@@ -299,7 +299,7 @@ public class MatchingService {
         l.score = s.score();
         l.comparedWeight = s.comparedWeight();
         l.evidence = new ArrayList<>(s.evidence());
-        MatchStore.canonicalize(l);
+        MatchingFileStore.canonicalize(l);
         return l;
     }
 
@@ -311,7 +311,7 @@ public class MatchingService {
     }
 
     private EntityProfiles profiles(RepositoryConnection conn, String dataSource, Map<String, IRI> graphs,
-                                    MatchingConfiguration configuration) {
+                                    CompiledMatchingConfiguration configuration) {
         String key = ProjectContext.getProjectName() + "|" + configuration.hash();
         if (!key.equals(profileCacheKey)) {
             profileCache.clear();
@@ -331,16 +331,16 @@ public class MatchingService {
                                       Double minScore, String q, boolean includeSuperseded, boolean includeOrphaned,
                                       int offset, int limit) {
         String project = requireProject();
-        DataSourcePair pair = dataSourceA != null || dataSourceB != null ? pairOf(dataSourceA, dataSourceB) : null;
+        SourcePair pair = dataSourceA != null || dataSourceB != null ? pairOf(dataSourceA, dataSourceB) : null;
         MatchingFile file = store.read(project);
         MatchClusters clusters = clusters(file);
         String needle = q == null || q.isBlank() ? null : TextNormalizer.fold(q.trim());
         List<MatchLinkDto> items = new ArrayList<>();
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            LinkFlags flags = new LinkFlags(clusters, new OrphanDetector(conn, graphs(catalog.list())),
+            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(conn, graphs(catalog.list())),
                     clusters.conflicts(file.links), file.links, typeResolverOrNull());
             for (MatchLink l : file.links) {
-                if (pair != null && !MatchStore.pairOf(l).equals(pair)) continue;
+                if (pair != null && !MatchingFileStore.pairOf(l).equals(pair)) continue;
                 if (statuses != null && !statuses.isEmpty() && !statuses.contains(l.status)) continue;
                 if (typeGroupId != null && !typeGroupId.isBlank() && !typeGroupId.equals(l.typeGroupId)) continue;
                 if (minScore != null && l.status == MatchStatus.PROPOSED && (l.score == null || l.score < minScore)) continue;
@@ -376,14 +376,14 @@ public class MatchingService {
 
     /** A change applied to the loaded file; returns the links it changed. */
     @FunctionalInterface
-    private interface Mutation {
+    private interface LinkChange {
         List<MatchLink> apply(MatchingFile file, MatchClusters clusters, List<String> warnings);
     }
 
     public LinkChangeResultDto changeLinkStatus(String linkId, LinkAction action, String note, boolean dryRun) {
         if (action == null) throw new BadRequestException("Missing action.");
         return mutate(dryRun, (file, clusters, warnings) -> {
-            MatchLink l = MatchStore.find(file, linkId).orElseThrow(() -> new NotFoundException("Link not found: " + linkId));
+            MatchLink l = MatchingFileStore.find(file, linkId).orElseThrow(() -> new NotFoundException("Link not found: " + linkId));
             if (note != null) l.note = note.isBlank() ? null : note;
             List<MatchLink> changed = applyAction(file, clusters, l, action);
             return changed;
@@ -397,7 +397,7 @@ public class MatchingService {
             List<MatchLink> changed = new ArrayList<>();
             MatchClusters current = clusters;
             for (String id : linkIds) {
-                Optional<MatchLink> l = MatchStore.find(file, id);
+                Optional<MatchLink> l = MatchingFileStore.find(file, id);
                 if (l.isEmpty()) {
                     warnings.add("Link not found: " + id);
                     continue;
@@ -415,7 +415,7 @@ public class MatchingService {
 
     public LinkChangeResultDto updateNote(String linkId, String note) {
         return mutate(false, (file, clusters, warnings) -> {
-            MatchLink l = MatchStore.find(file, linkId).orElseThrow(() -> new NotFoundException("Link not found: " + linkId));
+            MatchLink l = MatchingFileStore.find(file, linkId).orElseThrow(() -> new NotFoundException("Link not found: " + linkId));
             l.note = note == null || note.isBlank() ? null : note;
             return List.of(l);
         });
@@ -490,14 +490,14 @@ public class MatchingService {
         PairComparisonDto comparison = null;
         try {
             comparison = comparePair(request.entityA.dataSourceShortName, request.entityA.iri, request.entityB.dataSourceShortName, request.entityB.iri);
-        } catch (InvalidConfigurationException e) {
+        } catch (InvalidMatchingConfigurationException e) {
             // no score without a usable configuration; the link can still be made
         }
         PairComparisonDto scored = comparison;
         return mutate(dryRun, (file, clusters, warnings) -> {
             EntityNode a = new EntityNode(request.entityA.dataSourceShortName, request.entityA.iri);
             EntityNode b = new EntityNode(request.entityB.dataSourceShortName, request.entityB.iri);
-            Optional<MatchLink> existing = MatchStore.findByNodes(file, a, b);
+            Optional<MatchLink> existing = MatchingFileStore.findByNodes(file, a, b);
             String now = Instant.now().toString();
             if (existing.isPresent()) {
                 MatchLink l = existing.get();
@@ -536,14 +536,14 @@ public class MatchingService {
             }
             l.decidedAt = now;
             l.note = request.note == null || request.note.isBlank() ? null : request.note;
-            MatchStore.canonicalize(l);
+            MatchingFileStore.canonicalize(l);
             file.links.add(l);
             return List.of(l);
         });
     }
 
     public LinkChangeResultDto removeOrphanedLinks(String pairKey, String dataSource, boolean dryRun) {
-        DataSourcePair pair = pairKey == null || pairKey.isBlank() ? null : DataSourcePair.fromKey(pairKey);
+        SourcePair pair = pairKey == null || pairKey.isBlank() ? null : SourcePair.fromKey(pairKey);
         return mutate(dryRun, (file, clusters, warnings) -> {
             List<MatchLink> removed = new ArrayList<>();
             try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
@@ -552,7 +552,7 @@ public class MatchingService {
                 while (it.hasNext()) {
                     MatchLink l = it.next();
                     if (l.status == MatchStatus.INFERRED) continue;      // the reconciliation handles them
-                    if (pair != null && !MatchStore.pairOf(l).equals(pair)) continue;
+                    if (pair != null && !MatchingFileStore.pairOf(l).equals(pair)) continue;
                     if (dataSource != null && !dataSource.isBlank()
                             && !dataSource.equals(l.entityA.dataSourceShortName) && !dataSource.equals(l.entityB.dataSourceShortName)) continue;
                     if (orphans.isOrphan(EntityNode.of(l.entityA)) || orphans.isOrphan(EntityNode.of(l.entityB))) {
@@ -566,7 +566,7 @@ public class MatchingService {
         });
     }
 
-    private LinkChangeResultDto mutate(boolean dryRun, Mutation mutation) {
+    private LinkChangeResultDto mutate(boolean dryRun, LinkChange mutation) {
         lock.lock();
         try {
             String project = requireProject();
@@ -576,14 +576,14 @@ public class MatchingService {
             List<MatchLink> changed = mutation.apply(file, MatchClusters.build(file.links, identical), warnings);
 
             MatchClusters after = MatchClusters.build(file.links, identical);
-            MatchReconciler.Result r = MatchReconciler.reconcile(file, after);
+            MatchReconciler.ReconciliationResult r = MatchReconciler.reconcile(file, after);
             fillMissingSnapshots(r.added());
 
             LinkChangeResultDto out = new LinkChangeResultDto();
             out.warnings = warnings;
             try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
                 List<ConflictDto> conflicts = after.conflicts(file.links);
-                LinkFlags flags = new LinkFlags(after, new OrphanDetector(conn, graphs(catalog.list())),
+                MatchLinkDtoFactory flags = new MatchLinkDtoFactory(after, new OrphanDetector(conn, graphs(catalog.list())),
                         conflicts, file.links, typeResolverOrNull());
                 for (MatchLink l : changed) out.links.add(flags.toDto(l));
                 for (MatchLink l : r.added()) out.inferredAdded.add(flags.toDto(l));
@@ -631,12 +631,12 @@ public class MatchingService {
     public PairComparisonDto comparePair(String dataSourceA, String iriA, String dataSourceB, String iriB) {
         String project = requireProject();
         if (iriA == null || iriB == null) throw new BadRequestException("Two IRIs are required.");
-        List<DataSourceCatalog.DataSourceInfo> sources = catalog.list();
+        List<DataSourceDescriptorReader.DataSourceDescriptor> sources = catalog.list();
         Map<String, IRI> graphs = graphs(sources);
         if (!graphs.containsKey(dataSourceA)) throw new NotFoundException("Unknown data source: " + dataSourceA);
         if (!graphs.containsKey(dataSourceB)) throw new NotFoundException("Unknown data source: " + dataSourceB);
 
-        MatchingConfiguration configuration = configurationService.effectiveConfiguration();
+        CompiledMatchingConfiguration configuration = configurationService.effectiveConfiguration();
         Map<String, String> prefixes = new LinkedHashMap<>(MatchingConfigurationLoader.IMPLICIT_PREFIXES);
         prefixes.putAll(configuration.source().prefixes);
         MatchingFile file = store.read(project);
@@ -690,8 +690,8 @@ public class MatchingService {
         if (dataSourceA.equals(dataSourceB)) {
             out.blockingReasons.add("Both entities belong to the data source \"" + dataSourceA + "\".");
         } else {
-            Optional<MatchLink> existing = MatchStore.findByNodes(file, na, nb);
-            existing.ifPresent(l -> out.existingLink = new LinkFlags(clusters, null, List.of(), file.links, null).toDto(l));
+            Optional<MatchLink> existing = MatchingFileStore.findByNodes(file, na, nb);
+            existing.ifPresent(l -> out.existingLink = new MatchLinkDtoFactory(clusters, null, List.of(), file.links, null).toDto(l));
             if (existing.isPresent() && (existing.get().status.isConfirmed() || existing.get().status == MatchStatus.INFERRED)) {
                 out.blockingReasons.add("These entities are already linked (" + existing.get().status.name().toLowerCase() + ").");
             } else {
@@ -736,7 +736,7 @@ public class MatchingService {
         lock.lock();
         try {
             String project = requireProject();
-            MatchingConfiguration configuration = configurationService.effectiveConfiguration();
+            CompiledMatchingConfiguration configuration = configurationService.effectiveConfiguration();
             Map<String, IRI> graphs = graphs(catalog.list());
             if (!graphs.containsKey(dataSource)) throw new NotFoundException("Unknown data source: " + dataSource);
             Map<String, String> prefixes = new LinkedHashMap<>(MatchingConfigurationLoader.IMPLICIT_PREFIXES);
@@ -778,7 +778,7 @@ public class MatchingService {
         Map<EntityNode, EntityNodeDto> snapshots = snapshots(file);
         List<MatchClusterDto> out = new ArrayList<>();
         try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            LinkFlags flags = new LinkFlags(clusters, new OrphanDetector(conn, graphs(catalog.list())), conflicts,
+            MatchLinkDtoFactory flags = new MatchLinkDtoFactory(clusters, new OrphanDetector(conn, graphs(catalog.list())), conflicts,
                     file.links, null);
             for (Set<EntityNode> cluster : clusters.clusters(Math.max(2, minSize))) {
                 MatchClusterDto c = new MatchClusterDto();
@@ -805,7 +805,7 @@ public class MatchingService {
     // =========================
 
     /** Computes the derived flags of links against one snapshot of the clusters. */
-    private final class LinkFlags {
+    private final class MatchLinkDtoFactory {
         private final MatchClusters clusters;
         private final OrphanDetector orphans;
         private final Set<String> conflictLinkIds = new HashSet<>();
@@ -814,7 +814,7 @@ public class MatchingService {
         private final Map<EntityNode, EntityNodeDto> snapshots;
         private final TypeGroupResolver types;
 
-        LinkFlags(MatchClusters clusters, OrphanDetector orphans, List<ConflictDto> conflicts, List<MatchLink> links,
+        MatchLinkDtoFactory(MatchClusters clusters, OrphanDetector orphans, List<ConflictDto> conflicts, List<MatchLink> links,
                   TypeGroupResolver types) {
             this.clusters = clusters;
             this.orphans = orphans;
@@ -846,7 +846,7 @@ public class MatchingService {
             }
             d.isInConflict = conflictLinkIds.contains(l.id);
             if (l.status == MatchStatus.INFERRED) {
-                for (MatchClusters.Step s : clusters.path(a, b)) {
+                for (MatchClusters.PathStep s : clusters.path(a, b)) {
                     MatchLinkDto.InferenceStepDto step = new MatchLinkDto.InferenceStepDto();
                     step.kind = s.isIdentical() ? MatchLinkDto.InferenceStepKind.IDENTICAL : MatchLinkDto.InferenceStepKind.LINK;
                     if (!s.isIdentical()) {
@@ -871,10 +871,10 @@ public class MatchingService {
         return describePath(file, clusters.path(EntityNode.of(l.entityA), EntityNode.of(l.entityB)));
     }
 
-    private static String describePath(MatchingFile file, List<MatchClusters.Step> path) {
+    private static String describePath(MatchingFile file, List<MatchClusters.PathStep> path) {
         Map<EntityNode, EntityNodeDto> snapshots = snapshots(file);
         StringBuilder sb = new StringBuilder();
-        for (MatchClusters.Step s : path) {
+        for (MatchClusters.PathStep s : path) {
             if (sb.length() == 0) sb.append(name(snapshots, s.from()));
             sb.append(s.isIdentical() ? " = " : " ≡ ").append(name(snapshots, s.to()));
         }
@@ -911,17 +911,17 @@ public class MatchingService {
         }
     }
 
-    private DataSourcePair pairOf(String a, String b) {
+    private SourcePair pairOf(String a, String b) {
         if (a == null || b == null || a.isBlank() || b.isBlank()) {
             throw new BadRequestException("Two data sources are required.");
         }
         if (a.equals(b)) throw new BadRequestException("A data source is not matched against itself.");
-        return DataSourcePair.of(a, b);
+        return SourcePair.of(a, b);
     }
 
-    private static Map<String, IRI> graphs(List<DataSourceCatalog.DataSourceInfo> sources) {
+    private static Map<String, IRI> graphs(List<DataSourceDescriptorReader.DataSourceDescriptor> sources) {
         Map<String, IRI> out = new LinkedHashMap<>();
-        for (DataSourceCatalog.DataSourceInfo s : sources) out.put(s.shortName(), s.graph());
+        for (DataSourceDescriptorReader.DataSourceDescriptor s : sources) out.put(s.shortName(), s.graph());
         return out;
     }
 

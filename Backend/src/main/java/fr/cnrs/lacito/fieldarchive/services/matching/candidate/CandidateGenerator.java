@@ -1,7 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.candidate;
 
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.TypeGroup;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.EntityProfile;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.EntityProfiles;
@@ -19,11 +19,11 @@ import java.util.function.Consumer;
  */
 public final class CandidateGenerator {
 
-    private final MatchingConfiguration configuration;
+    private final CompiledMatchingConfiguration configuration;
     private final TypeGroupResolver types;
     private final ValueResolver values;
 
-    public CandidateGenerator(MatchingConfiguration configuration, TypeGroupResolver types, ValueResolver values) {
+    public CandidateGenerator(CompiledMatchingConfiguration configuration, TypeGroupResolver types, ValueResolver values) {
         this.configuration = configuration;
         this.types = types;
         this.values = values;
@@ -79,7 +79,7 @@ public final class CandidateGenerator {
 
     private void emit(EntityProfile a, EntityProfile b, TypeGroup g, MatchingExclusions exclusions,
                       MatchingRunSummaryDto summary, Consumer<CandidatePair> sink) {
-        Optional<MatchingExclusions.Reason> reason = exclusions.reasonFor(a, b);
+        Optional<MatchingExclusions.ExclusionReason> reason = exclusions.reasonFor(a, b);
         if (reason.isPresent()) {
             switch (reason.get()) {
                 case REJECTED -> summary.excludedRejectedCount++;

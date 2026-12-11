@@ -1,7 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.importer;
 
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginDirectory;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.ScanResult;
+import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginScanResult;
 import fr.cnrs.lacito.fieldarchive.services.importer.testplugins.PluginHelper;
 import fr.cnrs.lacito.fieldarchive.services.importer.testplugins.SampleProviders;
 import fr.cnrs.lacito.fieldarchive.services.importer.testplugins.SampleProviders.*;
@@ -28,7 +28,7 @@ class ImporterPluginScannerTest {
     Path tmp;
 
     private final ImporterPluginScanner scanner = new ImporterPluginScanner(PluginJars.parentHidingTestPlugins());
-    private ScanResult result;
+    private PluginScanResult result;
 
     @AfterEach
     void closeLoaders() {
@@ -48,7 +48,7 @@ class ImporterPluginScannerTest {
         return out;
     }
 
-    private ScanResult scan(Path bundled, Path user) {
+    private PluginScanResult scan(Path bundled, Path user) {
         result = scanner.scan(List.of(new PluginDirectory(bundled, ImporterOrigin.BUNDLED),
                 new PluginDirectory(user, ImporterOrigin.USER)));
         return result;
@@ -59,7 +59,7 @@ class ImporterPluginScannerTest {
         Path bundled = tmp.resolve("bundled");
         PluginJars.jar(bundled.resolve("alpha.jar"), withBase(), Alpha.class);
 
-        ScanResult r = scan(bundled, tmp.resolve("none"));
+        PluginScanResult r = scan(bundled, tmp.resolve("none"));
 
         assertThat(r.problems()).isEmpty();
         assertThat(r.plugins()).singleElement().satisfies(p -> {
@@ -85,7 +85,7 @@ class ImporterPluginScannerTest {
         PluginJars.jar(bundled.resolve("alpha.jar"), withBase(), Alpha.class);
         PluginJars.jar(user.resolve("alpha-user.jar"), withBase(UserAlpha.class), UserAlpha.class);
 
-        ScanResult r = scan(bundled, user);
+        PluginScanResult r = scan(bundled, user);
 
         assertThat(r.plugins()).singleElement().satisfies(p -> {
             assertThat(p.description()).isEqualTo("Alpha (user)");
@@ -103,7 +103,7 @@ class ImporterPluginScannerTest {
         PluginJars.jar(bundled.resolve("a.jar"), withBase(), Alpha.class);
         PluginJars.jar(bundled.resolve("b.jar"), withBase(AlphaTwin.class), AlphaTwin.class);
 
-        ScanResult r = scan(bundled, null);
+        PluginScanResult r = scan(bundled, null);
 
         assertThat(r.plugins()).isEmpty();
         assertThat(r.problems()).hasSize(2).allSatisfy(p -> assertThat(p.error()).isTrue());
@@ -119,7 +119,7 @@ class ImporterPluginScannerTest {
         PluginJars.jar(bundled.resolve("5-alpha.jar"), withBase(), Alpha.class);
         Files.writeString(bundled.resolve("readme.txt"), "ignored");
 
-        ScanResult r = scan(bundled, null);
+        PluginScanResult r = scan(bundled, null);
 
         assertThat(r.plugins()).extracting(PluginImporter::id).containsExactly("alpha");
         assertThat(r.problems()).extracting(p -> Path.of(p.location()).getFileName().toString())
@@ -135,7 +135,7 @@ class ImporterPluginScannerTest {
         PluginJars.jar(user.resolve("helper/main.jar"), withBase(HelperBacked.class), HelperBacked.class);
         PluginJars.jar(user.resolve("helper/lib.jar"), classes(PluginHelper.class));
 
-        ScanResult r = scan(null, user);
+        PluginScanResult r = scan(null, user);
 
         assertThat(r.problems()).isEmpty();
         assertThat(r.plugins()).singleElement().satisfies(p -> {

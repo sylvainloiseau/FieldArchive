@@ -18,11 +18,11 @@ import java.util.*;
 @Component
 public class IdenticalIriFinder {
 
-    private final DataSourceCatalog catalog;
+    private final DataSourceDescriptorReader catalog;
     private Map<String, Set<String>> cache;
     private String cachedProject;
 
-    public IdenticalIriFinder(DataSourceCatalog catalog) {
+    public IdenticalIriFinder(DataSourceDescriptorReader catalog) {
         this.catalog = catalog;
     }
 
@@ -37,7 +37,7 @@ public class IdenticalIriFinder {
         if (cache != null && Objects.equals(project, cachedProject)) return cache;
         Map<String, String> graphToSource = new HashMap<>();
         StringBuilder values = new StringBuilder();
-        for (DataSourceCatalog.DataSourceInfo ds : catalog.list()) {
+        for (DataSourceDescriptorReader.DataSourceDescriptor ds : catalog.list()) {
             graphToSource.put(ds.graph().stringValue(), ds.shortName());
             values.append('<').append(ds.graph().stringValue()).append("> ");
         }

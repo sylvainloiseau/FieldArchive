@@ -8,13 +8,13 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingDtos.*;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ValidationReportDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
-import fr.cnrs.lacito.fieldarchive.exception.InvalidConfigurationException;
+import fr.cnrs.lacito.fieldarchive.exception.InvalidMatchingConfigurationException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
 import fr.cnrs.lacito.fieldarchive.services.matching.candidate.CandidatePair;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.DataSourcePair;
+import fr.cnrs.lacito.fieldarchive.services.matching.SourcePair;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationLoader;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationValidator;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingVocabularyService;
@@ -36,13 +36,13 @@ public class MatchingPreviewService {
 
     private static final int MAX_SAMPLES = 20;
 
-    private final MatchStore store;
-    private final DataSourceCatalog catalog;
+    private final MatchingFileStore store;
+    private final DataSourceDescriptorReader catalog;
     private final IdenticalIriFinder identicalIriFinder;
     private final OntologyService ontologyService;
     private final MatchingVocabularyService vocabularyService;
 
-    public MatchingPreviewService(MatchStore store, DataSourceCatalog catalog, IdenticalIriFinder identicalIriFinder,
+    public MatchingPreviewService(MatchingFileStore store, DataSourceDescriptorReader catalog, IdenticalIriFinder identicalIriFinder,
                                   OntologyService ontologyService, MatchingVocabularyService vocabularyService) {
         this.store = store;
         this.catalog = catalog;
@@ -60,12 +60,12 @@ public class MatchingPreviewService {
         String project = ProjectContext.getProjectName();
         MatchingConfigurationDto dto = MatchingConfigurationLoader.normalize(MatchingConfigurationLoader.copy(request.configuration));
         ValidationReportDto report = MatchingConfigurationValidator.validate(dto, vocabularyService.dataContext());
-        if (report.hasErrors()) throw new InvalidConfigurationException("The configuration has errors.", report);
-        MatchingConfiguration configuration = MatchingConfigurationLoader.compile(dto);
+        if (report.hasErrors()) throw new InvalidMatchingConfigurationException("The configuration has errors.", report);
+        CompiledMatchingConfiguration configuration = MatchingConfigurationLoader.compile(dto);
 
-        DataSourcePair pair = DataSourcePair.of(request.dataSourceShortNameA, request.dataSourceShortNameB);
+        SourcePair pair = SourcePair.of(request.dataSourceShortNameA, request.dataSourceShortNameB);
         Map<String, IRI> graphs = new LinkedHashMap<>();
-        for (DataSourceCatalog.DataSourceInfo s : catalog.list()) graphs.put(s.shortName(), s.graph());
+        for (DataSourceDescriptorReader.DataSourceDescriptor s : catalog.list()) graphs.put(s.shortName(), s.graph());
         for (String s : List.of(pair.first(), pair.second())) {
             if (!graphs.containsKey(s)) throw new NotFoundException("Unknown data source: " + s);
         }
@@ -82,7 +82,7 @@ public class MatchingPreviewService {
             long identicalInPair = identical.values().stream()
                     .filter(s -> s.contains(pair.first()) && s.contains(pair.second())).count();
             MatchingEngine engine = new MatchingEngine(configuration, ontologyService::expandWithSubtypes, values);
-            MatchingEngine.Result result = engine.run(pair, first, second, file.links, clusters, (int) identicalInPair);
+            MatchingEngine.MatchingEngineResult result = engine.run(pair, first, second, file.links, clusters, (int) identicalInPair);
             out.summary = result.summary();
             for (PairScore s : result.scores()) {
                 int bin = Math.min(19, (int) Math.floor(s.score() * 20));
@@ -94,11 +94,11 @@ public class MatchingPreviewService {
         return out;
     }
 
-    private static ProposalDiffDto diff(MatchingFile file, DataSourcePair pair, List<PairScore> proposals) {
+    private static ProposalDiffDto diff(MatchingFile file, SourcePair pair, List<PairScore> proposals) {
         ProposalDiffDto d = new ProposalDiffDto();
         Map<String, MatchLink> current = new LinkedHashMap<>();
         for (MatchLink l : file.links) {
-            if (l.status == MatchStatus.PROPOSED && MatchStore.pairOf(l).equals(pair)) current.put(l.entityA.iri + "\u0000" + l.entityB.iri, l);
+            if (l.status == MatchStatus.PROPOSED && MatchingFileStore.pairOf(l).equals(pair)) current.put(l.entityA.iri + "\u0000" + l.entityB.iri, l);
         }
         Set<String> next = new HashSet<>();
         for (PairScore s : proposals) {
@@ -129,14 +129,14 @@ public class MatchingPreviewService {
     }
 
     /** Rescores the decided links of the pair, ignoring the exclusions, as a check against ground truth. */
-    private static DecisionAgreementDto agreement(MatchingFile file, DataSourcePair pair, EntityProfiles first,
+    private static DecisionAgreementDto agreement(MatchingFile file, SourcePair pair, EntityProfiles first,
                                                   EntityProfiles second, MatchingEngine engine, MatchClusters clusters) {
         DecisionAgreementDto d = new DecisionAgreementDto();
         List<PreviewSampleDto> surprising = new ArrayList<>();
         for (MatchLink l : file.links) {
             boolean confirmed = l.status.isConfirmed();
             if (!confirmed && l.status != MatchStatus.REJECTED) continue;
-            if (!MatchStore.pairOf(l).equals(pair)) continue;
+            if (!MatchingFileStore.pairOf(l).equals(pair)) continue;
             EntityProfile a = first.get(l.entityA.iri), b = second.get(l.entityB.iri);
             boolean above = false;
             double score = 0;
