@@ -31,11 +31,11 @@ public class RicoDigestService {
     private static final Logger LOGGER = LoggerFactory.getLogger(RicoDigestService.class);
 
     private static final String RICO_FILE = "ontologies/rico.rdf";
-    private final boolean withScopeNotes;
-    private volatile RicoDigest digest;
+    private final boolean areScopeNotesIncluded;
+    private volatile RicoDigest cachedDigest;
 
-    public RicoDigestService(@org.springframework.beans.factory.annotation.Value("${fieldarchive.nlquery.rico-scope-notes:true}") boolean withScopeNotes) {
-        this.withScopeNotes = withScopeNotes;
+    public RicoDigestService(@org.springframework.beans.factory.annotation.Value("${fieldarchive.nlquery.rico-scope-notes:true}") boolean areScopeNotesIncluded) {
+        this.areScopeNotesIncluded = areScopeNotesIncluded;
     }
 
     public enum RicoTermKind { CLASS, OBJECT_PROPERTY, DATATYPE_PROPERTY }
@@ -47,64 +47,64 @@ public class RicoDigestService {
         public String labelEn;
         public String labelFr;
         public List<String> allLabels = new ArrayList<>();
-        public List<String> supers = new ArrayList<>();
-        public List<String> domains = new ArrayList<>();
-        public List<String> ranges = new ArrayList<>();
-        public String inverse;
-        public boolean functional;
+        public List<String> superIris = new ArrayList<>();
+        public List<String> domainIris = new ArrayList<>();
+        public List<String> rangeIris = new ArrayList<>();
+        public String inverseIri;
+        public boolean isFunctional;
         public String definition;
         public String scopeNote;
-        public String text;                 // the rendered digest entry
+        public String renderedText;                 // the rendered digest entry
         Set<String> labelWords = new HashSet<>();
         Set<String> definitionWords = new HashSet<>();
-        Set<String> scopeWords = new HashSet<>();
+        Set<String> scopeNoteWords = new HashSet<>();
     }
 
     private static final class RicoDigest {
         String text;
-        Map<String, RicoTermEntry> byIri = new LinkedHashMap<>();
-        Set<String> typeSubclasses = new HashSet<>();   // rico:Type and its transitive subclasses
+        Map<String, RicoTermEntry> entryByIri = new LinkedHashMap<>();
+        Set<String> ricoTypeAndSubclassIris = new HashSet<>();   // rico:Type and its transitive subclasses
     }
 
-    private RicoDigest digest() {
-        RicoDigest d = digest;
-        if (d == null) {
+    private RicoDigest digestBuiltOnce() {
+        RicoDigest digest = cachedDigest;
+        if (digest == null) {
             synchronized (this) {
-                if (digest == null) {
-                    digest = build();
+                if (cachedDigest == null) {
+                    cachedDigest = buildDigest();
                     LOGGER.info("RiC-O digest: {} terms, {} characters (~{} tokens)",
-                            digest.byIri.size(), digest.text.length(), digest.text.length() / 4);
+                            cachedDigest.entryByIri.size(), cachedDigest.text.length(), cachedDigest.text.length() / 4);
                 }
-                d = digest;
+                digest = cachedDigest;
             }
         }
-        return d;
+        return digest;
     }
 
     /** The full digest, in a fixed order (classes by hierarchy then name, then properties by name). */
-    public String text() {
-        return digest().text;
+    public String digestText() {
+        return digestBuiltOnce().text;
     }
 
-    public RicoTermEntry entry(String iri) {
-        return digest().byIri.get(iri);
+    public RicoTermEntry entryOf(String iri) {
+        return digestBuiltOnce().entryByIri.get(iri);
     }
 
-    public Collection<RicoTermEntry> entries() {
-        return digest().byIri.values();
+    public Collection<RicoTermEntry> allEntries() {
+        return digestBuiltOnce().entryByIri.values();
     }
 
     /** rico:Type and all its subclasses: the RiC-O vocabulary ("terminology") classes. */
-    public Set<String> typeSubclasses() {
-        return digest().typeSubclasses;
+    public Set<String> ricoTypeAndSubclassIris() {
+        return digestBuiltOnce().ricoTypeAndSubclassIris;
     }
 
     /** Entries matching a text: labels (every language) weigh most, then definitions, then scope notes. */
-    public List<RicoTermEntry> search(String text, int limit) {
-        Map<RicoTermEntry, Double> scores = scoreAll(text);
-        List<RicoTermEntry> out = new ArrayList<>(scores.keySet());
-        out.sort((a, b) -> Double.compare(scores.get(b), scores.get(a)));
-        return out.subList(0, Math.min(limit, out.size()));
+    public List<RicoTermEntry> searchEntries(String digestText, int limit) {
+        Map<RicoTermEntry, Double> scoreByEntry = scoreByEntryFor(digestText);
+        List<RicoTermEntry> entries = new ArrayList<>(scoreByEntry.keySet());
+        entries.sort((a, b) -> Double.compare(scoreByEntry.get(b), scoreByEntry.get(a)));
+        return entries.subList(0, Math.min(limit, entries.size()));
     }
 
     /**
@@ -112,50 +112,50 @@ public class RicoDigestService {
      * {@code rico:hasOrHadDemographicGroup}, whose range {@code rico:DemographicGroup} is defined
      * with "gender, (biological) sex".
      */
-    public List<String> propertiesFor(String text, int limit) {
-        Map<RicoTermEntry, Double> scores = scoreAll(text);
-        Map<String, Double> props = new HashMap<>();
-        for (Map.Entry<RicoTermEntry, Double> e : scores.entrySet()) {
-            RicoTermEntry en = e.getKey();
-            if (en.kind != RicoTermKind.CLASS) {
-                props.merge(en.iri, e.getValue(), Math::max);
+    public List<String> propertyIrisRelatedTo(String digestText, int limit) {
+        Map<RicoTermEntry, Double> scoreByEntry = scoreByEntryFor(digestText);
+        Map<String, Double> scoreByPropertyIri = new HashMap<>();
+        for (Map.Entry<RicoTermEntry, Double> scoredEntry : scoreByEntry.entrySet()) {
+            RicoTermEntry matchedEntry = scoredEntry.getKey();
+            if (matchedEntry.kind != RicoTermKind.CLASS) {
+                scoreByPropertyIri.merge(matchedEntry.iri, scoredEntry.getValue(), Math::max);
             } else {
-                for (RicoTermEntry p : digest().byIri.values()) {
-                    if (p.kind == RicoTermKind.OBJECT_PROPERTY && p.ranges.contains(en.iri)) {
-                        props.merge(p.iri, e.getValue() * 0.9, Math::max);
+                for (RicoTermEntry propertyEntry : digestBuiltOnce().entryByIri.values()) {
+                    if (propertyEntry.kind == RicoTermKind.OBJECT_PROPERTY && propertyEntry.rangeIris.contains(matchedEntry.iri)) {
+                        scoreByPropertyIri.merge(propertyEntry.iri, scoredEntry.getValue() * 0.9, Math::max);
                     }
                 }
             }
         }
-        List<String> out = new ArrayList<>(props.keySet());
-        out.sort((a, b) -> Double.compare(props.get(b), props.get(a)));
-        return out.subList(0, Math.min(limit, out.size()));
+        List<String> propertyIris = new ArrayList<>(scoreByPropertyIri.keySet());
+        propertyIris.sort((a, b) -> Double.compare(scoreByPropertyIri.get(b), scoreByPropertyIri.get(a)));
+        return propertyIris.subList(0, Math.min(limit, propertyIris.size()));
     }
 
-    private Map<RicoTermEntry, Double> scoreAll(String text) {
-        Set<String> words = TextNormalizer.foldedContentWords(text);
-        Map<RicoTermEntry, Double> scores = new HashMap<>();
-        if (words.isEmpty()) return scores;
-        for (RicoTermEntry e : digest().byIri.values()) {
-            double s = 0;
-            for (String w : words) {
-                if (e.labelWords.contains(w)) s += 3;
-                else if (e.definitionWords.contains(w)) s += 1;
-                else if (e.scopeWords.contains(w)) s += 0.5;
+    private Map<RicoTermEntry, Double> scoreByEntryFor(String digestText) {
+        Set<String> searchWords = TextNormalizer.foldedContentWords(digestText);
+        Map<RicoTermEntry, Double> scoreByEntry = new HashMap<>();
+        if (searchWords.isEmpty()) return scoreByEntry;
+        for (RicoTermEntry entry : digestBuiltOnce().entryByIri.values()) {
+            double score = 0;
+            for (String searchWord : searchWords) {
+                if (entry.labelWords.contains(searchWord)) score += 3;
+                else if (entry.definitionWords.contains(searchWord)) score += 1;
+                else if (entry.scopeNoteWords.contains(searchWord)) score += 0.5;
             }
-            if (s > 0) scores.put(e, s);
+            if (score > 0) scoreByEntry.put(entry, score);
         }
-        return scores;
+        return scoreByEntry;
     }
 
     // =========================
     //  Building
     // =========================
 
-    private RicoDigest build() {
+    private RicoDigest buildDigest() {
         Model model;
-        try (InputStream is = new ClassPathResource(RICO_FILE).getInputStream()) {
-            model = Rio.parse(is, "", RDFFormat.RDFXML);
+        try (InputStream ricoStream = new ClassPathResource(RICO_FILE).getInputStream()) {
+            model = Rio.parse(ricoStream, "", RDFFormat.RDFXML);
         } catch (Exception e) {
             System.err.println("WARNING: cannot read " + RICO_FILE + " for the RiC-O digest: " + e.getMessage());
             RicoDigest empty = new RicoDigest();
@@ -163,170 +163,170 @@ public class RicoDigestService {
             return empty;
         }
 
-        RicoDigest d = new RicoDigest();
-        Map<String, String> prefixes = Map.of("rico", RdfNamespaces.RICO_NAMESPACE,
+        RicoDigest digest = new RicoDigest();
+        Map<String, String> namespaceByPrefix = Map.of("rico", RdfNamespaces.RICO_NAMESPACE,
                 "xsd", "http://www.w3.org/2001/XMLSchema#", "rdfs", "http://www.w3.org/2000/01/rdf-schema#");
 
         List<RicoTermEntry> classes = new ArrayList<>();
         List<RicoTermEntry> properties = new ArrayList<>();
-        for (Resource r : model.filter(null, RDF.TYPE, OWL.CLASS).subjects()) {
-            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) classes.add(entry(model, iri, RicoTermKind.CLASS, prefixes));
+        for (Resource subject : model.filter(null, RDF.TYPE, OWL.CLASS).subjects()) {
+            if (subject instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) classes.add(buildEntry(model, iri, RicoTermKind.CLASS, namespaceByPrefix));
         }
-        for (Resource r : model.filter(null, RDF.TYPE, OWL.OBJECTPROPERTY).subjects()) {
-            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) properties.add(entry(model, iri, RicoTermKind.OBJECT_PROPERTY, prefixes));
+        for (Resource subject : model.filter(null, RDF.TYPE, OWL.OBJECTPROPERTY).subjects()) {
+            if (subject instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) properties.add(buildEntry(model, iri, RicoTermKind.OBJECT_PROPERTY, namespaceByPrefix));
         }
-        for (Resource r : model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects()) {
-            if (r instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) properties.add(entry(model, iri, RicoTermKind.DATATYPE_PROPERTY, prefixes));
+        for (Resource subject : model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects()) {
+            if (subject instanceof IRI iri && iri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) properties.add(buildEntry(model, iri, RicoTermKind.DATATYPE_PROPERTY, namespaceByPrefix));
         }
 
         // classes: depth in the hierarchy, then name; properties: by name — a fixed order keeps the text cacheable
-        Map<String, RicoTermEntry> classByIri = new HashMap<>();
-        classes.forEach(c -> classByIri.put(c.iri, c));
-        classes.sort(Comparator.comparingInt((RicoTermEntry c) -> depth(c, classByIri, new HashSet<>())).thenComparing(c -> c.curie));
-        properties.sort(Comparator.comparing(p -> p.curie));
+        Map<String, RicoTermEntry> classEntryByIri = new HashMap<>();
+        classes.forEach(classEntry -> classEntryByIri.put(classEntry.iri, classEntry));
+        classes.sort(Comparator.comparingInt((RicoTermEntry classEntry) -> hierarchyDepth(classEntry, classEntryByIri, new HashSet<>())).thenComparing(classEntry -> classEntry.curie));
+        properties.sort(Comparator.comparing(propertyEntry -> propertyEntry.curie));
 
         // rico:Type and its subclasses
-        String typeIri = RdfNamespaces.RICO_NAMESPACE + "Type";
-        d.typeSubclasses.add(typeIri);
-        boolean grew = true;
-        while (grew) {
-            grew = false;
-            for (RicoTermEntry c : classes) {
-                if (!d.typeSubclasses.contains(c.iri) && c.supers.stream().anyMatch(d.typeSubclasses::contains)) {
-                    d.typeSubclasses.add(c.iri);
-                    grew = true;
+        String ricoTypeIri = RdfNamespaces.RICO_NAMESPACE + "Type";
+        digest.ricoTypeAndSubclassIris.add(ricoTypeIri);
+        boolean hasGrown = true;
+        while (hasGrown) {
+            hasGrown = false;
+            for (RicoTermEntry classEntry : classes) {
+                if (!digest.ricoTypeAndSubclassIris.contains(classEntry.iri) && classEntry.superIris.stream().anyMatch(digest.ricoTypeAndSubclassIris::contains)) {
+                    digest.ricoTypeAndSubclassIris.add(classEntry.iri);
+                    hasGrown = true;
                 }
             }
         }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("RiC-O (Records in Contexts ontology), prefix rico: <").append(RdfNamespaces.RICO_NAMESPACE).append(">\n");
-        sb.append("Classes (").append(classes.size()).append("):\n");
-        for (RicoTermEntry c : classes) { sb.append(c.text); d.byIri.put(c.iri, c); }
-        sb.append("\nProperties (").append(properties.size()).append("):\n");
-        for (RicoTermEntry p : properties) { sb.append(p.text); d.byIri.put(p.iri, p); }
-        d.text = sb.toString();
-        return d;
+        StringBuilder renderedDigestText = new StringBuilder();
+        renderedDigestText.append("RiC-O (Records in Contexts ontology), prefix rico: <").append(RdfNamespaces.RICO_NAMESPACE).append(">\n");
+        renderedDigestText.append("Classes (").append(classes.size()).append("):\n");
+        for (RicoTermEntry classEntry : classes) { renderedDigestText.append(classEntry.renderedText); digest.entryByIri.put(classEntry.iri, classEntry); }
+        renderedDigestText.append("\nProperties (").append(properties.size()).append("):\n");
+        for (RicoTermEntry propertyEntry : properties) { renderedDigestText.append(propertyEntry.renderedText); digest.entryByIri.put(propertyEntry.iri, propertyEntry); }
+        digest.text = renderedDigestText.toString();
+        return digest;
     }
 
-    private static int depth(RicoTermEntry c, Map<String, RicoTermEntry> byIri, Set<String> seen) {
-        if (!seen.add(c.iri)) return 0;
-        int best = 0;
-        for (String s : c.supers) {
-            RicoTermEntry sup = byIri.get(s);
-            if (sup != null) best = Math.max(best, 1 + depth(sup, byIri, seen));
+    private static int hierarchyDepth(RicoTermEntry classEntry, Map<String, RicoTermEntry> classEntryByIri, Set<String> visitedIris) {
+        if (!visitedIris.add(classEntry.iri)) return 0;
+        int deepest = 0;
+        for (String superIri : classEntry.superIris) {
+            RicoTermEntry superEntry = classEntryByIri.get(superIri);
+            if (superEntry != null) deepest = Math.max(deepest, 1 + hierarchyDepth(superEntry, classEntryByIri, visitedIris));
         }
-        return best;
+        return deepest;
     }
 
-    private RicoTermEntry entry(Model model, IRI iri, RicoTermKind kind, Map<String, String> prefixes) {
-        RicoTermEntry e = new RicoTermEntry();
-        e.iri = iri.stringValue();
-        e.curie = NamespacePrefixes.toCurieOrBracketedIri(e.iri, prefixes);
-        e.kind = kind;
+    private RicoTermEntry buildEntry(Model model, IRI termIri, RicoTermKind kind, Map<String, String> namespaceByPrefix) {
+        RicoTermEntry entry = new RicoTermEntry();
+        entry.iri = termIri.stringValue();
+        entry.curie = NamespacePrefixes.toCurieOrBracketedIri(entry.iri, namespaceByPrefix);
+        entry.kind = kind;
 
-        for (Value v : model.filter(iri, RDFS.LABEL, null).objects()) {
-            if (!(v instanceof Literal lit)) continue;
-            String lang = lit.getLanguage().orElse("");
-            e.allLabels.add(lit.getLabel());
-            if (lang.equals("en") || (lang.isEmpty() && e.labelEn == null)) e.labelEn = lit.getLabel();
-            if (lang.equals("fr")) e.labelFr = lit.getLabel();
+        for (Value value : model.filter(termIri, RDFS.LABEL, null).objects()) {
+            if (!(value instanceof Literal literal)) continue;
+            String language = literal.getLanguage().orElse("");
+            entry.allLabels.add(literal.getLabel());
+            if (language.equals("en") || (language.isEmpty() && entry.labelEn == null)) entry.labelEn = literal.getLabel();
+            if (language.equals("fr")) entry.labelFr = literal.getLabel();
         }
-        e.definition = joinEnglish(model, iri, List.of(RDFS.COMMENT, SKOS.DEFINITION));
-        e.scopeNote = joinEnglish(model, iri, List.of(SKOS.SCOPE_NOTE));
+        entry.definition = englishTextOf(model, termIri, List.of(RDFS.COMMENT, SKOS.DEFINITION));
+        entry.scopeNote = englishTextOf(model, termIri, List.of(SKOS.SCOPE_NOTE));
 
-        IRI superPredicate = kind == RicoTermKind.CLASS ? RDFS.SUBCLASSOF : RDFS.SUBPROPERTYOF;
-        for (Value v : model.filter(iri, superPredicate, null).objects()) {
-            if (v instanceof IRI s && s.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) e.supers.add(s.stringValue());
+        IRI superClassOrPropertyPredicate = kind == RicoTermKind.CLASS ? RDFS.SUBCLASSOF : RDFS.SUBPROPERTYOF;
+        for (Value value : model.filter(termIri, superClassOrPropertyPredicate, null).objects()) {
+            if (value instanceof IRI superIri && superIri.stringValue().startsWith(RdfNamespaces.RICO_NAMESPACE)) entry.superIris.add(superIri.stringValue());
         }
         if (kind != RicoTermKind.CLASS) {
-            e.domains = classesOf(model, iri, RDFS.DOMAIN);
-            e.ranges = classesOf(model, iri, RDFS.RANGE);
-            for (Value v : model.filter(iri, OWL.INVERSEOF, null).objects()) if (v instanceof IRI i) e.inverse = i.stringValue();
-            if (e.inverse == null) {
-                for (Resource r : model.filter(null, OWL.INVERSEOF, iri).subjects()) if (r instanceof IRI i) e.inverse = i.stringValue();
+            entry.domainIris = namedClassIrisOf(model, termIri, RDFS.DOMAIN);
+            entry.rangeIris = namedClassIrisOf(model, termIri, RDFS.RANGE);
+            for (Value value : model.filter(termIri, OWL.INVERSEOF, null).objects()) if (value instanceof IRI inverseIri) entry.inverseIri = inverseIri.stringValue();
+            if (entry.inverseIri == null) {
+                for (Resource inverseSubject : model.filter(null, OWL.INVERSEOF, termIri).subjects()) if (inverseSubject instanceof IRI inverseIri) entry.inverseIri = inverseIri.stringValue();
             }
-            e.functional = model.contains(iri, RDF.TYPE, OWL.FUNCTIONALPROPERTY);
+            entry.isFunctional = model.contains(termIri, RDF.TYPE, OWL.FUNCTIONALPROPERTY);
         }
-        Collections.sort(e.supers);
+        Collections.sort(entry.superIris);
 
-        for (String l : e.allLabels) e.labelWords.addAll(TextNormalizer.foldedContentWords(l));
-        e.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(e.iri))));
-        if (e.definition != null) e.definitionWords.addAll(TextNormalizer.foldedContentWords(e.definition));
-        if (e.scopeNote != null) e.scopeWords.addAll(TextNormalizer.foldedContentWords(e.scopeNote));
+        for (String label : entry.allLabels) entry.labelWords.addAll(TextNormalizer.foldedContentWords(label));
+        entry.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(entry.iri))));
+        if (entry.definition != null) entry.definitionWords.addAll(TextNormalizer.foldedContentWords(entry.definition));
+        if (entry.scopeNote != null) entry.scopeNoteWords.addAll(TextNormalizer.foldedContentWords(entry.scopeNote));
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("- ").append(e.curie).append("  (").append(switch (kind) {
+        StringBuilder renderedText = new StringBuilder();
+        renderedText.append("- ").append(entry.curie).append("  (").append(switch (kind) {
             case CLASS -> "class";
             case OBJECT_PROPERTY -> "object property";
             case DATATYPE_PROPERTY -> "datatype property";
         }).append(")");
-        if (e.labelEn != null) sb.append("  label: ").append(e.labelEn);
-        if (e.labelFr != null) sb.append(" / ").append(e.labelFr);
-        if (!e.supers.isEmpty()) sb.append("  sub of: ").append(curies(e.supers, prefixes));
-        sb.append('\n');
+        if (entry.labelEn != null) renderedText.append("  label: ").append(entry.labelEn);
+        if (entry.labelFr != null) renderedText.append(" / ").append(entry.labelFr);
+        if (!entry.superIris.isEmpty()) renderedText.append("  sub of: ").append(joinedCuries(entry.superIris, namespaceByPrefix));
+        renderedText.append('\n');
         if (kind != RicoTermKind.CLASS) {
-            sb.append("    ").append(e.domains.isEmpty() ? "(any)" : "(" + curies(e.domains, prefixes).replace(", ", " | ") + ")")
-                    .append(" → ").append(e.ranges.isEmpty() ? "(any)" : curies(e.ranges, prefixes).replace(", ", " | "));
-            if (e.inverse != null) sb.append("   inverse: ").append(NamespacePrefixes.toCurieOrBracketedIri(e.inverse, prefixes));
-            if (e.functional) sb.append("   [at most one value]");
-            sb.append('\n');
+            renderedText.append("    ").append(entry.domainIris.isEmpty() ? "(any)" : "(" + joinedCuries(entry.domainIris, namespaceByPrefix).replace(", ", " | ") + ")")
+                    .append(" → ").append(entry.rangeIris.isEmpty() ? "(any)" : joinedCuries(entry.rangeIris, namespaceByPrefix).replace(", ", " | "));
+            if (entry.inverseIri != null) renderedText.append("   inverse: ").append(NamespacePrefixes.toCurieOrBracketedIri(entry.inverseIri, namespaceByPrefix));
+            if (entry.isFunctional) renderedText.append("   [at most one value]");
+            renderedText.append('\n');
         }
-        if (e.definition != null) sb.append("    def: ").append(e.definition).append('\n');
-        if (withScopeNotes && e.scopeNote != null) sb.append("    scope: ").append(e.scopeNote).append('\n');
-        e.text = sb.toString();
-        return e;
+        if (entry.definition != null) renderedText.append("    def: ").append(entry.definition).append('\n');
+        if (areScopeNotesIncluded && entry.scopeNote != null) renderedText.append("    scope: ").append(entry.scopeNote).append('\n');
+        entry.renderedText = renderedText.toString();
+        return entry;
     }
 
-    private static String curies(List<String> iris, Map<String, String> prefixes) {
-        List<String> out = new ArrayList<>();
-        for (String i : iris) out.add(NamespacePrefixes.toCurieOrBracketedIri(i, prefixes));
-        return String.join(", ", out);
+    private static String joinedCuries(List<String> iris, Map<String, String> namespaceByPrefix) {
+        List<String> curies = new ArrayList<>();
+        for (String iri : iris) curies.add(NamespacePrefixes.toCurieOrBracketedIri(iri, namespaceByPrefix));
+        return String.join(", ", curies);
     }
 
-    private static String joinEnglish(Model model, IRI iri, List<IRI> predicates) {
-        List<String> parts = new ArrayList<>();
-        for (IRI p : predicates) {
-            for (Value v : model.filter(iri, p, null).objects()) {
-                if (v instanceof Literal lit) {
-                    String lang = lit.getLanguage().orElse("");
-                    if (lang.isEmpty() || lang.equals("en")) parts.add(lit.getLabel().replaceAll("\\s+", " ").trim());
-                } else if (v instanceof Resource r) {
+    private static String englishTextOf(Model model, IRI termIri, List<IRI> predicates) {
+        List<String> texts = new ArrayList<>();
+        for (IRI predicate : predicates) {
+            for (Value value : model.filter(termIri, predicate, null).objects()) {
+                if (value instanceof Literal literal) {
+                    String language = literal.getLanguage().orElse("");
+                    if (language.isEmpty() || language.equals("en")) texts.add(literal.getLabel().replaceAll("\\s+", " ").trim());
+                } else if (value instanceof Resource node) {
                     // skos notes may be structured: rdf:value inside a blank node
-                    for (Value inner : model.filter(r, RDF.VALUE, null).objects()) {
-                        if (inner instanceof Literal lit && lit.getLanguage().map(l -> l.equals("en")).orElse(true)) {
-                            parts.add(lit.getLabel().replaceAll("\\s+", " ").trim());
+                    for (Value innerValue : model.filter(node, RDF.VALUE, null).objects()) {
+                        if (innerValue instanceof Literal literal && literal.getLanguage().map(innerLanguage -> innerLanguage.equals("en")).orElse(true)) {
+                            texts.add(literal.getLabel().replaceAll("\\s+", " ").trim());
                         }
                     }
                 }
             }
         }
-        return parts.isEmpty() ? null : String.join(" ", new LinkedHashSet<>(parts));
+        return texts.isEmpty() ? null : String.join(" ", new LinkedHashSet<>(texts));
     }
 
     /** Named classes of a domain / range, flattening owl:unionOf. */
-    private static List<String> classesOf(Model model, IRI property, IRI predicate) {
-        Set<String> out = new TreeSet<>();
-        for (Value v : model.filter(property, predicate, null).objects()) {
-            if (v instanceof IRI i) {
-                out.add(i.stringValue());
-            } else if (v instanceof Resource node) {
-                for (Value list : model.filter(node, OWL.UNIONOF, null).objects()) {
-                    Resource cur = list instanceof Resource r ? r : null;
-                    int guard = 0;
-                    while (cur != null && !RDF.NIL.equals(cur) && guard++ < 100) {
-                        for (Value first : model.filter(cur, RDF.FIRST, null).objects()) {
-                            if (first instanceof IRI fi) out.add(fi.stringValue());
+    private static List<String> namedClassIrisOf(Model model, IRI propertyIri, IRI domainOrRangePredicate) {
+        Set<String> classIris = new TreeSet<>();
+        for (Value value : model.filter(propertyIri, domainOrRangePredicate, null).objects()) {
+            if (value instanceof IRI classIri) {
+                classIris.add(classIri.stringValue());
+            } else if (value instanceof Resource unionNode) {
+                for (Value unionList : model.filter(unionNode, OWL.UNIONOF, null).objects()) {
+                    Resource listNode = unionList instanceof Resource listResource ? listResource : null;
+                    int visitedNodeCount = 0;
+                    while (listNode != null && !RDF.NIL.equals(listNode) && visitedNodeCount++ < 100) {
+                        for (Value firstValue : model.filter(listNode, RDF.FIRST, null).objects()) {
+                            if (firstValue instanceof IRI memberClassIri) classIris.add(memberClassIri.stringValue());
                         }
-                        Resource next = null;
-                        for (Value rest : model.filter(cur, RDF.REST, null).objects()) {
-                            if (rest instanceof Resource rr) next = rr;
+                        Resource nextNode = null;
+                        for (Value restValue : model.filter(listNode, RDF.REST, null).objects()) {
+                            if (restValue instanceof Resource restNode) nextNode = restNode;
                         }
-                        cur = next;
+                        listNode = nextNode;
                     }
                 }
             }
         }
-        return new ArrayList<>(out);
+        return new ArrayList<>(classIris);
     }
 }

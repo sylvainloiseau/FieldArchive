@@ -75,7 +75,7 @@ public class QuestionTranslationService {
         if (!(agentById.get(request.agentId) instanceof LlmAgent llmAgent) || !List.of("claude", "openai").contains(request.agentId)) {
             throw new BadRequestException("No API key is used by agent: " + request.agentId);
         }
-        llmAgent.validateKey(request.apiKey.trim());   // throws a readable error when refused; nothing is written then
+        llmAgent.validateApiKey(request.apiKey.trim());   // throws a readable error when refused; nothing is written then
         apiKeyStore.saveApiKey(request.agentId, request.apiKey.trim());
     }
 
@@ -128,18 +128,18 @@ public class QuestionTranslationService {
             IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
             if (agent instanceof DirectAgent directAgent) {
                 TranslationInterruptionCheck interruptionCheck = new TranslationInterruptionCheck(request.translationRequestId, 60, agent.label());
-                DirectAgent.DirectAgentAnswer directAgentAnswer = directAgent.translate(request.question, clarifications);
+                DirectAgent.DirectAgentAnswer directAgentAnswer = directAgent.translateQuestion(request.question, clarifications);
                 interruptionCheck.throwIfCancelledTimedOutOrProjectChanged();
                 QuestionProposalDto proposal = new QuestionProposalDto();
                 proposal.lookups.addAll(directAgentAnswer.lookups());
-                proposal.exampleQuestions.addAll(directAgentAnswer.examples());
-                if ("UNSUPPORTED".equals(directAgentAnswer.output().queryType)) {
+                proposal.exampleQuestions.addAll(directAgentAnswer.exampleQuestions());
+                if ("UNSUPPORTED".equals(directAgentAnswer.agentAnswer().queryType)) {
                     proposal.proposalKind = "UNSUPPORTED";
-                    proposal.explanation = directAgentAnswer.output().explanation;
+                    proposal.explanation = directAgentAnswer.agentAnswer().explanation;
                     return withAgentIdAndModel(proposal, agent);
                 }
-                SparqlGuard.CheckedSparql checkedSparql = validateAgentAnswer(directAgentAnswer.output(), internalGraph); // no retry: a failure is a bug in a pattern
-                return withAgentIdAndModel(toProposalWithMintedIris(directAgentAnswer.output(), checkedSparql, proposal), agent);
+                SparqlGuard.CheckedSparql checkedSparql = validateAgentAnswer(directAgentAnswer.agentAnswer(), internalGraph); // no retry: a failure is a bug in a pattern
+                return withAgentIdAndModel(toProposalWithMintedIris(directAgentAnswer.agentAnswer(), checkedSparql, proposal), agent);
             }
             LlmAgent llmAgent = (LlmAgent) agent;
             return withAgentIdAndModel(runAgentLoop(llmAgent, request, clarifications, internalGraph), agent);
@@ -165,7 +165,7 @@ public class QuestionTranslationService {
         LOGGER.debug("NL query user message:\n{}", agentPrompt.userMessage());
         LOGGER.trace("NL query project part:\n{}", agentPrompt.projectSystemPart());
 
-        AgentSession agentSession = llmAgent.start(new AgentRequest(agentPrompt.staticSystemPart(), agentPrompt.projectSystemPart(), agentPrompt.userMessage(),
+        AgentSession agentSession = llmAgent.startSession(new AgentRequest(agentPrompt.staticSystemPart(), agentPrompt.projectSystemPart(), agentPrompt.userMessage(),
                 agentTools.toolSpecs(), agentTools.outputSchema(), ProjectContext.getOpenProjectName()));
 
         QuestionProposalDto proposal = new QuestionProposalDto();
@@ -173,8 +173,8 @@ public class QuestionTranslationService {
         String lastRejectedSparql = null;
         for (int turnIndex = 0; turnIndex < maxAgentTurns; turnIndex++) {
             interruptionCheck.throwIfCancelledTimedOutOrProjectChanged();
-            AgentTurn agentTurn = agentSession.next();
-            LOGGER.debug("NL query [{}] turn {}: {} {}", llmAgent.id(), turnIndex + 1, agentTurn.kind(), agentTurn.usage());
+            AgentTurn agentTurn = agentSession.nextTurn();
+            LOGGER.debug("NL query [{}] turn {}: {} {}", llmAgent.id(), turnIndex + 1, agentTurn.kind(), agentTurn.tokenUsageSummary());
             switch (agentTurn.kind()) {
                 case REFUSED -> throw new BadRequestException(llmAgent.label() + " declined this request.");
                 case TRUNCATED -> throw new BadRequestException(llmAgent.label() + " ran out of output space before finishing. Try a simpler question.");
@@ -182,9 +182,9 @@ public class QuestionTranslationService {
                     List<ToolResult> toolResults = new ArrayList<>();
                     for (ToolCall toolCall : agentTurn.toolCalls()) {
                         interruptionCheck.throwIfCancelledTimedOutOrProjectChanged();
-                        AgentTools.ToolCallOutcome toolCallOutcome = agentTools.runTool(toolCall.name(), toolCall.argumentsJson(), maxToolResultCharacters, agentPrompt.namespaceByPrefix());
+                        AgentTools.ToolCallOutcome toolCallOutcome = agentTools.runTool(toolCall.toolName(), toolCall.argumentsJson(), maxToolResultCharacters, agentPrompt.namespaceByPrefix());
                         proposal.lookups.add(toolCallOutcome.traceForUser());
-                        toolResults.add(new ToolResult(toolCall.id(), toolCallOutcome.contentForAgent(), toolCallOutcome.isError()));
+                        toolResults.add(new ToolResult(toolCall.callId(), toolCallOutcome.contentForAgent(), toolCallOutcome.isError()));
                     }
                     agentSession.addToolResults(toolResults);
                 }
@@ -192,7 +192,7 @@ public class QuestionTranslationService {
                     AgentAnswer agentAnswer;
                     SparqlGuard.CheckedSparql checkedSparql;
                     try {
-                        agentAnswer = parseAgentAnswer(agentTurn.finalJson());
+                        agentAnswer = parseAgentAnswer(agentTurn.finalAnswerJson());
                         lastRejectedSparql = agentAnswer.sparql;
                         checkedSparql = validateAgentAnswer(agentAnswer, internalGraph);
                     } catch (SparqlGuard.SparqlGuardException e) {
@@ -202,7 +202,7 @@ public class QuestionTranslationService {
                             throw new BadRequestException(llmAgent.label() + " could not produce a valid query: " + e.getMessage()
                                     + (lastRejectedSparql != null && !lastRejectedSparql.isBlank() ? "\nLast query:\n" + lastRejectedSparql : ""));
                         }
-                        agentSession.addUserText("Your answer was rejected: " + e.getMessage() + "\nFix it and give your final answer again.");
+                        agentSession.addUserMessage("Your answer was rejected: " + e.getMessage() + "\nFix it and give your final answer again.");
                         continue;
                     }
                     return toProposalWithMintedIris(agentAnswer, checkedSparql, proposal);

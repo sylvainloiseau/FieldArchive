@@ -34,33 +34,33 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 public class UsageProfileService {
 
-    private static final int MAX_TYPES = 30;
-    private static final int MAX_PREDICATES = 25;
-    private static final int MAX_VALUES = 8;
-    private static final int MAX_LITERAL_LENGTH = 40;
-    private static final int QUERY_SECONDS = 10;
+    private static final int MAX_TYPE_COUNT = 30;
+    private static final int MAX_PREDICATE_COUNT_PER_TYPE = 25;
+    private static final int MAX_RECURRING_VALUE_COUNT = 8;
+    private static final int MAX_RECURRING_LITERAL_LENGTH = 40;
+    private static final int QUERY_TIME_LIMIT_SECONDS = 10;
 
     private final DataSourceService dataSourceService;
     private final RdfEntityService rdfEntityService;
-    private final RicoDigestService ricoDigest;
+    private final RicoDigestService ricoDigestService;
     private final OntologyService ontologyService;
-    private final NamespacePrefixes prefixes;
+    private final NamespacePrefixes namespacePrefixes;
 
-    private final AtomicLong dataVersion = new AtomicLong();
-    private volatile CachedUsageProfile cached;
+    private final AtomicLong dataChangeCount = new AtomicLong();
+    private volatile CachedUsageProfile cachedUsageProfile;
 
     public UsageProfileService(DataSourceService dataSourceService, RdfEntityService rdfEntityService,
-                               RicoDigestService ricoDigest, OntologyService ontologyService, NamespacePrefixes prefixes) {
+                               RicoDigestService ricoDigestService, OntologyService ontologyService, NamespacePrefixes namespacePrefixes) {
         this.dataSourceService = dataSourceService;
         this.rdfEntityService = rdfEntityService;
-        this.ricoDigest = ricoDigest;
+        this.ricoDigestService = ricoDigestService;
         this.ontologyService = ontologyService;
-        this.prefixes = prefixes;
+        this.namespacePrefixes = namespacePrefixes;
     }
 
     @EventListener
-    public void onDataChanged(ProjectDataChangedEvent event) {
-        dataVersion.incrementAndGet();
+    public void onProjectDataChanged(ProjectDataChangedEvent event) {
+        dataChangeCount.incrementAndGet();
     }
 
     // =========================
@@ -69,237 +69,237 @@ public class UsageProfileService {
 
     public static final class RecurringValue {
         public String value;       // literal text or IRI
-        public boolean iri;
-        public String label;       // for IRIs
-        public long count;
+        public boolean isIri;
+        public String entityName;       // for IRIs
+        public long occurrenceCount;
     }
 
     public static final class PredicateUsage {
-        public String predicate;
-        public long subjects;
-        public List<String> kinds = new ArrayList<>();         // e.g. "text", "xsd:date", "→ rico:DemographicGroup"
-        public List<RecurringValue> values = new ArrayList<>();
-        public Set<String> sources = new TreeSet<>();           // "internal" or the external source short names
+        public String predicateIri;
+        public long subjectCount;
+        public List<String> valueKinds = new ArrayList<>();         // e.g. "text", "xsd:date", "→ rico:DemographicGroup"
+        public List<RecurringValue> recurringValues = new ArrayList<>();
+        public Set<String> dataSourceLabels = new TreeSet<>();           // "internal" or the external source short names
     }
 
     public static final class TypeUsage {
-        public String type;
-        public long count;
-        public List<PredicateUsage> predicates = new ArrayList<>();
+        public String typeIri;
+        public long entityCount;
+        public List<PredicateUsage> predicateUsages = new ArrayList<>();
     }
 
     public static final class UsageProfile {
-        public List<TypeUsage> types = new ArrayList<>();
-        public Set<String> dataPredicates = new TreeSet<>();
-        public Map<String, String> prefixes = new LinkedHashMap<>();
+        public List<TypeUsage> typeUsages = new ArrayList<>();
+        public Set<String> dataPredicateIris = new TreeSet<>();
+        public Map<String, String> namespaceByPrefix = new LinkedHashMap<>();
     }
 
-    private record CachedUsageProfile(Repository repo, long version, UsageProfile profile) {}
+    private record CachedUsageProfile(Repository repository, long dataChangeCount, UsageProfile usageProfile) {}
 
     // =========================
     //  UsageProfile
     // =========================
 
-    public UsageProfile profile() {
-        Repository repo = ProjectContext.getOpenProjectRepository();
-        long version = dataVersion.get();
-        CachedUsageProfile c = cached;
-        if (c != null && c.repo == repo && c.version == version) return c.profile;
-        UsageProfile p = compute();
-        cached = new CachedUsageProfile(repo, version, p);
-        return p;
+    public UsageProfile currentUsageProfile() {
+        Repository repository = ProjectContext.getOpenProjectRepository();
+        long currentDataChangeCount = dataChangeCount.get();
+        CachedUsageProfile cached = cachedUsageProfile;
+        if (cached != null && cached.repository == repository && cached.dataChangeCount == currentDataChangeCount) return cached.usageProfile;
+        UsageProfile usageProfile = computeUsageProfile();
+        cachedUsageProfile = new CachedUsageProfile(repository, currentDataChangeCount, usageProfile);
+        return usageProfile;
     }
 
     /** Data graphs: the internal and external data sources, never the metadata or ontology graphs. */
-    private Map<String, String> dataGraphs() {
-        Map<String, String> graphToSource = new LinkedHashMap<>();
-        for (DataSourceDto ds : dataSourceService.listDataSources()) {
-            if (ds.graphIri == null) continue;
-            graphToSource.put(ds.graphIri, ds.kind == DataSourceKind.INTERNAL ? "internal" : ds.shortName);
+    private Map<String, String> dataSourceLabelByGraphIri() {
+        Map<String, String> dataSourceLabelByGraphIri = new LinkedHashMap<>();
+        for (DataSourceDto dataSource : dataSourceService.listDataSources()) {
+            if (dataSource.graphIri == null) continue;
+            dataSourceLabelByGraphIri.put(dataSource.graphIri, dataSource.kind == DataSourceKind.INTERNAL ? "internal" : dataSource.shortName);
         }
-        return graphToSource;
+        return dataSourceLabelByGraphIri;
     }
 
-    private static String values(Collection<String> iris) {
-        StringBuilder sb = new StringBuilder();
-        for (String i : iris) sb.append('<').append(i).append("> ");
-        return sb.toString();
+    private static String sparqlIriList(Collection<String> iris) {
+        StringBuilder iriList = new StringBuilder();
+        for (String iri : iris) iriList.append('<').append(iri).append("> ");
+        return iriList.toString();
     }
 
-    private static final String EXCLUDED_PREDICATES = "FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> && ?p != <"
+    private static final String EXCLUDED_PREDICATES_FILTER = "FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> && ?p != <"
             + InternalDataBookkeeping.DCTERMS_CREATED + "> && ?p != <" + InternalDataBookkeeping.DCTERMS_MODIFIED + ">) ";
 
-    private List<BindingSet> select(RepositoryConnection connection, String sparql) {
-        TupleQuery q = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
-        q.setMaxExecutionTime(QUERY_SECONDS);
-        List<BindingSet> out = new ArrayList<>();
-        try (TupleQueryResult r = q.evaluate()) {
-            while (r.hasNext()) out.add(r.next());
+    private List<BindingSet> selectRows(RepositoryConnection connection, String sparql) {
+        TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+        query.setMaxExecutionTime(QUERY_TIME_LIMIT_SECONDS);
+        List<BindingSet> rows = new ArrayList<>();
+        try (TupleQueryResult queryResult = query.evaluate()) {
+            while (queryResult.hasNext()) rows.add(queryResult.next());
         }
-        return out;
+        return rows;
     }
 
-    private static long longOf(BindingSet bs, String name) {
-        Value v = bs.getValue(name);
-        return v instanceof Literal l ? l.longValue() : 0;
+    private static long longValueOf(BindingSet bindingSet, String bindingName) {
+        Value value = bindingSet.getValue(bindingName);
+        return value instanceof Literal literal ? literal.longValue() : 0;
     }
 
-    private UsageProfile compute() {
-        UsageProfile profile = new UsageProfile();
-        Map<String, String> graphs = dataGraphs();
-        if (graphs.isEmpty()) return profile;
-        String g = "VALUES ?g { " + values(graphs.keySet()) + "} ";
-        Set<String> vocabularyTypes = vocabularyTypes();
-        Set<String> namespaces = new LinkedHashSet<>();
+    private UsageProfile computeUsageProfile() {
+        UsageProfile usageProfile = new UsageProfile();
+        Map<String, String> dataSourceLabelByGraphIri = dataSourceLabelByGraphIri();
+        if (dataSourceLabelByGraphIri.isEmpty()) return usageProfile;
+        String graphValuesClause = "VALUES ?g { " + sparqlIriList(dataSourceLabelByGraphIri.keySet()) + "} ";
+        Set<String> vocabularyTypeIris = vocabularyTypeIris();
+        Set<String> namespacesSeen = new LinkedHashSet<>();
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (BindingSet bs : select(connection, "SELECT DISTINCT ?p WHERE { " + g + "GRAPH ?g { ?s ?p ?o } }")) {
-                profile.dataPredicates.add(bs.getValue("p").stringValue());
+            for (BindingSet bindingSet : selectRows(connection, "SELECT DISTINCT ?p WHERE { " + graphValuesClause + "GRAPH ?g { ?s ?p ?o } }")) {
+                usageProfile.dataPredicateIris.add(bindingSet.getValue("p").stringValue());
             }
 
-            List<BindingSet> typeRows = select(connection, "SELECT ?type (COUNT(DISTINCT ?s) AS ?n) WHERE { " + g
-                    + "GRAPH ?g { ?s a ?type } } GROUP BY ?type ORDER BY DESC(?n) LIMIT " + MAX_TYPES);
-            for (BindingSet row : typeRows) {
-                TypeUsage t = new TypeUsage();
-                t.type = row.getValue("type").stringValue();
-                t.count = longOf(row, "n");
-                namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(t.type));
-                t.predicates = describeType(connection, g, graphs, t.type, null, vocabularyTypes, namespaces);
-                profile.types.add(t);
+            List<BindingSet> typeRows = selectRows(connection, "SELECT ?type (COUNT(DISTINCT ?s) AS ?n) WHERE { " + graphValuesClause
+                    + "GRAPH ?g { ?s a ?type } } GROUP BY ?type ORDER BY DESC(?n) LIMIT " + MAX_TYPE_COUNT);
+            for (BindingSet typeRow : typeRows) {
+                TypeUsage typeUsage = new TypeUsage();
+                typeUsage.typeIri = typeRow.getValue("type").stringValue();
+                typeUsage.entityCount = longValueOf(typeRow, "n");
+                namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(typeUsage.typeIri));
+                typeUsage.predicateUsages = predicateUsagesOfType(connection, graphValuesClause, dataSourceLabelByGraphIri, typeUsage.typeIri, null, vocabularyTypeIris, namespacesSeen);
+                usageProfile.typeUsages.add(typeUsage);
             }
         }
-        profile.dataPredicates.forEach(p -> namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(p)));
-        profile.prefixes = prefixes.withGeneratedPrefixesFor(namespaces);
-        return profile;
+        usageProfile.dataPredicateIris.forEach(predicateIri -> namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(predicateIri)));
+        usageProfile.namespaceByPrefix = namespacePrefixes.withGeneratedPrefixesFor(namespacesSeen);
+        return usageProfile;
     }
 
     /** Usage of every predicate (or of one, when {@code onlyPredicate} is set) on the entities of a type. */
-    private List<PredicateUsage> describeType(RepositoryConnection connection, String g, Map<String, String> graphs, String type,
-                                              String onlyPredicate, Set<String> vocabularyTypes, Set<String> namespaces) {
-        String subject = "?s a <" + type + "> . ";
-        String predicateFilter = onlyPredicate != null ? "VALUES ?p { <" + onlyPredicate + "> } " : "";
-        String base = subject + g + predicateFilter + "GRAPH ?g { ?s ?p ?o } " + EXCLUDED_PREDICATES;
+    private List<PredicateUsage> predicateUsagesOfType(RepositoryConnection connection, String graphValuesClause, Map<String, String> dataSourceLabelByGraphIri, String typeIri,
+                                              String onlyPredicateIri, Set<String> vocabularyTypeIris, Set<String> namespacesSeen) {
+        String typedSubjectPattern = "?s a <" + typeIri + "> . ";
+        String predicateFilter = onlyPredicateIri != null ? "VALUES ?p { <" + onlyPredicateIri + "> } " : "";
+        String subjectAndGraphPattern = typedSubjectPattern + graphValuesClause + predicateFilter + "GRAPH ?g { ?s ?p ?o } " + EXCLUDED_PREDICATES_FILTER;
 
-        Map<String, PredicateUsage> byPredicate = new LinkedHashMap<>();
-        for (BindingSet bs : select(connection, "SELECT ?p (COUNT(DISTINCT ?s) AS ?n) WHERE { " + base
-                + "} GROUP BY ?p ORDER BY DESC(?n) LIMIT " + MAX_PREDICATES)) {
-            PredicateUsage pu = new PredicateUsage();
-            pu.predicate = bs.getValue("p").stringValue();
-            pu.subjects = longOf(bs, "n");
-            byPredicate.put(pu.predicate, pu);
-            namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(pu.predicate));
+        Map<String, PredicateUsage> predicateUsageByPredicateIri = new LinkedHashMap<>();
+        for (BindingSet bindingSet : selectRows(connection, "SELECT ?p (COUNT(DISTINCT ?s) AS ?n) WHERE { " + subjectAndGraphPattern
+                + "} GROUP BY ?p ORDER BY DESC(?n) LIMIT " + MAX_PREDICATE_COUNT_PER_TYPE)) {
+            PredicateUsage predicateUsage = new PredicateUsage();
+            predicateUsage.predicateIri = bindingSet.getValue("p").stringValue();
+            predicateUsage.subjectCount = longValueOf(bindingSet, "n");
+            predicateUsageByPredicateIri.put(predicateUsage.predicateIri, predicateUsage);
+            namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(predicateUsage.predicateIri));
         }
-        if (byPredicate.isEmpty()) return List.of();
+        if (predicateUsageByPredicateIri.isEmpty()) return List.of();
 
-        for (BindingSet bs : select(connection, "SELECT DISTINCT ?p ?g WHERE { " + base + "}")) {
-            PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
-            if (pu != null) pu.sources.add(graphs.getOrDefault(bs.getValue("g").stringValue(), "?"));
+        for (BindingSet bindingSet : selectRows(connection, "SELECT DISTINCT ?p ?g WHERE { " + subjectAndGraphPattern + "}")) {
+            PredicateUsage predicateUsage = predicateUsageByPredicateIri.get(bindingSet.getValue("p").stringValue());
+            if (predicateUsage != null) predicateUsage.dataSourceLabels.add(dataSourceLabelByGraphIri.getOrDefault(bindingSet.getValue("g").stringValue(), "?"));
         }
 
-        for (BindingSet bs : select(connection, "SELECT ?p ?k (COUNT(*) AS ?n) WHERE { " + base
+        for (BindingSet bindingSet : selectRows(connection, "SELECT ?p ?k (COUNT(*) AS ?n) WHERE { " + subjectAndGraphPattern
                 + "BIND(IF(isLiteral(?o), CONCAT(\"L|\", STR(DATATYPE(?o)), \"|\", LANG(?o)), \"I\") AS ?k) } GROUP BY ?p ?k ORDER BY DESC(?n)")) {
-            PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
-            if (pu == null) continue;
-            String k = bs.getValue("k").stringValue();
-            if (k.startsWith("L|")) {
-                String[] parts = k.split("\\|", -1);
-                String dt = parts.length > 1 ? parts[1] : "";
-                String lang = parts.length > 2 ? parts[2] : "";
-                String kind = !lang.isEmpty() ? "text@" + lang
-                        : dt.endsWith("#string") || dt.isEmpty() ? "text" : NamespacePrefixes.toCurieOrBracketedIri(dt, prefixes.standardAndConfigured());
-                if (!pu.kinds.contains(kind)) pu.kinds.add(kind);
+            PredicateUsage predicateUsage = predicateUsageByPredicateIri.get(bindingSet.getValue("p").stringValue());
+            if (predicateUsage == null) continue;
+            String valueKindKey = bindingSet.getValue("k").stringValue();
+            if (valueKindKey.startsWith("L|")) {
+                String[] valueKindParts = valueKindKey.split("\\|", -1);
+                String datatypeIri = valueKindParts.length > 1 ? valueKindParts[1] : "";
+                String languageTag = valueKindParts.length > 2 ? valueKindParts[2] : "";
+                String valueKind = !languageTag.isEmpty() ? "text@" + languageTag
+                        : datatypeIri.endsWith("#string") || datatypeIri.isEmpty() ? "text" : NamespacePrefixes.toCurieOrBracketedIri(datatypeIri, namespacePrefixes.standardAndConfigured());
+                if (!predicateUsage.valueKinds.contains(valueKind)) predicateUsage.valueKinds.add(valueKind);
             }
         }
 
-        for (BindingSet bs : select(connection, "SELECT ?p ?ot (COUNT(DISTINCT ?o) AS ?n) WHERE { " + base
+        for (BindingSet bindingSet : selectRows(connection, "SELECT ?p ?ot (COUNT(DISTINCT ?o) AS ?n) WHERE { " + subjectAndGraphPattern
                 + "FILTER(isIRI(?o)) ?o a ?ot } GROUP BY ?p ?ot ORDER BY DESC(?n)")) {
-            PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
-            if (pu == null) continue;
-            String ot = bs.getValue("ot").stringValue();
-            namespaces.add(NamespacePrefixes.namespaceWithSeparatorOf(ot));
-            String kind = "→ " + NamespacePrefixes.toCurieOrBracketedIri(ot, prefixes.standardAndConfigured());
-            if (!pu.kinds.contains(kind) && pu.kinds.stream().filter(x -> x.startsWith("→")).count() < 3) pu.kinds.add(kind);
+            PredicateUsage predicateUsage = predicateUsageByPredicateIri.get(bindingSet.getValue("p").stringValue());
+            if (predicateUsage == null) continue;
+            String objectTypeIri = bindingSet.getValue("ot").stringValue();
+            namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(objectTypeIri));
+            String valueKind = "→ " + NamespacePrefixes.toCurieOrBracketedIri(objectTypeIri, namespacePrefixes.standardAndConfigured());
+            if (!predicateUsage.valueKinds.contains(valueKind) && predicateUsage.valueKinds.stream().filter(existingKind -> existingKind.startsWith("→")).count() < 3) predicateUsage.valueKinds.add(valueKind);
         }
-        for (PredicateUsage pu : byPredicate.values()) if (pu.kinds.isEmpty()) pu.kinds.add("→ entity");
+        for (PredicateUsage predicateUsage : predicateUsageByPredicateIri.values()) if (predicateUsage.valueKinds.isEmpty()) predicateUsage.valueKinds.add("→ entity");
 
         // recurring values (at least twice)
-        for (BindingSet bs : select(connection, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + base
+        for (BindingSet bindingSet : selectRows(connection, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + subjectAndGraphPattern
                 + "} GROUP BY ?p ?o HAVING (COUNT(*) >= 2) ORDER BY ?p DESC(?n) LIMIT 2000")) {
-            PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
-            if (pu == null || pu.values.size() >= MAX_VALUES) continue;
-            addValue(pu, bs.getValue("o"), longOf(bs, "n"));
+            PredicateUsage predicateUsage = predicateUsageByPredicateIri.get(bindingSet.getValue("p").stringValue());
+            if (predicateUsage == null || predicateUsage.recurringValues.size() >= MAX_RECURRING_VALUE_COUNT) continue;
+            addRecurringValue(predicateUsage, bindingSet.getValue("o"), longValueOf(bindingSet, "n"));
         }
         // vocabulary entries, even when used once
-        if (!vocabularyTypes.isEmpty()) {
-            for (BindingSet bs : select(connection, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + base
-                    + "FILTER(isIRI(?o)) ?o a ?vt . VALUES ?vt { " + values(vocabularyTypes) + "} } GROUP BY ?p ?o ORDER BY ?p DESC(?n) LIMIT 2000")) {
-                PredicateUsage pu = byPredicate.get(bs.getValue("p").stringValue());
-                if (pu == null || pu.values.size() >= MAX_VALUES) continue;
-                String o = bs.getValue("o").stringValue();
-                if (pu.values.stream().anyMatch(v -> v.value.equals(o))) continue;
-                addValue(pu, bs.getValue("o"), longOf(bs, "n"));
+        if (!vocabularyTypeIris.isEmpty()) {
+            for (BindingSet bindingSet : selectRows(connection, "SELECT ?p ?o (COUNT(*) AS ?n) WHERE { " + subjectAndGraphPattern
+                    + "FILTER(isIRI(?o)) ?o a ?vt . VALUES ?vt { " + sparqlIriList(vocabularyTypeIris) + "} } GROUP BY ?p ?o ORDER BY ?p DESC(?n) LIMIT 2000")) {
+                PredicateUsage predicateUsage = predicateUsageByPredicateIri.get(bindingSet.getValue("p").stringValue());
+                if (predicateUsage == null || predicateUsage.recurringValues.size() >= MAX_RECURRING_VALUE_COUNT) continue;
+                String objectIri = bindingSet.getValue("o").stringValue();
+                if (predicateUsage.recurringValues.stream().anyMatch(recurringValue -> recurringValue.value.equals(objectIri))) continue;
+                addRecurringValue(predicateUsage, bindingSet.getValue("o"), longValueOf(bindingSet, "n"));
             }
         }
-        return new ArrayList<>(byPredicate.values());
+        return new ArrayList<>(predicateUsageByPredicateIri.values());
     }
 
-    private void addValue(PredicateUsage pu, Value o, long count) {
-        RecurringValue vc = new RecurringValue();
-        vc.count = count;
-        if (o instanceof IRI iri) {
-            vc.iri = true;
-            vc.value = iri.stringValue();
-            vc.label = rdfEntityService.displayNameOfExistingEntity(iri);
-        } else if (o instanceof Literal lit) {
-            if (lit.getLabel().length() >= MAX_LITERAL_LENGTH) return;
-            vc.value = lit.getLabel();
+    private void addRecurringValue(PredicateUsage predicateUsage, Value object, long occurrenceCount) {
+        RecurringValue recurringValue = new RecurringValue();
+        recurringValue.occurrenceCount = occurrenceCount;
+        if (object instanceof IRI iri) {
+            recurringValue.isIri = true;
+            recurringValue.value = iri.stringValue();
+            recurringValue.entityName = rdfEntityService.displayNameOfExistingEntity(iri);
+        } else if (object instanceof Literal literal) {
+            if (literal.getLabel().length() >= MAX_RECURRING_LITERAL_LENGTH) return;
+            recurringValue.value = literal.getLabel();
         } else {
             return;
         }
-        pu.values.add(vc);
+        predicateUsage.recurringValues.add(recurringValue);
     }
 
     /** RiC-O vocabulary classes (rico:Type and subclasses), configured main terminologies, skos:Concept. */
-    private Set<String> vocabularyTypes() {
-        Set<String> out = new LinkedHashSet<>(ricoDigest.typeSubclasses());
-        out.add("http://www.w3.org/2004/02/skos/core#Concept");
-        ontologyService.getOntologyParametersByNamespaceKey().forEach((ns, data) -> {
-            String namespace = (ns.endsWith("#") || ns.endsWith("/")) ? ns : ns + "#";
-            for (String s : OntologyService.configuredSectionValues(data.get("mainTerminologies"))) {
-                out.add(s.contains("://") ? s : namespace + s);
+    private Set<String> vocabularyTypeIris() {
+        Set<String> vocabularyTypeIris = new LinkedHashSet<>(ricoDigestService.ricoTypeAndSubclassIris());
+        vocabularyTypeIris.add("http://www.w3.org/2004/02/skos/core#Concept");
+        ontologyService.getOntologyParametersByNamespaceKey().forEach((namespaceKey, ontologyParameters) -> {
+            String namespaceWithSeparator = (namespaceKey.endsWith("#") || namespaceKey.endsWith("/")) ? namespaceKey : namespaceKey + "#";
+            for (String configuredTerminology : OntologyService.configuredSectionValues(ontologyParameters.get("mainTerminologies"))) {
+                vocabularyTypeIris.add(configuredTerminology.contains("://") ? configuredTerminology : namespaceWithSeparator + configuredTerminology);
             }
         });
-        return out;
+        return vocabularyTypeIris;
     }
 
     // =========================
     //  Rendering
     // =========================
 
-    public String render(UsageProfile p, int maxTypes) {
-        if (p.types.isEmpty()) return "(the project has no typed entities yet)\n";
-        StringBuilder sb = new StringBuilder();
-        for (TypeUsage t : p.types.subList(0, Math.min(maxTypes, p.types.size()))) {
-            sb.append(NamespacePrefixes.toCurieOrBracketedIri(t.type, p.prefixes)).append(" (").append(t.count).append(")\n");
-            for (PredicateUsage pu : t.predicates) renderPredicate(sb, pu, t.count, p.prefixes);
+    public String renderForPrompt(UsageProfile usageProfile, int maxTypeCount) {
+        if (usageProfile.typeUsages.isEmpty()) return "(the project has no typed entities yet)\n";
+        StringBuilder renderedText = new StringBuilder();
+        for (TypeUsage typeUsage : usageProfile.typeUsages.subList(0, Math.min(maxTypeCount, usageProfile.typeUsages.size()))) {
+            renderedText.append(NamespacePrefixes.toCurieOrBracketedIri(typeUsage.typeIri, usageProfile.namespaceByPrefix)).append(" (").append(typeUsage.entityCount).append(")\n");
+            for (PredicateUsage predicateUsage : typeUsage.predicateUsages) renderPredicateUsage(renderedText, predicateUsage, typeUsage.entityCount, usageProfile.namespaceByPrefix);
         }
-        return sb.toString();
+        return renderedText.toString();
     }
 
-    private void renderPredicate(StringBuilder sb, PredicateUsage pu, long typeCount, Map<String, String> pfx) {
-        sb.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(pu.predicate, pfx)).append("  ").append(pu.subjects);
-        if (typeCount > 0) sb.append(" (").append(Math.round(100.0 * pu.subjects / typeCount)).append("%)");
-        sb.append("  ").append(String.join(" | ", pu.kinds));
-        if (!pu.values.isEmpty()) {
-            List<String> vs = new ArrayList<>();
-            for (RecurringValue v : pu.values) {
-                vs.add(v.iri ? "\"" + (v.label == null ? NamespacePrefixes.localNameOf(v.value) : v.label) + "\" <" + v.value + "> (" + v.count + ")"
-                        : "\"" + v.value + "\" (" + v.count + ")");
+    private void renderPredicateUsage(StringBuilder renderedText, PredicateUsage predicateUsage, long typeEntityCount, Map<String, String> namespaceByPrefix) {
+        renderedText.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(predicateUsage.predicateIri, namespaceByPrefix)).append("  ").append(predicateUsage.subjectCount);
+        if (typeEntityCount > 0) renderedText.append(" (").append(Math.round(100.0 * predicateUsage.subjectCount / typeEntityCount)).append("%)");
+        renderedText.append("  ").append(String.join(" | ", predicateUsage.valueKinds));
+        if (!predicateUsage.recurringValues.isEmpty()) {
+            List<String> recurringValueTexts = new ArrayList<>();
+            for (RecurringValue recurringValue : predicateUsage.recurringValues) {
+                recurringValueTexts.add(recurringValue.isIri ? "\"" + (recurringValue.entityName == null ? NamespacePrefixes.localNameOf(recurringValue.value) : recurringValue.entityName) + "\" <" + recurringValue.value + "> (" + recurringValue.occurrenceCount + ")"
+                        : "\"" + recurringValue.value + "\" (" + recurringValue.occurrenceCount + ")");
             }
-            sb.append(": ").append(String.join(", ", vs));
+            renderedText.append(": ").append(String.join(", ", recurringValueTexts));
         }
-        if (!pu.sources.contains("internal")) sb.append("   [external: ").append(String.join(", ", pu.sources)).append(']');
-        sb.append('\n');
+        if (!predicateUsage.dataSourceLabels.contains("internal")) renderedText.append("   [external: ").append(String.join(", ", predicateUsage.dataSourceLabels)).append(']');
+        renderedText.append('\n');
     }
 
     /**
@@ -308,69 +308,69 @@ public class UsageProfileService {
      * digest (directly or through the range class) — never by reading another ontology.
      */
     public String findUsage(String textOrProperty, String typeFilter) {
-        UsageProfile p = profile();
-        Map<String, String> pfx = p.prefixes;
+        UsageProfile usageProfile = currentUsageProfile();
+        Map<String, String> namespaceByPrefix = usageProfile.namespaceByPrefix;
         List<String> candidates = new ArrayList<>();
-        String t = textOrProperty == null ? "" : textOrProperty.trim();
-        String expanded = NamespacePrefixes.expandCurie(t, pfx);
-        if (expanded.contains("://") || expanded.startsWith("urn:")) {
-            candidates.add(expanded);
+        String searchedText = textOrProperty == null ? "" : textOrProperty.trim();
+        String expandedIri = NamespacePrefixes.expandCurie(searchedText, namespaceByPrefix);
+        if (expandedIri.contains("://") || expandedIri.startsWith("urn:")) {
+            candidates.add(expandedIri);
         } else {
-            Set<String> words = TextNormalizer.foldedContentWords(t);
-            for (String pred : p.dataPredicates) {
-                Set<String> localWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(pred)));
-                for (String w : words) {
-                    boolean match = localWords.stream().anyMatch(lw -> lw.equals(w) || (w.length() > 4 && TextNormalizer.levenshteinSimilarity(lw, w) >= 0.8));
-                    if (match && !candidates.contains(pred)) candidates.add(pred);
+            Set<String> searchWords = TextNormalizer.foldedContentWords(searchedText);
+            for (String predicateIri : usageProfile.dataPredicateIris) {
+                Set<String> localNameWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(predicateIri)));
+                for (String searchWord : searchWords) {
+                    boolean isMatch = localNameWords.stream().anyMatch(localNameWord -> localNameWord.equals(searchWord) || (searchWord.length() > 4 && TextNormalizer.levenshteinSimilarity(localNameWord, searchWord) >= 0.8));
+                    if (isMatch && !candidates.contains(predicateIri)) candidates.add(predicateIri);
                 }
             }
-            for (String rico : ricoDigest.propertiesFor(t, 6)) if (!candidates.contains(rico)) candidates.add(rico);
+            for (String ricoPropertyIri : ricoDigestService.propertyIrisRelatedTo(searchedText, 6)) if (!candidates.contains(ricoPropertyIri)) candidates.add(ricoPropertyIri);
         }
-        if (candidates.isEmpty()) return "No property found for \"" + t + "\".";
+        if (candidates.isEmpty()) return "No property found for \"" + searchedText + "\".";
 
-        String typeIri = typeFilter == null || typeFilter.isBlank() ? null : NamespacePrefixes.expandCurie(typeFilter, pfx);
-        Map<String, String> graphs = dataGraphs();
-        String g = "VALUES ?g { " + values(graphs.keySet()) + "} ";
-        Set<String> vocabularyTypes = vocabularyTypes();
-        StringBuilder sb = new StringBuilder();
+        String typeIri = typeFilter == null || typeFilter.isBlank() ? null : NamespacePrefixes.expandCurie(typeFilter, namespaceByPrefix);
+        Map<String, String> dataSourceLabelByGraphIri = dataSourceLabelByGraphIri();
+        String graphValuesClause = "VALUES ?g { " + sparqlIriList(dataSourceLabelByGraphIri.keySet()) + "} ";
+        Set<String> vocabularyTypeIris = vocabularyTypeIris();
+        StringBuilder toolOutput = new StringBuilder();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            int shown = 0;
-            for (String pred : candidates) {
-                if (shown >= 6) break;
-                shown++;
-                if (!p.dataPredicates.contains(pred)) {
-                    sb.append(NamespacePrefixes.toCurieOrBracketedIri(pred, pfx)).append(": not used in this project");
-                    RicoDigestService.RicoTermEntry e = ricoDigest.entry(pred);
-                    if (e != null) sb.append(" (RiC-O: ").append(e.text.trim().replace("\n", " ")).append(")");
-                    sb.append('\n');
+            int shownPredicateCount = 0;
+            for (String predicateIri : candidates) {
+                if (shownPredicateCount >= 6) break;
+                shownPredicateCount++;
+                if (!usageProfile.dataPredicateIris.contains(predicateIri)) {
+                    toolOutput.append(NamespacePrefixes.toCurieOrBracketedIri(predicateIri, namespaceByPrefix)).append(": not used in this project");
+                    RicoDigestService.RicoTermEntry ricoEntry = ricoDigestService.entryOf(predicateIri);
+                    if (ricoEntry != null) toolOutput.append(" (RiC-O: ").append(ricoEntry.renderedText.trim().replace("\n", " ")).append(")");
+                    toolOutput.append('\n');
                     continue;
                 }
-                List<String> types = new ArrayList<>();
+                List<String> typeIris = new ArrayList<>();
                 if (typeIri != null) {
-                    types.add(typeIri);
+                    typeIris.add(typeIri);
                 } else {
-                    for (BindingSet bs : select(connection, "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { " + g
-                            + "GRAPH ?g { ?s <" + pred + "> ?o } ?s a ?t } GROUP BY ?t ORDER BY DESC(?n) LIMIT 4")) {
-                        types.add(bs.getValue("t").stringValue());
+                    for (BindingSet bindingSet : selectRows(connection, "SELECT ?t (COUNT(DISTINCT ?s) AS ?n) WHERE { " + graphValuesClause
+                            + "GRAPH ?g { ?s <" + predicateIri + "> ?o } ?s a ?t } GROUP BY ?t ORDER BY DESC(?n) LIMIT 4")) {
+                        typeIris.add(bindingSet.getValue("t").stringValue());
                     }
                 }
-                sb.append(NamespacePrefixes.toCurieOrBracketedIri(pred, pfx)).append(":\n");
-                if (types.isEmpty()) sb.append("  used on untyped entities only\n");
-                for (String type : types) {
-                    long typeCount = 0;
-                    for (BindingSet bs : select(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a <" + type + "> }")) typeCount = longOf(bs, "n");
-                    List<PredicateUsage> usage = describeType(connection, g, graphs, type, pred, vocabularyTypes, new HashSet<>());
-                    if (usage.isEmpty()) {
-                        sb.append("  on ").append(NamespacePrefixes.toCurieOrBracketedIri(type, pfx)).append(": not used\n");
+                toolOutput.append(NamespacePrefixes.toCurieOrBracketedIri(predicateIri, namespaceByPrefix)).append(":\n");
+                if (typeIris.isEmpty()) toolOutput.append("  used on untyped entities only\n");
+                for (String typeIriOfUsage : typeIris) {
+                    long typeEntityCount = 0;
+                    for (BindingSet bindingSet : selectRows(connection, "SELECT (COUNT(DISTINCT ?s) AS ?n) WHERE { ?s a <" + typeIriOfUsage + "> }")) typeEntityCount = longValueOf(bindingSet, "n");
+                    List<PredicateUsage> predicateUsages = predicateUsagesOfType(connection, graphValuesClause, dataSourceLabelByGraphIri, typeIriOfUsage, predicateIri, vocabularyTypeIris, new HashSet<>());
+                    if (predicateUsages.isEmpty()) {
+                        toolOutput.append("  on ").append(NamespacePrefixes.toCurieOrBracketedIri(typeIriOfUsage, namespaceByPrefix)).append(": not used\n");
                         continue;
                     }
-                    sb.append("  on ").append(NamespacePrefixes.toCurieOrBracketedIri(type, pfx)).append(" (").append(typeCount).append("):");
-                    StringBuilder line = new StringBuilder();
-                    renderPredicate(line, usage.get(0), typeCount, pfx);
-                    sb.append(line.substring(line.indexOf(" ", 2)));
+                    toolOutput.append("  on ").append(NamespacePrefixes.toCurieOrBracketedIri(typeIriOfUsage, namespaceByPrefix)).append(" (").append(typeEntityCount).append("):");
+                    StringBuilder renderedLine = new StringBuilder();
+                    renderPredicateUsage(renderedLine, predicateUsages.get(0), typeEntityCount, namespaceByPrefix);
+                    toolOutput.append(renderedLine.substring(renderedLine.indexOf(" ", 2)));
                 }
             }
         }
-        return sb.toString();
+        return toolOutput.toString();
     }
 }

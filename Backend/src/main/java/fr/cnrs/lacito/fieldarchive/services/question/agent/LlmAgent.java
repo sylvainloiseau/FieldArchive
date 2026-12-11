@@ -17,30 +17,30 @@ public interface LlmAgent extends Agent {
     /** Maximum duration, in seconds, of a whole translation with this provider. */
     int totalTimeoutSeconds();
 
-    AgentSession start(AgentRequest request);
+    AgentSession startSession(AgentRequest request);
 
     /** For providers that need an API key: check it with a cheap authenticated call; throws a readable error when refused. */
-    default void validateKey(String apiKey) {
+    default void validateApiKey(String apiKey) {
         throw new UnsupportedOperationException(id() + " does not use an API key");
     }
 
-    record ToolSpec(String name, String description, JsonNode parametersSchema) {}
+    record ToolSpec(String toolName, String description, JsonNode parametersSchema) {}
 
-    record AgentRequest(String staticSystem, String projectSystem, String userMessage,
-                        List<ToolSpec> tools, JsonNode outputSchema, String cacheKey) {}
+    record AgentRequest(String staticSystemPart, String projectSystemPart, String userMessage,
+                        List<ToolSpec> toolSpecs, JsonNode outputSchema, String promptCacheKey) {}
 
-    record ToolCall(String id, String name, String argumentsJson) {}
+    record ToolCall(String callId, String toolName, String argumentsJson) {}
 
     record ToolResult(String callId, String content, boolean isError) {}
 
     enum AgentTurnKind { TOOL_CALLS, FINAL, REFUSED, TRUNCATED }
 
-    record AgentTurn(AgentTurnKind kind, List<ToolCall> toolCalls, String finalJson, String usage) {}
+    record AgentTurn(AgentTurnKind kind, List<ToolCall> toolCalls, String finalAnswerJson, String tokenUsageSummary) {}
 
     /** Holds the provider-native transcript, so reasoning state is kept between turns. */
     interface AgentSession {
-        AgentTurn next();
+        AgentTurn nextTurn();
         void addToolResults(List<ToolResult> results);
-        void addUserText(String text);
+        void addUserMessage(String text);
     }
 }

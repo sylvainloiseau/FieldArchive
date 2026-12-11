@@ -52,7 +52,7 @@ public class AgentTools {
             for (JsonNode toolDefinition : JSON_MAPPER.readTree(toolsStream)) {
                 ToolSpec toolSpec = new ToolSpec(toolDefinition.get("name").asText(), toolDefinition.get("description").asText(), toolDefinition.get("parameters"));
                 toolSpecs.add(toolSpec);
-                parametersSchemaByToolName.put(toolSpec.name(), toolSpec.parametersSchema());
+                parametersSchemaByToolName.put(toolSpec.toolName(), toolSpec.parametersSchema());
             }
             outputSchema = JSON_MAPPER.readTree(outputSchemaStream);
         } catch (Exception e) {
@@ -166,10 +166,10 @@ public class AgentTools {
     }
 
     private ToolCallOutcome searchOntology(String text, int maxCharacters) {
-        List<RicoDigestService.RicoTermEntry> ricoTermEntries = ricoDigestService.search(text, 15);
+        List<RicoDigestService.RicoTermEntry> ricoTermEntries = ricoDigestService.searchEntries(text, 15);
         StringBuilder toolOutput = new StringBuilder();
         if (ricoTermEntries.isEmpty()) toolOutput.append("Nothing in RiC-O matches ").append(quoteShortened(text)).append('.');
-        for (RicoDigestService.RicoTermEntry ricoTermEntry : ricoTermEntries) toolOutput.append(ricoTermEntry.text);
+        for (RicoDigestService.RicoTermEntry ricoTermEntry : ricoTermEntries) toolOutput.append(ricoTermEntry.renderedText);
         String firstCurie = ricoTermEntries.isEmpty() ? "" : " (" + ricoTermEntries.get(0).curie + (ricoTermEntries.size() > 1 ? ", …" : "") + ")";
         return new ToolCallOutcome(truncateToMaxCharacters(toolOutput.toString(), maxCharacters), false,
                 "search_ontology(" + quoteShortened(text) + ") → " + ricoTermEntries.size() + " RiC-O terms" + firstCurie);

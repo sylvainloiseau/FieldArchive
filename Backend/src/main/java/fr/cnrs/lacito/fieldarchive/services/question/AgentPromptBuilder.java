@@ -64,11 +64,11 @@ public class AgentPromptBuilder {
                               Map<String, String> namespaceByPrefix, List<QuestionHistoryEntryDto> historyExamples) {}
 
     public AgentPrompt buildPrompt(String question, List<QuestionClarificationDto> clarifications, ContextBudget contextBudget) {
-        UsageProfileService.UsageProfile usageProfile = usageProfileService.profile();
+        UsageProfileService.UsageProfile usageProfile = usageProfileService.currentUsageProfile();
         boolean isFullContext = contextBudget == ContextBudget.FULL;
         List<QuestionHistoryEntryDto> historyExamples = questionHistoryService.selectExampleEntries(question, isFullContext ? 8 : 3);
         return new AgentPrompt(buildStaticSystemPart(isFullContext), buildProjectSystemPart(usageProfile, isFullContext), buildUserMessage(question, clarifications, historyExamples),
-                usageProfile.prefixes, historyExamples);
+                usageProfile.namespaceByPrefix, historyExamples);
     }
 
     // =========================
@@ -145,7 +145,7 @@ public class AgentPromptBuilder {
                 Statements under "Decided by the user" in the message are the user's answers to your earlier questions: follow them and do not ask again.
                 """);
         if (isFullContext) {
-            staticSystemPart.append("\n# RiC-O\n").append(ricoDigestService.text());
+            staticSystemPart.append("\n# RiC-O\n").append(ricoDigestService.digestText());
         } else {
             staticSystemPart.append("\n# RiC-O\nThe RiC-O ontology is not listed here: use search_ontology to find its classes and properties.\n");
         }
@@ -175,12 +175,12 @@ public class AgentPromptBuilder {
                 .append(projectService.projectPropertyGraphCtx(projectName, SimpleValueFactory.getInstance()).stringValue())
                 .append("> (application metadata) and <").append(NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI).append("> (the RiC-O ontology itself)\n");
 
-        projectSystemPart.append("\n## Prefixes\n").append(NamespacePrefixes.sparqlPrefixDeclarations(usageProfile.prefixes));
+        projectSystemPart.append("\n## Prefixes\n").append(NamespacePrefixes.sparqlPrefixDeclarations(usageProfile.namespaceByPrefix));
 
-        projectSystemPart.append("\n## Configuration\n").append(configurationSection(usageProfile.prefixes));
+        projectSystemPart.append("\n## Configuration\n").append(configurationSection(usageProfile.namespaceByPrefix));
 
         projectSystemPart.append("\n## Usage profile (how this project's data records things; counts are numbers of entities)\n");
-        projectSystemPart.append(usageProfileService.render(usageProfile, isFullContext ? 30 : 10));
+        projectSystemPart.append(usageProfileService.renderForPrompt(usageProfile, isFullContext ? 30 : 10));
 
         if (isFullContext && sampleEntitiesProperty > 0) {
             String sampleEntitiesText = sampleEntitiesSection(usageProfile);
@@ -221,7 +221,7 @@ public class AgentPromptBuilder {
         for (Object configuredValue : configuredValues) {
             String configuredText = String.valueOf(configuredValue);
             String iri = configuredText.contains("://") ? configuredText : namespaceWithSeparator + configuredText;
-            if (isRico && iri.startsWith(RdfNamespaces.RICO_NAMESPACE) && ricoDigestService.entry(iri) == null) {
+            if (isRico && iri.startsWith(RdfNamespaces.RICO_NAMESPACE) && ricoDigestService.entryOf(iri) == null) {
                 System.err.println("WARNING: configuration.json entry " + configuredText + " is not a RiC-O term; left out of the agent's prompt");
                 continue;
             }
@@ -242,12 +242,12 @@ public class AgentPromptBuilder {
         StringBuilder samplesText = new StringBuilder();
         int shownTypeCount = 0;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
-            for (UsageProfileService.TypeUsage typeUsage : usageProfile.types) {
+            for (UsageProfileService.TypeUsage typeUsage : usageProfile.typeUsages) {
                 if (shownTypeCount >= 5) break;
-                if (!mainTypes.contains(typeUsage.type)) continue;
+                if (!mainTypes.contains(typeUsage.typeIri)) continue;
                 String fullestEntityIri = null;
                 TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL,
-                        "SELECT ?s (COUNT(*) AS ?n) WHERE { ?s a <" + typeUsage.type + "> . ?s ?p ?o } GROUP BY ?s ORDER BY DESC(?n) LIMIT 1");
+                        "SELECT ?s (COUNT(*) AS ?n) WHERE { ?s a <" + typeUsage.typeIri + "> . ?s ?p ?o } GROUP BY ?s ORDER BY DESC(?n) LIMIT 1");
                 query.setMaxExecutionTime(10);
                 try (TupleQueryResult queryResult = query.evaluate()) {
                     if (queryResult.hasNext()) {
@@ -257,14 +257,14 @@ public class AgentPromptBuilder {
                 }
                 if (fullestEntityIri == null) continue;
                 EntityDto fullestEntity = rdfEntityService.getEntity(SimpleValueFactory.getInstance().createIRI(fullestEntityIri));
-                samplesText.append(NamespacePrefixes.toCurieOrBracketedIri(typeUsage.type, usageProfile.prefixes)).append(" example <").append(fullestEntity.iri).append(">:\n");
+                samplesText.append(NamespacePrefixes.toCurieOrBracketedIri(typeUsage.typeIri, usageProfile.namespaceByPrefix)).append(" example <").append(fullestEntity.iri).append(">:\n");
                 int shownValueCount = 0;
                 for (EntityPropertyDto property : fullestEntity.properties) {
                     for (EntityPropertyValueDto propertyValue : property.values) {
                         if (shownValueCount++ >= 25) break;
                         String renderedValue = propertyValue.valueKind == ValueKind.IRI ? "<" + propertyValue.value + ">" + (propertyValue.linkedEntityName != null && !propertyValue.linkedEntityName.isBlank() ? " (\"" + propertyValue.linkedEntityName + "\")" : "")
                                 : "\"" + (propertyValue.value.length() > 120 ? propertyValue.value.substring(0, 120) + "…" : propertyValue.value) + "\"";
-                        samplesText.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(property.predicateIri, usageProfile.prefixes)).append(' ').append(renderedValue).append('\n');
+                        samplesText.append("  ").append(NamespacePrefixes.toCurieOrBracketedIri(property.predicateIri, usageProfile.namespaceByPrefix)).append(' ').append(renderedValue).append('\n');
                     }
                 }
                 shownTypeCount++;

@@ -8,7 +8,7 @@ import java.util.List;
 public interface DirectAgent extends Agent {
 
     /** The same answer shape an LLM gives, plus the route used (for the "lookups" trace). */
-    record DirectAgentAnswer(AgentAnswer output, List<String> lookups, List<String> examples) {}
+    record DirectAgentAnswer(AgentAnswer agentAnswer, List<String> lookups, List<String> exampleQuestions) {}
 
-    DirectAgentAnswer translate(String question, List<QuestionClarificationDto> clarifications);
+    DirectAgentAnswer translateQuestion(String question, List<QuestionClarificationDto> clarifications);
 }

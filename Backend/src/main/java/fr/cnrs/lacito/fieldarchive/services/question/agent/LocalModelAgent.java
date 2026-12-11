@@ -22,80 +22,80 @@ import java.time.Duration;
 public class LocalModelAgent extends OpenAiAgent {
 
     private final String baseUrl;
-    private final String localModel;
-    private final int localTimeoutSeconds;
-    private final int localTotalTimeoutSeconds;
-    private OpenAIClient localClient;
+    private final String localModelName;
+    private final int requestTimeoutSeconds;
+    private final int translationTimeoutSeconds;
+    private OpenAIClient cachedOllamaClient;
 
-    public LocalModelAgent(ApiKeyStore keys,
+    public LocalModelAgent(ApiKeyStore apiKeyStore,
                          @Value("${fieldarchive.nlquery.local.base-url:http://localhost:11434/v1}") String baseUrl,
-                         @Value("${fieldarchive.nlquery.local.model:gpt-oss:20b}") String localModel,
+                         @Value("${fieldarchive.nlquery.local.model:gpt-oss:20b}") String localModelName,
                          @Value("${fieldarchive.nlquery.max-output-tokens:16000}") long maxOutputTokens,
-                         @Value("${fieldarchive.nlquery.local.timeout-seconds:300}") int localTimeoutSeconds,
-                         @Value("${fieldarchive.nlquery.local.total-timeout-seconds:900}") int localTotalTimeoutSeconds) {
-        super(keys, localModel, maxOutputTokens, localTotalTimeoutSeconds);
+                         @Value("${fieldarchive.nlquery.local.timeout-seconds:300}") int requestTimeoutSeconds,
+                         @Value("${fieldarchive.nlquery.local.total-timeout-seconds:900}") int translationTimeoutSeconds) {
+        super(apiKeyStore, localModelName, maxOutputTokens, translationTimeoutSeconds);
         this.baseUrl = baseUrl;
-        this.localModel = localModel;
-        this.localTimeoutSeconds = localTimeoutSeconds;
-        this.localTotalTimeoutSeconds = localTotalTimeoutSeconds;
+        this.localModelName = localModelName;
+        this.requestTimeoutSeconds = requestTimeoutSeconds;
+        this.translationTimeoutSeconds = translationTimeoutSeconds;
     }
 
     @Override public String id() { return "local"; }
     @Override public String label() { return "Local model (Ollama)"; }
-    @Override public String model() { return localModel; }
+    @Override public String model() { return localModelName; }
     @Override public ContextBudget contextBudget() { return ContextBudget.COMPACT; }
-    @Override public int totalTimeoutSeconds() { return localTotalTimeoutSeconds; }
-    @Override protected boolean local() { return true; }
-    @Override protected String agentName() { return "Local model"; }
+    @Override public int totalTimeoutSeconds() { return translationTimeoutSeconds; }
+    @Override protected boolean isLocalModel() { return true; }
+    @Override protected String agentShortName() { return "Local model"; }
 
     @Override
-    protected synchronized OpenAIClient client() {
-        if (localClient == null) {
-            localClient = OpenAIOkHttpClient.builder()
+    protected synchronized OpenAIClient clientForCurrentApiKey() {
+        if (cachedOllamaClient == null) {
+            cachedOllamaClient = OpenAIOkHttpClient.builder()
                     .baseUrl(baseUrl)
                     .apiKey("ollama") // required by the client, ignored by Ollama
-                    .timeout(Duration.ofSeconds(localTimeoutSeconds))
+                    .timeout(Duration.ofSeconds(requestTimeoutSeconds))
                     .maxRetries(0)
                     .build();
         }
-        return localClient;
+        return cachedOllamaClient;
     }
 
     @Override
-    public void validateKey(String apiKey) {
+    public void validateApiKey(String apiKey) {
         throw new UnsupportedOperationException("The local model does not use an API key");
     }
 
-    private String ollamaRoot() {
-        String root = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        return root.endsWith("/v1") ? root.substring(0, root.length() - 3) : root;
+    private String ollamaRootUrl() {
+        String rootUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        return rootUrl.endsWith("/v1") ? rootUrl.substring(0, rootUrl.length() - 3) : rootUrl;
     }
 
     @Override
     public AgentStatusDto status() {
-        AgentStatusDto s = new AgentStatusDto();
-        s.agentId = id();
-        s.label = label();
-        s.model = localModel;
-        s.isFree = true;
-        s.apiKeySource = null;
+        AgentStatusDto agentStatus = new AgentStatusDto();
+        agentStatus.agentId = id();
+        agentStatus.label = label();
+        agentStatus.model = localModelName;
+        agentStatus.isFree = true;
+        agentStatus.apiKeySource = null;
         try {
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
-            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(ollamaRoot() + "/api/tags"))
+            HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
+            HttpResponse<String> tagsResponse = httpClient.send(HttpRequest.newBuilder(URI.create(ollamaRootUrl() + "/api/tags"))
                     .timeout(Duration.ofSeconds(2)).GET().build(), HttpResponse.BodyHandlers.ofString());
-            JsonNode tags = JSON_MAPPER.readTree(r.body());
-            boolean installed = false;
-            for (JsonNode m : tags.path("models")) {
-                String name = m.path("name").asText("");
-                if (name.equals(localModel) || name.equals(localModel + ":latest")) installed = true;
+            JsonNode installedModels = JSON_MAPPER.readTree(tagsResponse.body());
+            boolean isModelInstalled = false;
+            for (JsonNode installedModel : installedModels.path("models")) {
+                String installedModelName = installedModel.path("name").asText("");
+                if (installedModelName.equals(localModelName) || installedModelName.equals(localModelName + ":latest")) isModelInstalled = true;
             }
-            s.isAvailable = installed;
-            s.unavailabilityReason = installed ? null
-                    : "Model " + localModel + " is not installed: run `ollama pull " + localModel + "`";
+            agentStatus.isAvailable = isModelInstalled;
+            agentStatus.unavailabilityReason = isModelInstalled ? null
+                    : "Model " + localModelName + " is not installed: run `ollama pull " + localModelName + "`";
         } catch (Exception e) {
-            s.isAvailable = false;
-            s.unavailabilityReason = "Ollama is not running (install it from ollama.com)";
+            agentStatus.isAvailable = false;
+            agentStatus.unavailabilityReason = "Ollama is not running (install it from ollama.com)";
         }
-        return s;
+        return agentStatus;
     }
 }
