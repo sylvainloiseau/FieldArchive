@@ -25,37 +25,37 @@ public final class TextNormalizer {
     ));
 
     /** Lowercase and remove diacritics, keeping every other character. */
-    public static String fold(String s) {
-        if (s == null) return "";
-        String decomposed = Normalizer.normalize(s, Normalizer.Form.NFD);
+    public static String fold(String text) {
+        if (text == null) return "";
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
         return decomposed.replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
     }
 
-    /** Folded tokens, stop words included. */
-    public static List<String> tokens(String s) {
-        List<String> out = new ArrayList<>();
-        for (String t : fold(s).split("[^\\p{L}\\p{N}]+")) {
-            if (!t.isEmpty()) out.add(t);
+    /** Folded foldedTokens, stop words included. */
+    public static List<String> foldedTokens(String text) {
+        List<String> tokens = new ArrayList<>();
+        for (String token : fold(text).split("[^\\p{L}\\p{N}]+")) {
+            if (!token.isEmpty()) tokens.add(token);
         }
-        return out;
+        return tokens;
     }
 
-    /** Folded tokens without stop words. */
-    public static Set<String> contentWords(String s) {
-        Set<String> out = new LinkedHashSet<>();
-        for (String t : tokens(s)) {
-            if (!STOP_WORDS.contains(t)) out.add(t);
+    /** Folded foldedTokens without stop words. */
+    public static Set<String> foldedContentWords(String text) {
+        Set<String> contentWords = new LinkedHashSet<>();
+        for (String token : foldedTokens(text)) {
+            if (!STOP_WORDS.contains(token)) contentWords.add(token);
         }
-        return out;
+        return contentWords;
     }
 
-    public static double jaccard(Set<String> a, Set<String> b) {
+    public static double jaccardSimilarity(Set<String> a, Set<String> b) {
         if (a.isEmpty() || b.isEmpty()) return 0;
-        Set<String> inter = new HashSet<>(a);
-        inter.retainAll(b);
+        Set<String> intersection = new HashSet<>(a);
+        intersection.retainAll(b);
         Set<String> union = new HashSet<>(a);
         union.addAll(b);
-        return (double) inter.size() / union.size();
+        return (double) intersection.size() / union.size();
     }
 
     /** Splits camelCase / snake_case local names into words: "hasOrHadDemographicGroup" → "has or had demographic group". */
@@ -64,27 +64,27 @@ public final class TextNormalizer {
         return localName.replaceAll("([a-z0-9])([A-Z])", "$1 $2").replace('_', ' ').replace('-', ' ');
     }
 
-    public static int levenshtein(String a, String b) {
-        int[] prev = new int[b.length() + 1];
-        int[] cur = new int[b.length() + 1];
-        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+    public static int levenshteinDistance(String a, String b) {
+        int[] previousRow = new int[b.length() + 1];
+        int[] currentRow = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) previousRow[j] = j;
         for (int i = 1; i <= a.length(); i++) {
-            cur[0] = i;
+            currentRow[0] = i;
             for (int j = 1; j <= b.length(); j++) {
                 int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
-                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                currentRow[j] = Math.min(Math.min(currentRow[j - 1] + 1, previousRow[j] + 1), previousRow[j - 1] + cost);
             }
-            int[] tmp = prev; prev = cur; cur = tmp;
+            int[] swappedRow = previousRow; previousRow = currentRow; currentRow = swappedRow;
         }
-        return prev[b.length()];
+        return previousRow[b.length()];
     }
 
     /** 1.0 for identical words, decreasing with the edit distance relative to the longer word. */
-    public static double similarity(String a, String b) {
+    public static double levenshteinSimilarity(String a, String b) {
         if (a.equals(b)) return 1.0;
-        int max = Math.max(a.length(), b.length());
-        if (max == 0) return 1.0;
-        return 1.0 - (double) levenshtein(a, b) / max;
+        int longerLength = Math.max(a.length(), b.length());
+        if (longerLength == 0) return 1.0;
+        return 1.0 - (double) levenshteinDistance(a, b) / longerLength;
     }
 
     /**
@@ -92,39 +92,39 @@ public final class TextNormalizer {
      * original character it comes from — so that a regex matched on the folded text can
      * extract the original, case- and accent-preserving substring.
      */
-    public static final class Mapped {
-        public final String original;
-        public final String folded;
-        private final int[] origStart;
+    public static final class FoldedText {
+        public final String originalText;
+        public final String foldedText;
+        private final int[] originalIndexOfFoldedCharacter;
 
-        private Mapped(String original, String folded, int[] origStart) {
-            this.original = original;
-            this.folded = folded;
-            this.origStart = origStart;
+        private FoldedText(String originalText, String foldedText, int[] originalIndexOfFoldedCharacter) {
+            this.originalText = originalText;
+            this.foldedText = foldedText;
+            this.originalIndexOfFoldedCharacter = originalIndexOfFoldedCharacter;
         }
 
-        public static Mapped of(String original) {
-            StringBuilder sb = new StringBuilder();
-            List<Integer> idx = new ArrayList<>();
-            for (int i = 0; i < original.length(); i++) {
-                String f = fold(String.valueOf(original.charAt(i)));
-                for (int k = 0; k < f.length(); k++) {
-                    sb.append(f.charAt(k));
-                    idx.add(i);
+        public static FoldedText of(String originalText) {
+            StringBuilder foldedText = new StringBuilder();
+            List<Integer> originalIndexes = new ArrayList<>();
+            for (int i = 0; i < originalText.length(); i++) {
+                String foldedCharacters = fold(String.valueOf(originalText.charAt(i)));
+                for (int k = 0; k < foldedCharacters.length(); k++) {
+                    foldedText.append(foldedCharacters.charAt(k));
+                    originalIndexes.add(i);
                 }
             }
-            int[] arr = new int[idx.size() + 1];
-            for (int i = 0; i < idx.size(); i++) arr[i] = idx.get(i);
-            arr[idx.size()] = original.length();
-            return new Mapped(original, sb.toString(), arr);
+            int[] originalIndexOfFoldedCharacter = new int[originalIndexes.size() + 1];
+            for (int i = 0; i < originalIndexes.size(); i++) originalIndexOfFoldedCharacter[i] = originalIndexes.get(i);
+            originalIndexOfFoldedCharacter[originalIndexes.size()] = originalText.length();
+            return new FoldedText(originalText, foldedText.toString(), originalIndexOfFoldedCharacter);
         }
 
-        /** Original substring corresponding to folded[start, end). */
-        public String original(int start, int end) {
-            if (start >= end) return "";
-            int os = origStart[start];
-            int oe = end >= origStart.length - 1 ? original.length() : origStart[end - 1] + 1;
-            return original.substring(os, oe);
+        /** Original substring corresponding to foldedText[foldedStart, foldedEnd). */
+        public String originalSubstring(int foldedStart, int foldedEnd) {
+            if (foldedStart >= foldedEnd) return "";
+            int originalStart = originalIndexOfFoldedCharacter[foldedStart];
+            int originalEnd = foldedEnd >= originalIndexOfFoldedCharacter.length - 1 ? originalText.length() : originalIndexOfFoldedCharacter[foldedEnd - 1] + 1;
+            return originalText.substring(originalStart, originalEnd);
         }
     }
 }

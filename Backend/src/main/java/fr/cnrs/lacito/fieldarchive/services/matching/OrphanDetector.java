@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
@@ -15,22 +15,22 @@ import java.util.Map;
  */
 public final class OrphanDetector {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
-    private final RepositoryConnection conn;
-    private final Map<String, IRI> graphBySource;
-    private final Map<EntityNode, Boolean> cache = new HashMap<>();
+    private final RepositoryConnection connection;
+    private final Map<String, IRI> graphIriByDataSourceShortName;
+    private final Map<EntityNode, Boolean> isOrphanByNode = new HashMap<>();
 
-    public OrphanDetector(RepositoryConnection conn, Map<String, IRI> graphBySource) {
-        this.conn = conn;
-        this.graphBySource = graphBySource;
+    public OrphanDetector(RepositoryConnection connection, Map<String, IRI> graphIriByDataSourceShortName) {
+        this.connection = connection;
+        this.graphIriByDataSourceShortName = graphIriByDataSourceShortName;
     }
 
     public boolean isOrphan(EntityNode node) {
-        return cache.computeIfAbsent(node, n -> {
-            IRI graph = graphBySource.get(n.dataSource());
-            if (graph == null) return true;
-            return !conn.hasStatement(vf.createIRI(n.iri()), null, null, false, graph);
+        return isOrphanByNode.computeIfAbsent(node, cachedNode -> {
+            IRI dataSourceGraph = graphIriByDataSourceShortName.get(cachedNode.dataSourceShortName());
+            if (dataSourceGraph == null) return true;
+            return !connection.hasStatement(VALUE_FACTORY.createIRI(cachedNode.iri()), null, null, false, dataSourceGraph);
         });
     }
 }

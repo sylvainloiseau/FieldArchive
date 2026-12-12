@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Fills an external data source: reads its input and pushes the statements into an
- * {@link RDFHandler}, which writes them into the source's graph ({@link GraphReplacingSink}).
+ * {@link RDFHandler}, which writes them into the source's graph ({@link SourceGraphInserter}).
  * Nothing is written to a file in between.
  */
 public interface Importer {
@@ -21,7 +21,7 @@ public interface Importer {
 
     String description();
 
-    List<OptionDescriptor> options();
+    List<OptionDescriptor> optionDescriptors();
 
     InputKind inputKind();
 
@@ -31,7 +31,7 @@ public interface Importer {
     String version();
 
     /** Jar (or plugin directory) the importer was loaded from; null for the built-in one. */
-    Path location();
+    Path pluginLocation();
 
     /**
      * Streams the statements read from {@code input} into {@code handler}

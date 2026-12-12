@@ -22,7 +22,7 @@ import java.util.*;
 
 /**
  * Reads a matching configuration (bundled default, project file, imported file or API body)
- * into its full form, and compiles it into the runtime {@link MatchingConfiguration}.
+ * into its full form, and compiles it into the runtime {@link CompiledMatchingConfiguration}.
  *
  * <p>Accepted on read, so that the notebook's {@code ENTITY_EQUIVALENCES} loads unchanged:
  * a concept written as a bare array of predicates (shorthand for comparator {@code auto},
@@ -37,21 +37,9 @@ public final class MatchingConfigurationLoader {
     public static final int SUPPORTED_FORMAT_VERSION = 2;
 
     /** Prefixes usable in CURIEs even when the file does not declare them. */
-    public static final Map<String, String> IMPLICIT_PREFIXES;
-    static {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
-        m.put("rdfs", "http://www.w3.org/2000/01/rdf-schema#");
-        m.put("owl", "http://www.w3.org/2002/07/owl#");
-        m.put("xsd", "http://www.w3.org/2001/XMLSchema#");
-        m.put("dcterms", "http://purl.org/dc/terms/");
-        m.put("skos", "http://www.w3.org/2004/02/skos/core#");
-        m.put("foaf", "http://xmlns.com/foaf/0.1/");
-        m.put("rico", RdfNamespaces.RICO);
-        IMPLICIT_PREFIXES = Collections.unmodifiableMap(m);
-    }
+    public static final Map<String, String> IMPLICIT_NAMESPACE_BY_PREFIX = RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX;
 
-    private static final ObjectMapper CANONICAL = JsonMapper.builder()
+    private static final ObjectMapper CANONICAL_JSON_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build();
@@ -65,90 +53,90 @@ public final class MatchingConfigurationLoader {
     /** Parses JSON text. @throws IllegalArgumentException when it is not a configuration object. */
     public static MatchingConfigurationDto parse(String json) {
         try {
-            return parse(ProjectJsonFile.MAPPER.readTree(json));
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException("Invalid JSON: " + e.getOriginalMessage());
+            return parse(ProjectJsonFile.JSON_MAPPER.readTree(json));
+        } catch (JsonProcessingException invalidJson) {
+            throw new IllegalArgumentException("Invalid JSON: " + invalidJson.getOriginalMessage());
         }
     }
 
-    public static MatchingConfigurationDto parse(JsonNode root) {
-        if (root == null || !root.isObject()) {
+    public static MatchingConfigurationDto parse(JsonNode rootNode) {
+        if (rootNode == null || !rootNode.isObject()) {
             throw new IllegalArgumentException("A matching configuration must be a JSON object.");
         }
-        MatchingConfigurationDto dto = new MatchingConfigurationDto();
-        dto.formatVersion = root.path("formatVersion").asInt(SUPPORTED_FORMAT_VERSION);
+        MatchingConfigurationDto configurationDto = new MatchingConfigurationDto();
+        configurationDto.formatVersion = rootNode.path("formatVersion").asInt(SUPPORTED_FORMAT_VERSION);
         // A version-1 file is read with its own key names and then held in the current form.
-        if (dto.formatVersion == 1) dto.formatVersion = SUPPORTED_FORMAT_VERSION;
+        if (configurationDto.formatVersion == 1) configurationDto.formatVersion = SUPPORTED_FORMAT_VERSION;
 
-        JsonNode prefixes = root.path("prefixes");
-        if (prefixes.isObject()) {
-            for (Map.Entry<String, JsonNode> e : prefixes.properties()) {
-                if (e.getValue().isTextual()) dto.prefixes.put(e.getKey(), e.getValue().asText());
+        JsonNode prefixesNode = rootNode.path("prefixes");
+        if (prefixesNode.isObject()) {
+            for (Map.Entry<String, JsonNode> prefixEntry : prefixesNode.properties()) {
+                if (prefixEntry.getValue().isTextual()) configurationDto.prefixes.put(prefixEntry.getKey(), prefixEntry.getValue().asText());
             }
         }
 
-        JsonNode defaults = root.path("defaults");
-        if (defaults.isObject()) {
-            MatchingDefaultsDto d = dto.defaults;
-            d.threshold = doubleOr(defaults, "threshold", d.threshold);
-            d.minimumComparedWeight = doubleOr(defaults, "minimumComparedWeight", d.minimumComparedWeight);
-            if (defaults.hasNonNull("maxProposalsPerEntity")) d.maxProposalsPerEntity = defaults.get("maxProposalsPerEntity").asInt();
-            if (defaults.hasNonNull("compareUntypedEntities")) d.compareUntypedEntities = defaults.get("compareUntypedEntities").asBoolean();
-            if (defaults.hasNonNull("includeSubclasses")) d.includeSubclasses = defaults.get("includeSubclasses").asBoolean();
-            if (defaults.hasNonNull("blockingMinimumPairs")) d.blockingMinimumPairs = defaults.get("blockingMinimumPairs").asLong();
+        JsonNode defaultsNode = rootNode.path("defaults");
+        if (defaultsNode.isObject()) {
+            MatchingDefaultsDto defaultsDto = configurationDto.defaults;
+            defaultsDto.threshold = doubleOrFallback(defaultsNode, "threshold", defaultsDto.threshold);
+            defaultsDto.minimumComparedWeight = doubleOrFallback(defaultsNode, "minimumComparedWeight", defaultsDto.minimumComparedWeight);
+            if (defaultsNode.hasNonNull("maxProposalsPerEntity")) defaultsDto.maxProposalsPerEntity = defaultsNode.get("maxProposalsPerEntity").asInt();
+            if (defaultsNode.hasNonNull("compareUntypedEntities")) defaultsDto.compareUntypedEntities = defaultsNode.get("compareUntypedEntities").asBoolean();
+            if (defaultsNode.hasNonNull("includeSubclasses")) defaultsDto.includeSubclasses = defaultsNode.get("includeSubclasses").asBoolean();
+            if (defaultsNode.hasNonNull("blockingMinimumPairs")) defaultsDto.blockingMinimumPairs = defaultsNode.get("blockingMinimumPairs").asLong();
         }
 
-        JsonNode groups = root.has("typeGroups") ? root.path("typeGroups") : root.path("equivalentGroups");
-        if (groups.isArray()) {
-            for (JsonNode g : groups) {
-                if (g.isObject()) dto.typeGroups.add(parseGroup(g));
+        JsonNode typeGroupsNode = rootNode.has("typeGroups") ? rootNode.path("typeGroups") : rootNode.path("equivalentGroups");
+        if (typeGroupsNode.isArray()) {
+            for (JsonNode typeGroupNode : typeGroupsNode) {
+                if (typeGroupNode.isObject()) configurationDto.typeGroups.add(parseTypeGroup(typeGroupNode));
             }
         }
-        return normalize(dto);
+        return toFullForm(configurationDto);
     }
 
-    private static TypeGroupDto parseGroup(JsonNode g) {
+    private static TypeGroupDto parseTypeGroup(JsonNode typeGroupNode) {
         TypeGroupDto group = new TypeGroupDto();
-        group.id = textOrNull(g, "id");
-        group.label = g.has("label") ? textOrNull(g, "label") : textOrNull(g, "groupLabel");
-        group.note = textOrNull(g, "note");
-        group.equivalentTypes = textList(g.path("equivalentTypes"));
-        group.threshold = g.hasNonNull("threshold") ? g.get("threshold").asDouble() : null;
-        group.minimumComparedWeight = g.hasNonNull("minimumComparedWeight") ? g.get("minimumComparedWeight").asDouble() : null;
-        group.requiredConcepts = textList(g.path("requiredConcepts"));
-        JsonNode concepts = g.has("concepts") ? g.path("concepts") : g.path("properties");
-        if (concepts.isObject()) {
-            for (Map.Entry<String, JsonNode> e : concepts.properties()) {
-                group.concepts.put(e.getKey(), parseConcept(e.getValue()));
+        group.id = textOrNull(typeGroupNode, "id");
+        group.label = typeGroupNode.has("label") ? textOrNull(typeGroupNode, "label") : textOrNull(typeGroupNode, "groupLabel");
+        group.note = textOrNull(typeGroupNode, "note");
+        group.equivalentTypes = textList(typeGroupNode.path("equivalentTypes"));
+        group.threshold = typeGroupNode.hasNonNull("threshold") ? typeGroupNode.get("threshold").asDouble() : null;
+        group.minimumComparedWeight = typeGroupNode.hasNonNull("minimumComparedWeight") ? typeGroupNode.get("minimumComparedWeight").asDouble() : null;
+        group.requiredConcepts = textList(typeGroupNode.path("requiredConcepts"));
+        JsonNode conceptsNode = typeGroupNode.has("concepts") ? typeGroupNode.path("concepts") : typeGroupNode.path("properties");
+        if (conceptsNode.isObject()) {
+            for (Map.Entry<String, JsonNode> conceptEntry : conceptsNode.properties()) {
+                group.concepts.put(conceptEntry.getKey(), parseConcept(conceptEntry.getValue()));
             }
         }
         return group;
     }
 
-    private static MatchingConceptDto parseConcept(JsonNode node) {
-        MatchingConceptDto c = new MatchingConceptDto();
-        if (node.isArray()) {                       // shorthand: the notebook format
-            c.predicates = textList(node);
-            return c;
+    private static MatchingConceptDto parseConcept(JsonNode conceptNode) {
+        MatchingConceptDto conceptDto = new MatchingConceptDto();
+        if (conceptNode.isArray()) {                       // shorthand: the notebook format
+            conceptDto.predicates = textList(conceptNode);
+            return conceptDto;
         }
-        if (node.isTextual()) {
-            c.predicates = new ArrayList<>(List.of(node.asText()));
-            return c;
+        if (conceptNode.isTextual()) {
+            conceptDto.predicates = new ArrayList<>(List.of(conceptNode.asText()));
+            return conceptDto;
         }
-        c.predicates = textList(node.path("predicates"));
-        if (node.hasNonNull("comparator")) c.comparator = node.get("comparator").asText();
-        if (node.hasNonNull("weight")) c.weight = node.get("weight").asDouble();
-        if (node.hasNonNull("blocking")) c.blocking = node.get("blocking").asBoolean();
-        JsonNode options = node.path("options");
+        conceptDto.predicates = textList(conceptNode.path("predicates"));
+        if (conceptNode.hasNonNull("comparator")) conceptDto.comparator = conceptNode.get("comparator").asText();
+        if (conceptNode.hasNonNull("weight")) conceptDto.weight = conceptNode.get("weight").asDouble();
+        if (conceptNode.hasNonNull("blocking")) conceptDto.blocking = conceptNode.get("blocking").asBoolean();
+        JsonNode options = conceptNode.path("options");
         if (options.isObject()) {
-            for (Map.Entry<String, JsonNode> e : options.properties()) {
-                JsonNode v = e.getValue();
-                if (v.isBoolean()) c.options.put(e.getKey(), v.asBoolean());
-                else if (v.isNumber()) c.options.put(e.getKey(), v.asDouble());
-                else if (!v.isNull()) c.options.put(e.getKey(), v.asText());
+            for (Map.Entry<String, JsonNode> optionEntry : options.properties()) {
+                JsonNode optionsNode = optionEntry.getValue();
+                if (optionsNode.isBoolean()) conceptDto.options.put(optionEntry.getKey(), optionsNode.asBoolean());
+                else if (optionsNode.isNumber()) conceptDto.options.put(optionEntry.getKey(), optionsNode.asDouble());
+                else if (!optionsNode.isNull()) conceptDto.options.put(optionEntry.getKey(), optionsNode.asText());
             }
         }
-        return c;
+        return conceptDto;
     }
 
     /**
@@ -156,72 +144,72 @@ public final class MatchingConfigurationLoader {
      * ids filled in, CURIEs expanded, null collections replaced by empty ones. Never fails;
      * what cannot be fixed is left for the validator.
      */
-    public static MatchingConfigurationDto normalize(MatchingConfigurationDto dto) {
-        if (dto.prefixes == null) dto.prefixes = new LinkedHashMap<>();
-        if (dto.defaults == null) dto.defaults = new MatchingDefaultsDto();
-        if (dto.typeGroups == null) dto.typeGroups = new ArrayList<>();
+    public static MatchingConfigurationDto toFullForm(MatchingConfigurationDto configurationDto) {
+        if (configurationDto.prefixes == null) configurationDto.prefixes = new LinkedHashMap<>();
+        if (configurationDto.defaults == null) configurationDto.defaults = new MatchingDefaultsDto();
+        if (configurationDto.typeGroups == null) configurationDto.typeGroups = new ArrayList<>();
         Set<String> usedIds = new HashSet<>();
-        for (TypeGroupDto g : dto.typeGroups) {
-            if (g.id != null && !g.id.isBlank()) usedIds.add(g.id);
+        for (TypeGroupDto typeGroup : configurationDto.typeGroups) {
+            if (typeGroup.id != null && !typeGroup.id.isBlank()) usedIds.add(typeGroup.id);
         }
-        for (TypeGroupDto g : dto.typeGroups) {
-            if (g.id == null || g.id.isBlank()) {
-                String base = slug(g.label);
-                String id = base;
-                for (int i = 2; usedIds.contains(id); i++) id = base + "-" + i;
-                g.id = id;
-                usedIds.add(id);
+        for (TypeGroupDto typeGroup : configurationDto.typeGroups) {
+            if (typeGroup.id == null || typeGroup.id.isBlank()) {
+                String base = typeGroupIdFromLabel(typeGroup.label);
+                String typeGroupId = base;
+                for (int groupIndex = 2; usedIds.contains(typeGroupId); groupIndex++) typeGroupId = base + "-" + groupIndex;
+                typeGroup.id = typeGroupId;
+                usedIds.add(typeGroupId);
             }
-            g.equivalentTypes = expandAll(g.equivalentTypes, dto.prefixes);
-            if (g.requiredConcepts == null) g.requiredConcepts = new ArrayList<>();
-            if (g.concepts == null) g.concepts = new LinkedHashMap<>();
-            for (MatchingConceptDto c : g.concepts.values()) {
-                if (c == null) continue;
-                c.predicates = expandAll(c.predicates, dto.prefixes);
-                if (c.comparator == null || c.comparator.isBlank()) c.comparator = ComparatorKind.AUTO.jsonName();
-                if (c.weight == null) c.weight = 1.0;
-                if (c.blocking == null) c.blocking = false;
-                if (c.options == null) c.options = new LinkedHashMap<>();
+            typeGroup.equivalentTypes = expandCuries(typeGroup.equivalentTypes, configurationDto.prefixes);
+            if (typeGroup.requiredConcepts == null) typeGroup.requiredConcepts = new ArrayList<>();
+            if (typeGroup.concepts == null) typeGroup.concepts = new LinkedHashMap<>();
+            for (MatchingConceptDto concept : typeGroup.concepts.values()) {
+                if (concept == null) continue;
+                concept.predicates = expandCuries(concept.predicates, configurationDto.prefixes);
+                if (concept.comparator == null || concept.comparator.isBlank()) concept.comparator = ComparatorKind.AUTO.jsonName();
+                if (concept.weight == null) concept.weight = 1.0;
+                if (concept.blocking == null) concept.blocking = false;
+                if (concept.options == null) concept.options = new LinkedHashMap<>();
             }
         }
-        return dto;
+        return configurationDto;
     }
 
     // =========================
     //  IRIs
     // =========================
 
-    public static boolean isAbsoluteIri(String s) {
-        return s != null && (s.contains("://") || s.startsWith("urn:"));
+    public static boolean isAbsoluteIri(String text) {
+        return text != null && (text.contains("://") || text.startsWith("urn:"));
     }
 
     /** Expands a CURIE with the declared prefixes, then the implicit ones; anything else unchanged. */
-    public static String expand(String iriOrCurie, Map<String, String> prefixes) {
+    public static String expandCurie(String iriOrCurie, Map<String, String> namespaceByPrefix) {
         if (iriOrCurie == null) return null;
-        String s = iriOrCurie.trim();
-        if (isAbsoluteIri(s)) return s;
-        int colon = s.indexOf(':');
-        if (colon <= 0) return s;
-        String prefix = s.substring(0, colon);
-        String ns = prefixes != null ? prefixes.get(prefix) : null;
-        if (ns == null) ns = IMPLICIT_PREFIXES.get(prefix);
-        return ns == null ? s : ns + s.substring(colon + 1);
+        String trimmed = iriOrCurie.trim();
+        if (isAbsoluteIri(trimmed)) return trimmed;
+        int colon = trimmed.indexOf(':');
+        if (colon <= 0) return trimmed;
+        String prefix = trimmed.substring(0, colon);
+        String namespace = namespaceByPrefix != null ? namespaceByPrefix.get(prefix) : null;
+        if (namespace == null) namespace = IMPLICIT_NAMESPACE_BY_PREFIX.get(prefix);
+        return namespace == null ? trimmed : namespace + trimmed.substring(colon + 1);
     }
 
-    private static List<String> expandAll(List<String> values, Map<String, String> prefixes) {
-        List<String> out = new ArrayList<>();
-        if (values == null) return out;
-        for (String v : values) {
-            if (v != null && !v.isBlank()) out.add(expand(v, prefixes));
+    private static List<String> expandCuries(List<String> iriOrCuries, Map<String, String> namespaceByPrefix) {
+        List<String> iris = new ArrayList<>();
+        if (iriOrCuries == null) return iris;
+        for (String iriOrCurie : iriOrCuries) {
+            if (iriOrCurie != null && !iriOrCurie.isBlank()) iris.add(expandCurie(iriOrCurie, namespaceByPrefix));
         }
-        return out;
+        return iris;
     }
 
     /** Lowercase ASCII slug: "Organization / Group" → "organization-group". */
-    public static String slug(String label) {
-        String s = TextNormalizer.fold(label == null ? "" : label).replaceAll("[^a-z0-9]+", "-");
-        s = s.replaceAll("^-+|-+$", "");
-        return s.isEmpty() ? "group" : s;
+    public static String typeGroupIdFromLabel(String label) {
+        String slug = TextNormalizer.fold(label == null ? "" : label).replaceAll("[^a-z0-9]+", "-");
+        slug = slug.replaceAll("^-+|-+$", "");
+        return slug.isEmpty() ? "group" : slug;
     }
 
     // =========================
@@ -233,9 +221,9 @@ public final class MatchingConfigurationLoader {
      * of format version 1, so that the renaming of version 2 does not change the hash of an
      * unchanged configuration (a changed hash marks every source pair as to be run again).
      */
-    public static String hash(MatchingConfigurationDto dto) {
+    public static String configurationHashOf(MatchingConfigurationDto configurationDto) {
         try {
-            ObjectNode canonicalTree = CANONICAL.valueToTree(dto);
+            ObjectNode canonicalTree = CANONICAL_JSON_MAPPER.valueToTree(configurationDto);
             canonicalTree.put("formatVersion", 1);
             JsonNode typeGroups = canonicalTree.remove("typeGroups");
             if (typeGroups != null) {
@@ -246,63 +234,63 @@ public final class MatchingConfigurationLoader {
                 }
                 canonicalTree.set("equivalentGroups", typeGroups);
             }
-            Object canonicalMaps = CANONICAL.convertValue(canonicalTree, Object.class);
-            byte[] bytes = CANONICAL.writeValueAsString(canonicalMaps).getBytes(StandardCharsets.UTF_8);
+            Object canonicalMaps = CANONICAL_JSON_MAPPER.convertValue(canonicalTree, Object.class);
+            byte[] bytes = CANONICAL_JSON_MAPPER.writeValueAsString(canonicalMaps).getBytes(StandardCharsets.UTF_8);
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
             return "sha256:" + HexFormat.of().formatHex(digest);
-        } catch (JsonProcessingException | NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+        } catch (JsonProcessingException | NoSuchAlgorithmException unhashable) {
+            throw new IllegalStateException(unhashable);
         }
     }
 
     /** Runtime form of a configuration that passed validation (no errors). */
-    public static MatchingConfiguration compile(MatchingConfigurationDto dto) {
-        MatchingDefaultsDto d = dto.defaults;
+    public static CompiledMatchingConfiguration compile(MatchingConfigurationDto configurationDto) {
+        MatchingDefaultsDto defaultsDto = configurationDto.defaults;
         MatchingDefaults defaults = new MatchingDefaults(
-                orDefault(d.threshold, 0.75),
-                orDefault(d.minimumComparedWeight, 2.0),
-                d.maxProposalsPerEntity != null ? d.maxProposalsPerEntity : 5,
-                d.compareUntypedEntities != null && d.compareUntypedEntities,
-                d.includeSubclasses == null || d.includeSubclasses,
-                d.blockingMinimumPairs != null ? d.blockingMinimumPairs : 250_000L);
+                valueOrDefault(defaultsDto.threshold, 0.75),
+                valueOrDefault(defaultsDto.minimumComparedWeight, 2.0),
+                defaultsDto.maxProposalsPerEntity != null ? defaultsDto.maxProposalsPerEntity : 5,
+                defaultsDto.compareUntypedEntities != null && defaultsDto.compareUntypedEntities,
+                defaultsDto.includeSubclasses == null || defaultsDto.includeSubclasses,
+                defaultsDto.blockingMinimumPairs != null ? defaultsDto.blockingMinimumPairs : 250_000L);
         List<TypeGroup> groups = new ArrayList<>();
         int order = 0;
-        for (TypeGroupDto g : dto.typeGroups) {
+        for (TypeGroupDto typeGroupDto : configurationDto.typeGroups) {
             List<MatchingConcept> concepts = new ArrayList<>();
-            g.concepts.forEach((key, c) -> concepts.add(new MatchingConcept(
+            typeGroupDto.concepts.forEach((key, conceptDto) -> concepts.add(new MatchingConcept(
                     key,
-                    List.copyOf(c.predicates),
-                    ComparatorKind.fromJson(c.comparator).orElse(ComparatorKind.AUTO),
-                    c.weight,
-                    c.blocking,
-                    Map.copyOf(c.options))));
+                    List.copyOf(conceptDto.predicates),
+                    ComparatorKind.fromJsonName(conceptDto.comparator).orElse(ComparatorKind.AUTO),
+                    conceptDto.weight,
+                    conceptDto.blocking,
+                    Map.copyOf(conceptDto.options))));
             groups.add(new TypeGroup(
-                    g.id,
-                    g.label,
+                    typeGroupDto.id,
+                    typeGroupDto.label,
                     order++,
-                    List.copyOf(g.equivalentTypes),
-                    g.threshold != null ? g.threshold : defaults.threshold(),
-                    g.minimumComparedWeight != null ? g.minimumComparedWeight : defaults.minimumComparedWeight(),
-                    Set.copyOf(g.requiredConcepts),
+                    List.copyOf(typeGroupDto.equivalentTypes),
+                    typeGroupDto.threshold != null ? typeGroupDto.threshold : defaults.threshold(),
+                    typeGroupDto.minimumComparedWeight != null ? typeGroupDto.minimumComparedWeight : defaults.minimumComparedWeight(),
+                    Set.copyOf(typeGroupDto.requiredConcepts),
                     List.copyOf(concepts)));
         }
-        return new MatchingConfiguration(defaults, List.copyOf(groups), hash(dto), dto);
+        return new CompiledMatchingConfiguration(defaults, List.copyOf(groups), configurationHashOf(configurationDto), configurationDto);
     }
 
     /** Deep copy through JSON. */
-    public static MatchingConfigurationDto copy(MatchingConfigurationDto dto) {
-        return ProjectJsonFile.MAPPER.convertValue(dto, MatchingConfigurationDto.class);
+    public static MatchingConfigurationDto deepCopy(MatchingConfigurationDto configurationDto) {
+        return ProjectJsonFile.JSON_MAPPER.convertValue(configurationDto, MatchingConfigurationDto.class);
     }
 
     // =========================
     //  JSON helpers
     // =========================
 
-    private static double orDefault(Double v, double d) {
-        return v != null ? v : d;
+    private static double valueOrDefault(Double value, double defaultValue) {
+        return value != null ? value : defaultValue;
     }
 
-    private static Double doubleOr(JsonNode node, String field, Double fallback) {
+    private static Double doubleOrFallback(JsonNode node, String field, Double fallback) {
         return node.hasNonNull(field) ? Double.valueOf(node.get(field).asDouble()) : fallback;
     }
 
@@ -311,12 +299,12 @@ public final class MatchingConfigurationLoader {
     }
 
     private static List<String> textList(JsonNode node) {
-        List<String> out = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
         if (node.isArray()) {
-            for (JsonNode n : node) if (n.isTextual()) out.add(n.asText());
+            for (JsonNode arrayNode : node) if (arrayNode.isTextual()) texts.add(arrayNode.asText());
         } else if (node.isTextual()) {
-            out.add(node.asText());
+            texts.add(node.asText());
         }
-        return out;
+        return texts;
     }
 }

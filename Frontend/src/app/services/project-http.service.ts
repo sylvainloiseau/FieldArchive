@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError, BehaviorSubject } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
-import { ProjectDto, OpenOrCreateProjectRequest, UpdateProjectRequest } from '../models/project.model';
+import { ProjectDto, OpenProjectRequest, CreateProjectRequest, UpdateProjectRequest } from '../models/project.model';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { ImportResult } from '../models/importer.model';
@@ -40,7 +40,7 @@ export class ProjectHttpService {
   }
 
   /** POST /projects/open, then reloads the active project. */
-  openProject(request: OpenOrCreateProjectRequest): Observable<ProjectDto> {
+  openProject(request: OpenProjectRequest): Observable<ProjectDto> {
     return this.http.post<ProjectDto>(`${this.projectsApiUrl}/open`, request).pipe(
       switchMap(() => this.reloadActiveProject()),
       tap(() => {
@@ -53,7 +53,7 @@ export class ProjectHttpService {
   }
 
   /** POST /projects (the new project is opened), then reloads the active project. */
-  createProject(request: OpenOrCreateProjectRequest): Observable<ProjectDto> {
+  createProject(request: CreateProjectRequest): Observable<ProjectDto> {
     return this.http.post<ProjectDto>(this.projectsApiUrl, request).pipe(
       switchMap(() => this.reloadActiveProject()),
       tap(() => {

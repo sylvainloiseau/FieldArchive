@@ -1,10 +1,11 @@
 package fr.cnrs.lacito.fieldarchive.dtos;
 
+import fr.cnrs.lacito.fieldarchive.dtos.SparqlOperation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
 import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFile;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService.HistoryFile;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService.QuestionHistoryFile;
 import fr.cnrs.lacito.fieldarchive.utils.ProjectJsonFile;
 import org.junit.jupiter.api.Test;
 
@@ -27,12 +28,12 @@ class StoredShapesCompatibilityTest {
                     "targetEntityIri": "http://ex.org/r1", "createdEntityIris": [], "resultCount": null, "useCount": 3,
                     "provider": "builtin", "model": "patterns" } ] }""";
 
-        HistoryFile historyFile = ProjectJsonFile.MAPPER.readValue(earlierHistoryFile, HistoryFile.class);
+        QuestionHistoryFile historyFile = ProjectJsonFile.JSON_MAPPER.readValue(earlierHistoryFile, QuestionHistoryFile.class);
 
         assertThat(historyFile.formatVersion).isEqualTo(1);
         QuestionHistoryEntryDto entry = historyFile.entries.get(0);
         assertThat(entry.lastUsedAt).isEqualTo("2026-11-02T10:00:00Z");
-        assertThat(entry.sparqlOperation).isEqualTo("UPDATE");
+        assertThat(entry.sparqlOperation).isEqualTo(SparqlOperation.UPDATE);
         assertThat(entry.executedSparql).isEqualTo("INSERT DATA {}");
         assertThat(entry.generatedSparql).isEqualTo("INSERT {}");
         assertThat(entry.wasEditedBeforeRun).isTrue();
@@ -47,23 +48,36 @@ class StoredShapesCompatibilityTest {
         String earlierMatchingFile = """
                 { "formatVersion": 1,
                   "runs": { "gramps⇄tropy": { "dataSourceA": "gramps", "dataSourceB": "tropy", "durationMs": 12,
-                                              "proposalCountByGroup": { "person": 2 }, "proposalCount": 2 } },
+                                              "proposalCountByGroup": { "person": 2 }, "proposalCount": 2,
+                                              "notInAnyGroupA": 3, "notInAnyGroupB": 4, "untypedA": 5, "untypedB": 6,
+                                              "excludedMatchedA": 7, "excludedMatchedB": 8 } },
                   "links": [ { "id": "l1",
-                               "a": { "dataSource": "gramps", "iri": "http://gramps.local/P1", "label": "Ana", "types": [] },
+                               "a": { "dataSource": "gramps", "iri": "http://gramps.local/P1", "label": "Ana",
+                                      "types": ["https://www.ica.org/standards/RiC/ontology#Person"] },
                                "b": { "dataSource": "tropy", "iri": "http://tropy.local/i1", "label": "Ana", "types": [] },
-                               "status": "ACCEPTED", "origin": "ALGORITHM", "score": 0.9 } ] }""";
+                               "status": "ACCEPTED", "origin": "ALGORITHM", "score": 0.9,
+                               "evidence": [ { "concept": "name", "comparator": "name", "weight": 3.0, "score": 1.0,
+                                               "valueA": "Ana", "valueB": "Ana" } ] } ] }""";
 
-        MatchingFile matchingFile = ProjectJsonFile.MAPPER.readValue(earlierMatchingFile, MatchingFile.class);
+        MatchingFile matchingFile = ProjectJsonFile.JSON_MAPPER.readValue(earlierMatchingFile, MatchingFile.class);
 
         MatchingRunSummaryDto run = matchingFile.runs.get("gramps⇄tropy");
         assertThat(run.dataSourceShortNameA).isEqualTo("gramps");
         assertThat(run.dataSourceShortNameB).isEqualTo("tropy");
         assertThat(run.durationInMilliseconds).isEqualTo(12);
         assertThat(run.proposalCountByTypeGroupId).containsEntry("person", 2);
+        assertThat(run.notInAnyTypeGroupCountA).isEqualTo(3);
+        assertThat(run.notInAnyTypeGroupCountB).isEqualTo(4);
+        assertThat(run.untypedEntityCountA).isEqualTo(5);
+        assertThat(run.untypedEntityCountB).isEqualTo(6);
+        assertThat(run.alreadyMatchedEntityCountA).isEqualTo(7);
+        assertThat(run.alreadyMatchedEntityCountB).isEqualTo(8);
         MatchLink link = matchingFile.links.get(0);
         assertThat(link.entityA.dataSourceShortName).isEqualTo("gramps");
         assertThat(link.entityA.iri).isEqualTo("http://gramps.local/P1");
         assertThat(link.entityB.dataSourceShortName).isEqualTo("tropy");
+        assertThat(link.entityA.typeIris).containsExactly("https://www.ica.org/standards/RiC/ontology#Person");
+        assertThat(link.evidence.get(0).conceptName).isEqualTo("name");
     }
 
     @Test

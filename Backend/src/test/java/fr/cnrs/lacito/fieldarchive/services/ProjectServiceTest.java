@@ -6,7 +6,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.ProjectDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
@@ -29,50 +29,50 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Creating, renaming and reopening projects (bugs 31 and 32 of the components-naming plan). */
 class ProjectServiceTest {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
-    private static final String RICO_PERSON = RdfNamespaces.RICO + "Person";
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
+    private static final String RICO_PERSON = RdfNamespaces.RICO_NAMESPACE + "Person";
 
     @TempDir Path dataDirectory;
 
     ProjectService projectService;
     DataSourceService dataSourceService;
     RdfEntityService entityService;
-    FileExportService exportService;
+    InternalDataSourceTurtleService internalDataSourceTurtleService;
     ImporterRegistry registry;
     final List<Object> events = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
         Path projects = Files.createDirectories(dataDirectory.resolve("projects"));
-        ProjectsDirectory projectsDirectory = new ProjectsDirectory() {
-            @Override public Path getPublicPath() { return projects; }
+        ApplicationConfigurationDirectory applicationConfigurationDirectory = new ApplicationConfigurationDirectory() {
+            @Override public Path projectsDirectory() { return projects; }
         };
         registry = new ImporterRegistry(Files.createDirectories(dataDirectory.resolve("bundled")),
                 Files.createDirectories(dataDirectory.resolve("user-plugins")));
         dataSourceService = new DataSourceService(null, registry, events::add);
-        projectService = new ProjectService(new BuiltinOntologyService(), dataSourceService, projectsDirectory, events::add);
-        entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(),
+        projectService = new ProjectService(new RicoOntologyGraphService(new RicoOntologyModel()), dataSourceService, applicationConfigurationDirectory, events::add);
+        entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(new RicoOntologyModel()),
                 new InternalDataBookkeeping(), events::add);
-        exportService = new FileExportService(projectService, dataSourceService, projectsDirectory);
+        internalDataSourceTurtleService = new InternalDataSourceTurtleService(dataSourceService, events::add);
     }
 
     @AfterEach
     void tearDown() {
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
 
     }
 
     private void addToInternalSource(String subject, String label) {
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            conn.add(vf.createIRI(subject), vf.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
-                    vf.createLiteral(label), internalGraph);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            connection.add(VALUE_FACTORY.createIRI(subject), VALUE_FACTORY.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
+                    VALUE_FACTORY.createLiteral(label), internalGraph);
         }
     }
 
     private String exportedInternalSource() {
         ByteArrayOutputStream turtle = new ByteArrayOutputStream();
-        exportService.exportInternalDataSource(turtle);
+        internalDataSourceTurtleService.writeInternalDataSourceAsTurtle(turtle);
         return turtle.toString(StandardCharsets.UTF_8);
     }
 
@@ -84,7 +84,7 @@ class ProjectServiceTest {
         projectService.updateProject("alpha", "beta", "renamed");
         projectService.updateProject("beta", "gamma", "renamed twice");
 
-        ProjectDto current = projectService.readCurrentProject();
+        ProjectDto current = projectService.getOpenProject();
         assertThat(current.isOpen).isTrue();
         assertThat(current.name).isEqualTo("gamma");
         assertThat(current.iriPrefix).isEqualTo("http://ex.org/alpha");
@@ -95,12 +95,45 @@ class ProjectServiceTest {
         assertThat(dataSourceService.internalDataSourceShortName()).isEqualTo("alpha_internal");
         assertThat(exportedInternalSource()).contains("Ada");
         // New entity IRIs still use the prefix; existing IRIs are not rewritten.
-        assertThat(entityService.mintIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
+        assertThat(entityService.mintNewEntityIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
 
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            assertThat(conn.size(projectService.projectPropertyGraphCtx("alpha", vf))).isZero();
-            assertThat(conn.size(projectService.projectPropertyGraphCtx("beta", vf))).isZero();
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            assertThat(connection.size(projectService.projectPropertyGraphCtx("alpha", VALUE_FACTORY))).isZero();
+            assertThat(connection.size(projectService.projectPropertyGraphCtx("beta", VALUE_FACTORY))).isZero();
         }
+    }
+
+    @Test
+    void aTurtleImportCountsTheStatementsItRead() {
+        projectService.createProject("alpha", null, "http://ex.org/alpha");
+        addToInternalSource("http://ex.org/alpha/Person/1", "Ada");
+        String turtle = """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                <http://ex.org/alpha/Person/2> rdfs:label "Grace" .
+                <http://ex.org/alpha/Person/3> rdfs:label "Alan" .
+                <http://ex.org/alpha/Person/4> rdfs:label "Barbara" .
+                """;
+
+        var importResult = internalDataSourceTurtleService.importTurtleIntoInternalDataSource(
+                new java.io.ByteArrayInputStream(turtle.getBytes(StandardCharsets.UTF_8)), "http://ex.org/alpha");
+
+        assertThat(importResult.importedTripleCount).isEqualTo(3);
+        assertThat(exportedInternalSource()).contains("Ada", "Grace");
+    }
+
+    @Test
+    void aProjectWhoseStoreCannotBeReadIsListedAsUnreadable() throws Exception {
+        projectService.createProject("alpha", null, "http://ex.org/alpha");
+        Path brokenStore = Files.createDirectories(dataDirectory.resolve("projects").resolve("broken").resolve("store"));
+        Files.writeString(brokenStore.resolve("triples.prop"), "triple-indexes=not an index\n");
+
+        ProjectDto broken = projectService.listProjects().stream()
+                .filter(project -> project.name.equals("broken")).findFirst().orElseThrow();
+
+        assertThat(broken.isUnreadable).isTrue();
+        assertThat(broken.iriPrefix).isNull();
+        assertThat(projectService.listProjects()).filteredOn(project -> project.name.equals("alpha"))
+                .singleElement().satisfies(alpha -> assertThat(alpha.isUnreadable).isFalse());
     }
 
     @Test
@@ -108,10 +141,13 @@ class ProjectServiceTest {
         projectService.createProject("alpha", null, "http://ex.org/alpha");
         projectService.createProject("beta", null, "http://ex.org/beta");
 
-        projectService.updateProject("alpha", "delta", null);
+        ProjectDto answered = projectService.updateProject("alpha", "delta", null);
 
-        assertThat(projectService.readCurrentProject().name).isEqualTo("beta");
-        ProjectDto renamed = projectService.listProjectsWithDetails().stream()
+        assertThat(answered.name).isEqualTo("delta");
+        assertThat(answered.iriPrefix).isEqualTo("http://ex.org/alpha");
+        assertThat(answered.isOpen).isFalse();
+        assertThat(projectService.getOpenProject().name).isEqualTo("beta");
+        ProjectDto renamed = projectService.listProjects().stream()
                 .filter(project -> project.name.equals("delta")).findFirst().orElseThrow();
         assertThat(renamed.iriPrefix).isEqualTo("http://ex.org/alpha");
         assertThat(renamed.isOpen).isFalse();
@@ -128,8 +164,8 @@ class ProjectServiceTest {
         assertThatThrownBy(() -> projectService.createProject("alpha", null, "http://ex.org/again"))
                 .isInstanceOf(ConflictException.class);
 
-        assertThat(projectService.readCurrentProject().name).isEqualTo("alpha");
-        assertThat(projectService.listProjectsWithDetails()).extracting(project -> project.name).containsExactly("alpha");
+        assertThat(projectService.getOpenProject().name).isEqualTo("alpha");
+        assertThat(projectService.listProjects()).extracting(project -> project.name).containsExactly("alpha");
         assertThat(dataDirectory.resolve("projects").resolve("bad name!")).doesNotExist();
         assertThat(dataDirectory.resolve("projects").resolve("other")).doesNotExist();
     }
@@ -144,22 +180,22 @@ class ProjectServiceTest {
         Files.move(projects.resolve("alpha"), projects.resolve("epsilon"));
         var repository = new org.eclipse.rdf4j.repository.sail.SailRepository(
                 new org.eclipse.rdf4j.sail.nativerdf.NativeStore(projects.resolve("epsilon").resolve("store").toFile()));
-        try (RepositoryConnection conn = repository.getConnection()) {
-            conn.add(vf.createIRI(RdfNamespaces.APP + "/projects#zeta"), vf.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
-                    vf.createLiteral("zeta"), projectService.projectPropertyGraphCtx("zeta", vf));
+        try (RepositoryConnection connection = repository.getConnection()) {
+            connection.add(VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#zeta"), VALUE_FACTORY.createIRI("http://www.w3.org/2000/01/rdf-schema#label"),
+                    VALUE_FACTORY.createLiteral("zeta"), projectService.projectPropertyGraphCtx("zeta", VALUE_FACTORY));
         } finally {
             repository.shutDown();
         }
 
-        ProjectDto opened = projectService.openProject("epsilon", null, null);
+        ProjectDto opened = projectService.openProject("epsilon");
 
         assertThat(opened.iriPrefix).isEqualTo("http://ex.org/alpha");
         assertThat(opened.createdAt).isEqualTo(created.createdAt);
         assertThat(opened.description).isEqualTo("first");
-        assertThat(entityService.mintIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            assertThat(conn.size(projectService.projectPropertyGraphCtx("alpha", vf))).isZero();
-            assertThat(conn.size(projectService.projectPropertyGraphCtx("zeta", vf))).isZero();
+        assertThat(entityService.mintNewEntityIri(RICO_PERSON).stringValue()).startsWith("http://ex.org/alpha/Person/");
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            assertThat(connection.size(projectService.projectPropertyGraphCtx("alpha", VALUE_FACTORY))).isZero();
+            assertThat(connection.size(projectService.projectPropertyGraphCtx("zeta", VALUE_FACTORY))).isZero();
         }
     }
 }

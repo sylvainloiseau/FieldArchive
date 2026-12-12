@@ -10,7 +10,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { Subject, debounceTime, switchMap, takeUntil, catchError, of } from 'rxjs';
 import { MatchingSettingsHttpService } from '../../../services/matching-settings-http.service';
 import {
-  COMPARATOR_HELP, ComparatorName, GroupCoverage, MatchingConcept, MatchingDefaults, PredicateCandidate,
+  COMPARATOR_HELP, ComparatorName, TypeGroupCoverage, MatchingConcept, MatchingDefaults, PredicateCandidate,
   TypeCandidate, TypeGroup, ValidationIssue, compactIri
 } from '../../../models/matching.model';
 import { IriChipInputComponent, IriOption } from '../iri-chip-input/iri-chip-input.component';
@@ -56,7 +56,7 @@ const COMPARATOR_OPTIONS: Record<ComparatorName, { name: string; label: string; 
                             placeholder="Add a type…" (valuesChange)="typeGroup.equivalentTypes = $event; emitEditedAndMaybeRefresh(true)"></app-iri-chip-input>
         <p class="text-xs text-gray-500 mt-1" *ngIf="typeGroupCoverage">
           {{ includeSubclasses ? 'With their subclasses: ' : '' }}
-          <span *ngFor="let sourceCoverage of typeGroupCoverage.sources; let last = last">{{ sourceCoverage.dataSourceShortName }} {{ sourceCoverage.entityCount }}{{ last ? '' : ' · ' }}</span>
+          <span *ngFor="let sourceCoverage of typeGroupCoverage.coverageOfDataSources; let last = last">{{ sourceCoverage.dataSourceShortName }} {{ sourceCoverage.entityCount }}{{ last ? '' : ' · ' }}</span>
           entities
         </p>
       </div>
@@ -126,9 +126,9 @@ const COMPARATOR_OPTIONS: Record<ComparatorName, { name: string; label: string; 
                   <input type="checkbox" [(ngModel)]="concept.blocking" (ngModelChange)="emitEditedAndMaybeRefresh()">
                 </td>
                 <td class="py-1 text-xs">
-                  <div *ngFor="let sourceCoverage of typeGroupCoverage?.sources ?? []" [hidden]="!sourceCoverage.entityCount"
-                       [ngClass]="coveragePercentClass(conceptName, sourceCoverage.concepts[conceptName]?.percent ?? 0)">
-                    {{ sourceCoverage.dataSourceShortName }} {{ sourceCoverage.concepts[conceptName]?.percent ?? 0 | number:'1.0-0' }} %
+                  <div *ngFor="let sourceCoverage of typeGroupCoverage?.coverageOfDataSources ?? []" [hidden]="!sourceCoverage.entityCount"
+                       [ngClass]="coveragePercentClass(conceptName, sourceCoverage.coverageByConceptName[conceptName]?.percentageOfEntities ?? 0)">
+                    {{ sourceCoverage.dataSourceShortName }} {{ sourceCoverage.coverageByConceptName[conceptName]?.percentageOfEntities ?? 0 | number:'1.0-0' }} %
                   </div>
                 </td>
                 <td class="py-1 text-right whitespace-nowrap">
@@ -198,7 +198,7 @@ export class TypeGroupEditorComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly comparatorNames = COMPARATOR_NAMES;
   predicateCandidates: PredicateCandidate[] = [];
-  typeGroupCoverage: GroupCoverage | null = null;
+  typeGroupCoverage: TypeGroupCoverage | null = null;
   arePredicateSuggestionsShown = false;
   conceptNameWithComparatorOptionsShown: string | null = null;
   private typeGroupRefreshRequested$ = new Subject<void>();
@@ -215,7 +215,7 @@ export class TypeGroupEditorComponent implements OnInit, OnChanges, OnDestroy {
     ).subscribe(predicateCandidates => this.predicateCandidates = predicateCandidates);
     this.typeGroupRefreshRequested$.pipe(
       debounceTime(600),
-      switchMap(() => this.matchingSettingsHttpService.getGroupCoverage(this.typeGroup, this.prefixes, this.includeSubclasses)
+      switchMap(() => this.matchingSettingsHttpService.getTypeGroupCoverage(this.typeGroup, this.prefixes, this.includeSubclasses)
         .pipe(catchError(() => of(null)))),
       takeUntil(this.destroy$)
     ).subscribe(typeGroupCoverage => this.typeGroupCoverage = typeGroupCoverage);

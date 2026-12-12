@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.dtos;
 
+import fr.cnrs.lacito.fieldarchive.services.importer.ImporterOrigin;
+import fr.cnrs.lacito.ricimporterplugin.InputKind;
 import java.util.List;
 
 /** Payloads of {@code /importers}. */
@@ -18,7 +20,7 @@ public final class ImporterDtos {
      * @param pluginLocation the plugin's jar or directory; null for the built-in importer
      */
     public record ImporterDto(String id, String label, String description, List<ImporterOptionDto> optionDefinitions,
-                              String inputKind, String origin, String version, String pluginLocation) {
+                              InputKind inputKind, ImporterOrigin origin, String version, String pluginLocation) {
     }
 
     /** @param isError false for a note (a bundled plugin replaced by the user's one) */
@@ -27,7 +29,7 @@ public final class ImporterDtos {
 
     /**
      * @param bundledPluginDirectory null when no bundled directory was found
-     * @param userPluginDirectory    null without FIELD_ARCHIVE_DATA
+     * @param userPluginDirectory    $FIELD_ARCHIVE_DATA/ricImporterPlugins (null only for a registry built without one, in tests)
      */
     public record PluginDirectoriesDto(String bundledPluginDirectory, String userPluginDirectory) {
     }

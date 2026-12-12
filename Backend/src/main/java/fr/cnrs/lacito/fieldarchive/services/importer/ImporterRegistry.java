@@ -1,7 +1,9 @@
 package fr.cnrs.lacito.fieldarchive.services.importer;
 
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
+import fr.cnrs.lacito.fieldarchive.dtos.ImporterResolutionStatus;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginDirectory;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.ScanResult;
+import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginScanResult;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,61 +33,54 @@ import java.util.function.Supplier;
 @Service
 public class ImporterRegistry {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ImporterRegistry.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ImporterRegistry.class);
 
-    public static final String DIRECTORY_NAME = "ricImporterPlugins";
+    public static final String PLUGIN_DIRECTORY_NAME = ApplicationConfigurationDirectory.PLUGIN_DIRECTORY_NAME;
 
     /** Old {@code app:sourceTool} value meaning "an RDF file", from the former form. */
-    private static final String LEGACY_RDF_FILE = "other";
-
-    public enum Status { RDF_FILE, PLUGIN, MISSING }
+    private static final String LEGACY_RDF_FILE_VALUE = "other";
 
     /** How a stored {@code app:sourceTool} value resolves; {@code importer} is null when MISSING. */
-    public record Resolution(Status status, Importer importer, String rawValue) {
+    public record ImporterResolution(ImporterResolutionStatus status, Importer importer, String storedImporterValue) {
         /** The id to store and show: the importer's, or the unknown raw value. */
-        public String id() {
-            return importer != null ? importer.id() : rawValue;
+        public String importerIdToShow() {
+            return importer != null ? importer.id() : storedImporterValue;
         }
     }
 
     /** One immutable state of the registry. */
-    public record Snapshot(List<Importer> importers, List<PluginProblem> problems, Path bundledDirectory,
-                           Path userDirectory) {
+    public record ImporterCatalog(List<Importer> importers, List<PluginProblem> pluginProblems, Path bundledPluginDirectory,
+                                  Path userPluginDirectory) {
     }
 
     private final RdfFileImporter rdfFileImporter = new RdfFileImporter();
-    private final Path bundledDirectory;
-    private final Path userDirectory;
+    private final Path bundledPluginDirectory;
+    private final Path userPluginDirectory;
     /** Imports hold the read lock, so that a rescan never closes a class loader in use. */
-    private final ReadWriteLock lock = new ReentrantReadWriteLock();
+    private final ReadWriteLock pluginClassLoaderLock = new ReentrantReadWriteLock();
 
-    private volatile Snapshot snapshot;
-    private List<URLClassLoader> loaders = List.of();
+    private volatile ImporterCatalog importerCatalog;
+    private List<URLClassLoader> pluginClassLoaders = List.of();
 
     @Autowired
-    public ImporterRegistry(@Value("${fieldarchive.importers.bundled-dir:}") String bundledDir,
-                            @Value("${fieldarchive.importers.user-dir:}") String userDir) {
-        this(bundledDir.isBlank() ? defaultBundledDirectory() : Path.of(bundledDir),
-                userDir.isBlank() ? defaultUserDirectory() : Path.of(userDir));
+    public ImporterRegistry(@Value("${fieldarchive.importers.bundled-dir:}") String bundledPluginDirectoryProperty,
+                            @Value("${fieldarchive.importers.user-dir:}") String userPluginDirectoryProperty,
+                            ApplicationConfigurationDirectory applicationConfigurationDirectory) {
+        this(bundledPluginDirectoryProperty.isBlank() ? defaultBundledPluginDirectory() : Path.of(bundledPluginDirectoryProperty),
+                userPluginDirectoryProperty.isBlank() ? applicationConfigurationDirectory.userPluginDirectory() : Path.of(userPluginDirectoryProperty));
     }
 
-    public ImporterRegistry(Path bundledDirectory, Path userDirectory) {
-        this.bundledDirectory = bundledDirectory;
-        this.userDirectory = userDirectory;
-        if (userDirectory != null) {
+    public ImporterRegistry(Path bundledPluginDirectory, Path userPluginDirectory) {
+        this.bundledPluginDirectory = bundledPluginDirectory;
+        this.userPluginDirectory = userPluginDirectory;
+        if (userPluginDirectory != null) {
             try {
-                Files.createDirectories(userDirectory);
+                Files.createDirectories(userPluginDirectory);
             } catch (IOException e) {
-                LOG.warn("Cannot create the importer plugin directory {}: {}", userDirectory, e.getMessage());
+                LOGGER.warn("Cannot create the importer plugin directory {}: {}", userPluginDirectory, e.getMessage());
             }
         }
         rescan();
-    }
-
-    /** {@code $FIELD_ARCHIVE_DATA/ricImporterPlugins}, or null without FIELD_ARCHIVE_DATA. */
-    static Path defaultUserDirectory() {
-        String data = System.getenv("FIELD_ARCHIVE_DATA");
-        return data == null || data.isBlank() ? null : Path.of(data, DIRECTORY_NAME);
     }
 
     /**
@@ -93,46 +88,46 @@ public class ImporterRegistry {
      * next to {@code target/classes} ({@code mvn spring-boot:run}, tests): the first class path
      * entry that has one.
      */
-    static Path defaultBundledDirectory() {
+    static Path defaultBundledPluginDirectory() {
         for (String entry : System.getProperty("java.class.path", "").split(File.pathSeparator)) {
             if (entry.isBlank()) continue;
             Path parent = Path.of(entry).toAbsolutePath().getParent();
             if (parent == null) continue;
-            Path candidate = parent.resolve(DIRECTORY_NAME);
+            Path candidate = parent.resolve(PLUGIN_DIRECTORY_NAME);
             if (Files.isDirectory(candidate)) return candidate;
         }
         return null;
     }
 
     /** Scans the directories again; the importers of the previous scan are discarded. */
-    public Snapshot rescan() {
-        ScanResult result = new ImporterPluginScanner(ImporterRegistry.class.getClassLoader()).scan(List.of(
-                new PluginDirectory(bundledDirectory, ImporterOrigin.BUNDLED),
-                new PluginDirectory(userDirectory, ImporterOrigin.USER)));
+    public ImporterCatalog rescan() {
+        PluginScanResult scanResult = new ImporterPluginScanner(ImporterRegistry.class.getClassLoader()).scan(List.of(
+                new PluginDirectory(bundledPluginDirectory, ImporterOrigin.BUNDLED),
+                new PluginDirectory(userPluginDirectory, ImporterOrigin.USER)));
 
-        List<Importer> importers = new ArrayList<>(result.plugins());
-        importers.sort(Comparator.comparing(i -> i.label().toLowerCase(Locale.ROOT)));
+        List<Importer> importers = new ArrayList<>(scanResult.plugins());
+        importers.sort(Comparator.comparing(importer -> importer.label().toLowerCase(Locale.ROOT)));
         importers.add(rdfFileImporter);
-        Snapshot next = new Snapshot(List.copyOf(importers), result.problems(), bundledDirectory, userDirectory);
+        ImporterCatalog newCatalog = new ImporterCatalog(List.copyOf(importers), scanResult.pluginProblems(), bundledPluginDirectory, userPluginDirectory);
 
-        lock.writeLock().lock();
+        pluginClassLoaderLock.writeLock().lock();
         try {
-            List<URLClassLoader> previous = loaders;
-            snapshot = next;
-            loaders = result.loaders();
-            previous.forEach(ImporterPluginScanner::closeQuietly);
+            List<URLClassLoader> previousClassLoaders = pluginClassLoaders;
+            importerCatalog = newCatalog;
+            pluginClassLoaders = scanResult.pluginClassLoaders();
+            previousClassLoaders.forEach(ImporterPluginScanner::closeQuietly);
         } finally {
-            lock.writeLock().unlock();
+            pluginClassLoaderLock.writeLock().unlock();
         }
-        LOG.info("Importer plugins: {} loaded {}, {} problem(s); directories {} and {}",
-                result.plugins().size(), result.plugins().stream().map(Importer::id).toList(),
-                result.problems().stream().filter(PluginProblem::error).count(), bundledDirectory, userDirectory);
-        result.problems().forEach(p -> LOG.warn("Importer plugin {}: {}", p.location(), p.message()));
-        return next;
+        LOGGER.info("Importer plugins: {} loaded {}, {} problem(s); directories {} and {}",
+                scanResult.plugins().size(), scanResult.plugins().stream().map(Importer::id).toList(),
+                scanResult.pluginProblems().stream().filter(PluginProblem::isError).count(), bundledPluginDirectory, userPluginDirectory);
+        scanResult.pluginProblems().forEach(pluginProblem -> LOGGER.warn("Importer plugin {}: {}", pluginProblem.pluginLocation(), pluginProblem.message()));
+        return newCatalog;
     }
 
-    public Snapshot snapshot() {
-        return snapshot;
+    public ImporterCatalog importerCatalog() {
+        return importerCatalog;
     }
 
     public RdfFileImporter rdfFileImporter() {
@@ -140,10 +135,10 @@ public class ImporterRegistry {
     }
 
     /** An importer by id, ignoring case. */
-    public Optional<Importer> find(String id) {
-        if (id == null) return Optional.empty();
-        String key = id.trim().toLowerCase(Locale.ROOT);
-        return snapshot.importers().stream().filter(i -> i.id().toLowerCase(Locale.ROOT).equals(key)).findFirst();
+    public Optional<Importer> findImporterById(String importerId) {
+        if (importerId == null) return Optional.empty();
+        String importerIdKey = importerId.trim().toLowerCase(Locale.ROOT);
+        return importerCatalog.importers().stream().filter(importer -> importer.id().toLowerCase(Locale.ROOT).equals(importerIdKey)).findFirst();
     }
 
     /**
@@ -151,34 +146,34 @@ public class ImporterRegistry {
      * {@code Other} mean an RDF file; a plugin name (any case) that plugin; anything else
      * (Tropy, Gramps, an uninstalled plugin) a missing importer.
      */
-    public Resolution resolve(String stored) {
-        String value = stored == null ? "" : stored.trim();
-        if (value.isEmpty() || value.equalsIgnoreCase(LEGACY_RDF_FILE) || value.equalsIgnoreCase(RdfFileImporter.ID)) {
-            return new Resolution(Status.RDF_FILE, rdfFileImporter, value);
+    public ImporterResolution resolveStoredImporterValue(String storedImporterValue) {
+        String trimmedValue = storedImporterValue == null ? "" : storedImporterValue.trim();
+        if (trimmedValue.isEmpty() || trimmedValue.equalsIgnoreCase(LEGACY_RDF_FILE_VALUE) || trimmedValue.equalsIgnoreCase(RdfFileImporter.ID)) {
+            return new ImporterResolution(ImporterResolutionStatus.RDF_FILE, rdfFileImporter, trimmedValue);
         }
-        return find(value)
-                .map(i -> new Resolution(Status.PLUGIN, i, value))
-                .orElseGet(() -> new Resolution(Status.MISSING, null, value));
+        return findImporterById(trimmedValue)
+                .map(pluginImporter -> new ImporterResolution(ImporterResolutionStatus.PLUGIN, pluginImporter, trimmedValue))
+                .orElseGet(() -> new ImporterResolution(ImporterResolutionStatus.MISSING, null, trimmedValue));
     }
 
-    /** Runs {@code work} (an import) while no rescan can close the plugins' class loaders. */
-    public <T> T use(Supplier<T> work) {
-        lock.readLock().lock();
+    /** Runs {@code importWork} (an import) while no rescan can close the plugins' class loaders. */
+    public <T> T runWithPluginsLoaded(Supplier<T> importWork) {
+        pluginClassLoaderLock.readLock().lock();
         try {
-            return work.get();
+            return importWork.get();
         } finally {
-            lock.readLock().unlock();
+            pluginClassLoaderLock.readLock().unlock();
         }
     }
 
     @PreDestroy
     void close() {
-        lock.writeLock().lock();
+        pluginClassLoaderLock.writeLock().lock();
         try {
-            loaders.forEach(ImporterPluginScanner::closeQuietly);
-            loaders = List.of();
+            pluginClassLoaders.forEach(ImporterPluginScanner::closeQuietly);
+            pluginClassLoaders = List.of();
         } finally {
-            lock.writeLock().unlock();
+            pluginClassLoaderLock.writeLock().unlock();
         }
     }
 }

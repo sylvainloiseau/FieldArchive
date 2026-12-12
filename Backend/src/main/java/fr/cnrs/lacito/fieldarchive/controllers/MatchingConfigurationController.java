@@ -40,69 +40,69 @@ public class MatchingConfigurationController {
     }
 
     @GetMapping
-    public MatchingConfigurationEnvelopeDto get() {
-        return configurationService.envelope(configurationService.currentConfiguration(), configurationService.origin(),
-                vocabularyService.dataContext());
+    public MatchingConfigurationEnvelopeDto getMatchingConfiguration() {
+        return configurationService.toEnvelopeDto(configurationService.currentConfigurationDto(), configurationService.currentConfigurationOrigin(),
+                vocabularyService.projectVocabulary());
     }
 
     @GetMapping("/default")
-    public MatchingConfigurationEnvelopeDto getDefault() {
-        return configurationService.envelope(configurationService.defaultConfiguration(), ConfigurationOrigin.DEFAULT,
-                vocabularyService.dataContext());
+    public MatchingConfigurationEnvelopeDto getDefaultMatchingConfiguration() {
+        return configurationService.toEnvelopeDto(configurationService.defaultConfigurationDto(), ConfigurationOrigin.DEFAULT,
+                vocabularyService.projectVocabulary());
     }
 
     @PutMapping
-    public MatchingConfigurationEnvelopeDto save(@RequestBody MatchingConfigurationDto configuration) {
-        MatchingConfigurationDto saved = configurationService.save(configuration);
-        return configurationService.envelope(saved, ConfigurationOrigin.PROJECT, vocabularyService.dataContext());
+    public MatchingConfigurationEnvelopeDto saveMatchingConfiguration(@RequestBody MatchingConfigurationDto configuration) {
+        MatchingConfigurationDto saved = configurationService.saveConfiguration(configuration);
+        return configurationService.toEnvelopeDto(saved, ConfigurationOrigin.PROJECT, vocabularyService.projectVocabulary());
     }
 
     @DeleteMapping
-    public MatchingConfigurationEnvelopeDto reset() {
-        configurationService.reset();
-        return getDefault();
+    public MatchingConfigurationEnvelopeDto resetMatchingConfigurationToDefault() {
+        configurationService.resetToDefault();
+        return getDefaultMatchingConfiguration();
     }
 
     @PostMapping("/validate")
-    public ValidationReportDto validate(@RequestBody MatchingConfigurationDto configuration) {
-        return MatchingConfigurationValidator.validate(MatchingConfigurationLoader.normalize(configuration),
-                vocabularyService.dataContext());
+    public ValidationReportDto validateMatchingConfiguration(@RequestBody MatchingConfigurationDto configuration) {
+        return MatchingConfigurationValidator.validate(MatchingConfigurationLoader.toFullForm(configuration),
+                vocabularyService.projectVocabulary());
     }
 
     @GetMapping("/type-candidates")
     public List<TypeCandidateDto> getTypeCandidates() {
-        return vocabularyService.types();
+        return vocabularyService.listTypeCandidates();
     }
 
     @GetMapping("/predicate-candidates")
     public List<PredicateCandidateDto> getPredicateCandidates(@RequestParam(required = false) List<String> typeIris) {
-        return vocabularyService.predicates(typeIris);
+        return vocabularyService.listPredicateCandidates(typeIris);
     }
 
     @PostMapping("/coverage")
-    public GroupCoverageDto coverage(@RequestBody CoverageRequest request) {
-        return vocabularyService.coverage(request);
+    public TypeGroupCoverageDto computeTypeGroupCoverage(@RequestBody CoverageRequest request) {
+        return vocabularyService.computeTypeGroupCoverage(request);
     }
 
     @PostMapping("/preview")
-    public MatchingPreviewDto preview(@RequestBody MatchingPreviewRequest request) {
-        return previewService.preview(request);
+    public MatchingPreviewDto previewMatching(@RequestBody MatchingPreviewRequest request) {
+        return previewService.previewMatching(request);
     }
 
     @GetMapping("/export")
-    public ResponseEntity<byte[]> export() {
+    public ResponseEntity<byte[]> exportMatchingConfiguration() {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + MatchingConfigurationService.FILE_NAME + "\"")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(configurationService.exportBytes());
+                .body(configurationService.exportFileBytes());
     }
 
     /** Parses and validates an uploaded configuration; nothing is saved. */
     @PostMapping(value = "/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public MatchingConfigurationEnvelopeDto parseConfigurationFile(@RequestPart("file") MultipartFile file) {
         try {
-            MatchingConfigurationDto dto = configurationService.parseImport(new String(file.getBytes(), StandardCharsets.UTF_8));
-            return configurationService.envelope(dto, ConfigurationOrigin.IMPORT, vocabularyService.dataContext());
+            MatchingConfigurationDto parsedConfiguration = configurationService.parseUploadedConfiguration(new String(file.getBytes(), StandardCharsets.UTF_8));
+            return configurationService.toEnvelopeDto(parsedConfiguration, ConfigurationOrigin.IMPORT, vocabularyService.projectVocabulary());
         } catch (IOException e) {
             throw new BadRequestException("Cannot read the uploaded file: " + e.getMessage());
         }

@@ -1,15 +1,15 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
-import fr.cnrs.lacito.fieldarchive.dtos.OpenOrCreateProjectRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.CreateProjectRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.OpenProjectRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.ProjectDto;
 import fr.cnrs.lacito.fieldarchive.dtos.UpdateProjectRequest;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
-import fr.cnrs.lacito.fieldarchive.exceptions.ImportException;
-import fr.cnrs.lacito.fieldarchive.services.FileExportService;
-import fr.cnrs.lacito.fieldarchive.services.FileImportService;
+import fr.cnrs.lacito.fieldarchive.services.BackupService;
+import fr.cnrs.lacito.fieldarchive.services.InternalDataSourceTurtleService;
 import fr.cnrs.lacito.fieldarchive.services.ProjectService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
@@ -27,30 +27,30 @@ import java.util.List;
 public class ProjectController {
 
     private final ProjectService projectService;
-    private final FileImportService fileImportService;
-    private final FileExportService fileExportService;
+    private final InternalDataSourceTurtleService internalDataSourceTurtleService;
+    private final BackupService backupService;
 
-    public ProjectController(ProjectService projectService, FileImportService fileImportService, FileExportService fileExportService) {
+    public ProjectController(ProjectService projectService, InternalDataSourceTurtleService internalDataSourceTurtleService, BackupService backupService) {
         this.projectService = projectService;
-        this.fileImportService = fileImportService;
-        this.fileExportService = fileExportService;
+        this.internalDataSourceTurtleService = internalDataSourceTurtleService;
+        this.backupService = backupService;
     }
 
     /** Every project, with its metadata and whether it is the open one. */
     @GetMapping
-    public List<ProjectDto> listProjectsWithDetails() {
-        return projectService.listProjectsWithDetails();
+    public List<ProjectDto> listProjects() {
+        return projectService.listProjects();
     }
 
     /** Creates a project and opens it. */
     @PostMapping
-    public ProjectDto createProject(@RequestBody OpenOrCreateProjectRequest request) {
+    public ProjectDto createProject(@RequestBody CreateProjectRequest request) {
         return projectService.createProject(request.projectName, request.description, request.iriPrefix);
     }
 
     @PostMapping("/open")
-    public ProjectDto openProject(@RequestBody OpenOrCreateProjectRequest request) {
-        return projectService.openProject(request.projectName, request.description, request.iriPrefix);
+    public ProjectDto openProject(@RequestBody OpenProjectRequest request) {
+        return projectService.openProject(request.projectName);
     }
 
     @PostMapping("/close")
@@ -62,7 +62,7 @@ public class ProjectController {
     /** The open project; {@code isOpen} is false (and every other field null) when none is open. */
     @GetMapping("/current")
     public ProjectDto getCurrentProject() {
-        return projectService.readCurrentProject();
+        return projectService.getOpenProject();
     }
 
     /** Renames a project and sets its description. */
@@ -70,16 +70,12 @@ public class ProjectController {
     public ProjectDto updateProject(@PathVariable String currentProjectName,
                                     @RequestBody UpdateProjectRequest request) {
         try {
-            projectService.updateProject(currentProjectName, request.newProjectName, request.description);
+            return projectService.updateProject(currentProjectName, request.newProjectName, request.description);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
             throw new ServerErrorException("Internal error while updating project", e);
         }
-        return projectService.listProjectsWithDetails().stream()
-                .filter(project -> project.name.equals(request.newProjectName))
-                .findFirst()
-                .orElse(null);
     }
 
     @DeleteMapping("/{projectName}")
@@ -100,10 +96,8 @@ public class ProjectController {
     @PostMapping(value = "/current/internal-source/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportResultDto importRdfFileIntoInternalSource(@RequestParam("file") MultipartFile rdfFile) {
         try (InputStream rdfStream = rdfFile.getInputStream()) {
-            String baseIri = projectService.readCurrentProject().iriPrefix;
-            return fileImportService.importTurtle(rdfStream, baseIri, "");
-        } catch (ImportException e) {
-            throw new BadRequestException(e.getMessage());
+            String baseIri = projectService.getOpenProject().iriPrefix;
+            return internalDataSourceTurtleService.importTurtleIntoInternalDataSource(rdfStream, baseIri);
         } catch (IOException e) {
             throw new ServerErrorException("Error while reading file.", e);
         }
@@ -114,7 +108,7 @@ public class ProjectController {
     public void exportInternalSourceAsTurtle(HttpServletResponse response) throws IOException {
         response.setContentType("text/turtle");
         response.setHeader("Content-Disposition", "attachment; filename=\"internal-data.ttl\"");
-        fileExportService.exportInternalDataSource(response.getOutputStream());
+        internalDataSourceTurtleService.writeInternalDataSourceAsTurtle(response.getOutputStream());
     }
 
     /** Writes a backup zip of the open project. */
@@ -122,16 +116,16 @@ public class ProjectController {
     public void exportProjectBackupZip(HttpServletResponse response) throws IOException {
         response.setContentType("application/zip");
         response.setHeader("Content-Disposition", "attachment; filename=\"project-backup.zip\"");
-        fileExportService.exportBackup(response.getOutputStream());
+        backupService.writeBackupZip(response.getOutputStream());
     }
 
     /** Restores a backup zip as a project, which becomes the open one. */
     @PostMapping(value = "/backups", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ProjectDto importProjectBackupZip(@RequestParam("file") MultipartFile backupZipFile) {
         try (InputStream backupStream = backupZipFile.getInputStream()) {
-            fileImportService.importBackup(backupStream);
-            return projectService.readCurrentProject();
-        } catch (ImportException | IllegalArgumentException e) {
+            backupService.restoreBackupZip(backupStream);
+            return projectService.getOpenProject();
+        } catch (IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
             throw new ServerErrorException("Error while reading file.", e);

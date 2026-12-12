@@ -19,7 +19,7 @@ class PartialDateTest {
         assertThat(parse("1975")).isEqualTo(new DateInterval(LocalDate.of(1975, 1, 1), LocalDate.of(1975, 12, 31), false));
         assertThat(parse("1975-02")).isEqualTo(new DateInterval(LocalDate.of(1975, 2, 1), LocalDate.of(1975, 2, 28), false));
         assertThat(parse("1975-03-12")).isEqualTo(new DateInterval(LocalDate.of(1975, 3, 12), LocalDate.of(1975, 3, 12), true));
-        assertThat(parse("1975-03-12T10:00:00Z").dayPrecise()).isTrue();
+        assertThat(parse("1975-03-12T10:00:00Z").isDayPrecise()).isTrue();
         assertThat(parse("1975Z").start()).isEqualTo(LocalDate.of(1975, 1, 1));
         assertThat(parse("1975-03-12+01:00").start()).isEqualTo(LocalDate.of(1975, 3, 12));
     }
@@ -43,15 +43,15 @@ class PartialDateTest {
     @Test
     void dateComparatorFollowsTheNotebook() {
         DateComparator c = new DateComparator();
-        ComparisonContext ctx = new ComparisonContext(null, null);
-        assertThat(score(c, "1975-03-12", "1975-03-12", ctx)).isEqualTo(1.0);
-        assertThat(score(c, "1975", "1975-03-12", ctx)).isEqualTo(0.85);
-        assertThat(score(c, "1975", "1975", ctx)).isEqualTo(0.85);
-        assertThat(score(c, "1975", "1990", ctx)).isEqualTo(0.0);
+        ComparisonContext comparisonContext = new ComparisonContext(null, null);
+        assertThat(score(c, "1975-03-12", "1975-03-12", comparisonContext)).isEqualTo(1.0);
+        assertThat(score(c, "1975", "1975-03-12", comparisonContext)).isEqualTo(0.85);
+        assertThat(score(c, "1975", "1975", comparisonContext)).isEqualTo(0.85);
+        assertThat(score(c, "1975", "1990", comparisonContext)).isEqualTo(0.0);
     }
 
-    private static double score(ValueComparator c, String a, String b, ComparisonContext ctx) {
-        OptionalDouble s = c.compare(ComparableValue.date(parse(a), a), ComparableValue.date(parse(b), b), ctx);
+    private static double score(ValueComparator c, String a, String b, ComparisonContext comparisonContext) {
+        OptionalDouble s = c.compare(ComparableValue.date(parse(a), a), ComparableValue.date(parse(b), b), comparisonContext);
         return s.getAsDouble();
     }
 }

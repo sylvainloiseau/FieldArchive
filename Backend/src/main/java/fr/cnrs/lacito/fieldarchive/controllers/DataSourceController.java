@@ -18,7 +18,7 @@ import java.util.Map;
 @RequestMapping("/data-sources")
 public class DataSourceController {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private final DataSourceService dataSourceService;
 
@@ -91,14 +91,14 @@ public class DataSourceController {
             @RequestParam(value = "importerOptions", required = false) String importerOptions,
             @RequestParam(value = "importBaseIri", required = false) String importBaseIri) {
 
-        return dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportRequest(
+        return dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportParameters(
                 importerId, parseImporterOptions(importerOptions), importBaseIri, sourceLocation, uploadedRdfFile));
     }
 
     private static Map<String, String> parseImporterOptions(String importerOptionsJson) {
         if (importerOptionsJson == null || importerOptionsJson.isBlank()) return null;
         try {
-            return JSON.readValue(importerOptionsJson, new TypeReference<Map<String, String>>() {});
+            return JSON_MAPPER.readValue(importerOptionsJson, new TypeReference<Map<String, String>>() {});
         } catch (IOException e) {
             throw new BadRequestException("importerOptions is not a JSON object of strings: " + e.getMessage());
         }

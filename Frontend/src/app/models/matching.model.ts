@@ -12,11 +12,11 @@ export interface EntityNode {
   dataSourceShortName: string;
   iri: string;
   label?: string | null;
-  types?: string[];
+  typeIris?: string[];
 }
 
 export interface ConceptEvidence {
-  concept: string;
+  conceptName: string;
   comparator: string;
   weight: number;
   score: number;
@@ -70,12 +70,12 @@ export interface MatchingRunSummary {
   configurationHash: string;
   entityCountA: number;
   entityCountB: number;
-  notInAnyGroupA: number;
-  notInAnyGroupB: number;
-  untypedA: number;
-  untypedB: number;
-  excludedMatchedA: number;
-  excludedMatchedB: number;
+  notInAnyTypeGroupCountA: number;
+  notInAnyTypeGroupCountB: number;
+  untypedEntityCountA: number;
+  untypedEntityCountB: number;
+  alreadyMatchedEntityCountA: number;
+  alreadyMatchedEntityCountB: number;
   identicalIriCount: number;
   possiblePairCount: number;
   comparedPairCount: number;
@@ -103,7 +103,14 @@ export interface SourcePairOverview {
   sourcePairKey: string;
   dataSourceShortNameA: string;
   dataSourceShortNameB: string;
-  linkCountByStatus: Record<string, number>;
+  /** The links of the pair by status (every status present). */
+  linkCountByStatus: Record<MatchStatus, number>;
+  /** PROPOSED links still to review (not superseded). */
+  toReviewLinkCount: number;
+  /** PROPOSED links superseded by a confirmed link of one of their entities. */
+  supersededLinkCount: number;
+  /** Links one of whose entities no longer exists in its data source. */
+  orphanedLinkCount: number;
   lastRun: MatchingRunSummary | null;
   isStale: boolean;
   staleReasons: StaleReason[];
@@ -135,14 +142,14 @@ export interface LinkChangeResult {
 }
 
 export interface PropertyValues {
-  predicate: string;
+  predicateIri: string;
   curie: string;
   values: string[];
 }
 
 export interface EntitySide {
   node: EntityNode;
-  properties: PropertyValues[];
+  propertyValues: PropertyValues[];
 }
 
 export interface PairComparison {
@@ -256,11 +263,11 @@ export interface PredicateCandidate {
 export interface SourceCoverage {
   dataSourceShortName: string;
   entityCount: number;
-  concepts: Partial<Record<string, { entitiesWithValue: number; percent: number }>>;
+  coverageByConceptName: Partial<Record<string, { entityWithValueCount: number; percentageOfEntities: number }>>;
 }
 
-export interface GroupCoverage {
-  sources: SourceCoverage[];
+export interface TypeGroupCoverage {
+  coverageOfDataSources: SourceCoverage[];
 }
 
 export interface PreviewSample {
@@ -274,12 +281,12 @@ export interface PreviewSample {
 export interface MatchingPreview {
   summary: MatchingRunSummary;
   proposalDiff: {
-    added: number; removed: number; unchanged: number;
+    addedCount: number; removedCount: number; unchangedCount: number;
     samplesAdded: PreviewSample[]; samplesRemoved: PreviewSample[];
   };
   decisionAgreement: {
-    confirmedAbove: number; confirmedBelow: number;
-    rejectedAbove: number; rejectedBelow: number;
+    confirmedAboveThresholdCount: number; confirmedBelowThresholdCount: number;
+    rejectedAboveThresholdCount: number; rejectedBelowThresholdCount: number;
     samples: PreviewSample[];
   };
   scoreHistogram: number[];

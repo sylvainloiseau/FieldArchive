@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.config;
 
+import fr.cnrs.lacito.fieldarchive.utils.BackedUpProjectFile;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ConfigurationOrigin;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
@@ -7,8 +8,8 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingConfigurationEnvelopeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ValidationReportDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
-import fr.cnrs.lacito.fieldarchive.exception.InvalidConfigurationException;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.exception.InvalidMatchingConfigurationException;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
@@ -17,7 +18,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.Objects;
 
@@ -27,21 +27,21 @@ import java.util.Objects;
  * time changes, so a hand edit is picked up without a restart.
  */
 @Service
-public class MatchingConfigurationService {
+public class MatchingConfigurationService implements BackedUpProjectFile {
 
     public static final String FILE_NAME = "matching-configuration.json";
     public static final String DEFAULT_RESOURCE = "matching/default-matching-configuration.json";
 
-    private final ProjectsDirectory projectsDirectory;
-    private MatchingConfigurationDto defaultConfiguration;
+    private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
+    private MatchingConfigurationDto defaultConfigurationDto;
 
-    private String cachedProject;
-    private FileTime cachedModified;
-    private MatchingConfigurationDto cachedDto;
-    private MatchingConfiguration compiled;
+    private String cachedProjectName;
+    private FileTime cachedFileModifiedTime;
+    private MatchingConfigurationDto cachedConfigurationDto;
+    private CompiledMatchingConfiguration cachedCompiledConfiguration;
 
-    public MatchingConfigurationService(ProjectsDirectory projectsDirectory) {
-        this.projectsDirectory = projectsDirectory;
+    public MatchingConfigurationService(ApplicationConfigurationDirectory applicationConfigurationDirectory) {
+        this.applicationConfigurationDirectory = applicationConfigurationDirectory;
     }
 
     // =========================
@@ -49,24 +49,45 @@ public class MatchingConfigurationService {
     // =========================
 
     /** The bundled default (a fresh copy). */
-    public synchronized MatchingConfigurationDto defaultConfiguration() {
-        if (defaultConfiguration == null) {
-            try (InputStream in = new ClassPathResource(DEFAULT_RESOURCE).getInputStream()) {
-                defaultConfiguration = MatchingConfigurationLoader.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-            } catch (IOException e) {
-                throw new IllegalStateException("Cannot read " + DEFAULT_RESOURCE + ": " + e.getMessage(), e);
+    public synchronized MatchingConfigurationDto defaultConfigurationDto() {
+        if (defaultConfigurationDto == null) {
+            try (InputStream defaultStream = new ClassPathResource(DEFAULT_RESOURCE).getInputStream()) {
+                defaultConfigurationDto = MatchingConfigurationLoader.parse(new String(defaultStream.readAllBytes(), StandardCharsets.UTF_8));
+            } catch (IOException unreadable) {
+                throw new IllegalStateException("Cannot read " + DEFAULT_RESOURCE + ": " + unreadable.getMessage(), unreadable);
             }
         }
-        return MatchingConfigurationLoader.copy(defaultConfiguration);
+        return MatchingConfigurationLoader.deepCopy(defaultConfigurationDto);
     }
 
-    public Path fileOf(String projectName) {
-        return projectsDirectory.getPublicPath().resolve(projectName).resolve(FILE_NAME);
+    public Path configurationFileOf(String projectName) {
+        return applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(FILE_NAME);
+    }
+
+    // =========================
+    //  Backups
+    // =========================
+
+    @Override
+    public String fileName() {
+        return FILE_NAME;
+    }
+
+    @Override
+    public synchronized byte[] rawBytesOrNull(String projectName) throws IOException {
+        Path configurationFile = configurationFileOf(projectName);
+        return Files.exists(configurationFile) ? Files.readAllBytes(configurationFile) : null;
+    }
+
+    @Override
+    public synchronized void restoreFromBackup(String projectName, byte[] fileBytes) throws IOException {
+        BackedUpProjectFile.writeAtomically(configurationFileOf(projectName), fileBytes);
+        cachedProjectName = null; // read again at the next use
     }
 
     /** PROJECT when the project has its own file, else DEFAULT. */
-    public ConfigurationOrigin origin() {
-        return Files.exists(fileOf(currentProject())) ? ConfigurationOrigin.PROJECT : ConfigurationOrigin.DEFAULT;
+    public ConfigurationOrigin currentConfigurationOrigin() {
+        return Files.exists(configurationFileOf(requireOpenProjectName())) ? ConfigurationOrigin.PROJECT : ConfigurationOrigin.DEFAULT;
     }
 
     /**
@@ -74,20 +95,20 @@ public class MatchingConfigurationService {
      *
      * @throws BadRequestException when the project file is not readable JSON
      */
-    public synchronized MatchingConfigurationDto currentConfiguration() {
-        String project = currentProject();
-        Path file = fileOf(project);
-        if (!Files.exists(file)) return defaultConfiguration();
+    public synchronized MatchingConfigurationDto currentConfigurationDto() {
+        String projectName = requireOpenProjectName();
+        Path configurationFile = configurationFileOf(projectName);
+        if (!Files.exists(configurationFile)) return defaultConfigurationDto();
         try {
-            FileTime modified = Files.getLastModifiedTime(file);
-            if (!project.equals(cachedProject) || !Objects.equals(modified, cachedModified) || cachedDto == null) {
-                cachedDto = MatchingConfigurationLoader.parse(Files.readString(file, StandardCharsets.UTF_8));
-                cachedProject = project;
-                cachedModified = modified;
+            FileTime fileModifiedTime = Files.getLastModifiedTime(configurationFile);
+            if (!projectName.equals(cachedProjectName) || !Objects.equals(fileModifiedTime, cachedFileModifiedTime) || cachedConfigurationDto == null) {
+                cachedConfigurationDto = MatchingConfigurationLoader.parse(Files.readString(configurationFile, StandardCharsets.UTF_8));
+                cachedProjectName = projectName;
+                cachedFileModifiedTime = fileModifiedTime;
             }
-            return MatchingConfigurationLoader.copy(cachedDto);
-        } catch (IOException | IllegalArgumentException e) {
-            throw new BadRequestException("The project's " + FILE_NAME + " cannot be read (" + e.getMessage()
+            return MatchingConfigurationLoader.deepCopy(cachedConfigurationDto);
+        } catch (IOException | IllegalArgumentException unreadable) {
+            throw new BadRequestException("The project's " + FILE_NAME + " cannot be read (" + unreadable.getMessage()
                     + "). Fix or reset it in the matching settings.");
         }
     }
@@ -95,78 +116,75 @@ public class MatchingConfigurationService {
     /**
      * The configuration the algorithm uses.
      *
-     * @throws InvalidConfigurationException when the project configuration has errors
+     * @throws InvalidMatchingConfigurationException when the project configuration has errors
      */
-    public MatchingConfiguration effectiveConfiguration() {
-        MatchingConfigurationDto dto = currentConfiguration();
-        ValidationReportDto report = MatchingConfigurationValidator.validate(dto, null);
-        if (report.hasErrors()) {
-            throw new InvalidConfigurationException(
-                    "The project's matching configuration has errors; fix them in the matching settings.", report);
+    public CompiledMatchingConfiguration compiledCurrentConfiguration() {
+        MatchingConfigurationDto configurationDto = currentConfigurationDto();
+        ValidationReportDto validationReport = MatchingConfigurationValidator.validate(configurationDto, null);
+        if (validationReport.hasErrors()) {
+            throw new InvalidMatchingConfigurationException(
+                    "The project's matching configuration has errors; fix them in the matching settings.", validationReport);
         }
-        String hash = MatchingConfigurationLoader.hash(dto);
+        String configurationHash = MatchingConfigurationLoader.configurationHashOf(configurationDto);
         synchronized (this) {
             // the same object while the configuration is unchanged: caches keyed by it stay valid
-            if (compiled == null || !compiled.hash().equals(hash)) compiled = MatchingConfigurationLoader.compile(dto);
-            return compiled;
+            if (cachedCompiledConfiguration == null || !cachedCompiledConfiguration.configurationHash().equals(configurationHash)) cachedCompiledConfiguration = MatchingConfigurationLoader.compile(configurationDto);
+            return cachedCompiledConfiguration;
         }
     }
 
-    public MatchingConfigurationEnvelopeDto envelope(MatchingConfigurationDto dto, ConfigurationOrigin origin,
-                                                     MatchingConfigurationValidator.DataContext data) {
-        MatchingConfigurationEnvelopeDto e = new MatchingConfigurationEnvelopeDto();
-        e.configuration = dto;
-        e.origin = origin;
-        e.configurationHash = MatchingConfigurationLoader.hash(dto);
-        e.validation = MatchingConfigurationValidator.validate(dto, data);
-        return e;
+    public MatchingConfigurationEnvelopeDto toEnvelopeDto(MatchingConfigurationDto configurationDto, ConfigurationOrigin configurationOrigin,
+                                                     MatchingConfigurationValidator.ProjectVocabulary projectVocabulary) {
+        MatchingConfigurationEnvelopeDto invalidConfiguration = new MatchingConfigurationEnvelopeDto();
+        invalidConfiguration.configuration = configurationDto;
+        invalidConfiguration.origin = configurationOrigin;
+        invalidConfiguration.configurationHash = MatchingConfigurationLoader.configurationHashOf(configurationDto);
+        invalidConfiguration.validation = MatchingConfigurationValidator.validate(configurationDto, projectVocabulary);
+        return invalidConfiguration;
     }
 
     // =========================
     //  Writing
     // =========================
 
-    /** Validates and writes the project file. @throws InvalidConfigurationException on errors */
-    public synchronized MatchingConfigurationDto save(MatchingConfigurationDto dto) {
-        MatchingConfigurationDto normalized = MatchingConfigurationLoader.normalize(dto);
-        ValidationReportDto report = MatchingConfigurationValidator.validate(normalized, null);
-        if (report.hasErrors()) {
-            throw new InvalidConfigurationException("The configuration has errors and was not saved.", report);
+    /** Validates and writes the project file. @throws InvalidMatchingConfigurationException on errors */
+    public synchronized MatchingConfigurationDto saveConfiguration(MatchingConfigurationDto configurationDto) {
+        MatchingConfigurationDto fullFormDto = MatchingConfigurationLoader.toFullForm(configurationDto);
+        ValidationReportDto validationReport = MatchingConfigurationValidator.validate(fullFormDto, null);
+        if (validationReport.hasErrors()) {
+            throw new InvalidMatchingConfigurationException("The configuration has errors and was not saved.", validationReport);
         }
-        Path file = fileOf(currentProject());
+        Path configurationFile = configurationFileOf(requireOpenProjectName());
         try {
-            Files.createDirectories(file.getParent());
-            Path tmp = file.resolveSibling(FILE_NAME + ".tmp");
-            Files.writeString(tmp, MatchingConfigurationWriter.toFileJson(normalized), StandardCharsets.UTF_8);
-            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new IllegalStateException("Cannot write " + file + ": " + e.getMessage(), e);
+            BackedUpProjectFile.writeAtomically(configurationFile, MatchingConfigurationWriter.toFileJson(fullFormDto).getBytes(StandardCharsets.UTF_8));
+        } catch (IOException unwritable) {
+            throw new IllegalStateException("Cannot write " + configurationFile + ": " + unwritable.getMessage(), unwritable);
         }
-        cachedDto = null;
-        return normalized;
+        cachedConfigurationDto = null;
+        return fullFormDto;
     }
 
     /** Deletes the project file: the default applies again. */
-    public synchronized void reset() {
+    public synchronized void resetToDefault() {
         try {
-            Files.deleteIfExists(fileOf(currentProject()));
-        } catch (IOException e) {
-            throw new IllegalStateException("Cannot delete " + FILE_NAME + ": " + e.getMessage(), e);
+            Files.deleteIfExists(configurationFileOf(requireOpenProjectName()));
+        } catch (IOException undeletable) {
+            throw new IllegalStateException("Cannot delete " + FILE_NAME + ": " + undeletable.getMessage(), undeletable);
         }
-        cachedDto = null;
+        cachedConfigurationDto = null;
     }
 
     /** The effective configuration as it would be written in the project file. */
-    public byte[] exportBytes() {
-        return MatchingConfigurationWriter.toFileJson(currentConfiguration()).getBytes(StandardCharsets.UTF_8);
+    public byte[] exportFileBytes() {
+        return MatchingConfigurationWriter.toFileJson(currentConfigurationDto()).getBytes(StandardCharsets.UTF_8);
     }
 
     /** Parses an imported file (any accepted form). @throws BadRequestException when it is not a configuration */
-    public MatchingConfigurationDto parseImport(String json) {
+    public MatchingConfigurationDto parseUploadedConfiguration(String json) {
         try {
             return MatchingConfigurationLoader.parse(json);
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException(e.getMessage());
+        } catch (IllegalArgumentException invalidFile) {
+            throw new BadRequestException(invalidFile.getMessage());
         }
     }
 
@@ -174,24 +192,8 @@ public class MatchingConfigurationService {
     //  Backups
     // =========================
 
-    public byte[] rawContent(String projectName) {
-        Path f = fileOf(projectName);
-        try {
-            return Files.exists(f) ? Files.readAllBytes(f) : null;
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    public synchronized void restore(String projectName, byte[] content) throws IOException {
-        Path f = fileOf(projectName);
-        Files.createDirectories(f.getParent());
-        Files.write(f, content);
-        cachedDto = null;
-    }
-
-    private static String currentProject() {
-        if (!ProjectContext.isOpen()) throw new BadRequestException("No project is open.");
-        return ProjectContext.getProjectName();
+    private static String requireOpenProjectName() {
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
+        return ProjectContext.getOpenProjectName();
     }
 }

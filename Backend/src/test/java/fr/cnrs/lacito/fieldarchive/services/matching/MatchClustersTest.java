@@ -3,7 +3,7 @@ package fr.cnrs.lacito.fieldarchive.services.matching;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 import org.junit.jupiter.api.Test;
 
@@ -32,12 +32,12 @@ class MatchClustersTest {
                 link("3", "A", "x", "B", "y", MatchStatus.PROPOSED));
         MatchClusters c = MatchClusters.build(links, Map.of("b", Set.of("B", "D")));
         EntityNode a = new EntityNode("A", "a"), cc = new EntityNode("C", "c");
-        assertThat(c.sameCluster(a, cc)).isTrue();
+        assertThat(c.areInSameCluster(a, cc)).isTrue();
         assertThat(c.clusterOf(a)).hasSize(4);                     // a, b@B, c, b@D
-        assertThat(c.memberIn(a, "D")).contains(new EntityNode("D", "b"));
-        assertThat(c.sameCluster(new EntityNode("A", "x"), new EntityNode("B", "y"))).isFalse();
-        assertThat(c.path(a, cc)).extracting(MatchClusters.Step::edgeId).containsExactly("1", "2");
-        assertThat(c.sameEntity("a", "c")).isTrue();
+        assertThat(c.nodeOfSameClusterIn(a, "D")).contains(new EntityNode("D", "b"));
+        assertThat(c.areInSameCluster(new EntityNode("A", "x"), new EntityNode("B", "y"))).isFalse();
+        assertThat(c.shortestPath(a, cc)).extracting(MatchClusters.PathStep::edgeId).containsExactly("1", "2");
+        assertThat(c.denoteSameEntity("a", "c")).isTrue();
     }
 
     @Test
@@ -48,13 +48,13 @@ class MatchClustersTest {
                 link("r", "A", "a", "C", "c", MatchStatus.REJECTED));
         MatchClusters c = MatchClusters.build(links, Map.of());
         // I1: a's cluster has b@B, c's cluster has b2@B
-        assertThat(c.mergeViolations(new EntityNode("A", "a"), new EntityNode("C", "c"), links, "r"))
+        assertThat(c.invariantViolationsOfLinking(new EntityNode("A", "a"), new EntityNode("C", "c"), links, "r"))
                 .anyMatch(v -> v.contains("same data source"));
         // I2: joining a and c through a new node is refused because of the rejection
-        assertThat(c.mergeViolations(new EntityNode("A", "a"), new EntityNode("D", "d"), links, null)).isEmpty();
+        assertThat(c.invariantViolationsOfLinking(new EntityNode("A", "a"), new EntityNode("D", "d"), links, null)).isEmpty();
         List<MatchLink> withD = List.of(links.get(0), links.get(1), links.get(2), link("3", "A", "a", "D", "d", MatchStatus.ACCEPTED));
         MatchClusters c2 = MatchClusters.build(withD, Map.of());
-        assertThat(c2.mergeViolations(new EntityNode("D", "d"), new EntityNode("C", "c"), withD, null))
+        assertThat(c2.invariantViolationsOfLinking(new EntityNode("D", "d"), new EntityNode("C", "c"), withD, null))
                 .anyMatch(v -> v.contains("rejected"));
     }
 }

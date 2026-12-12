@@ -19,39 +19,39 @@ import java.util.List;
 public final class PluginImporter implements Importer {
 
     private final RdfConverterProvider provider;
-    private final ClassLoader loader;
+    private final ClassLoader pluginClassLoader;
     private final String name;
     private final String description;
-    private final List<OptionDescriptor> options;
+    private final List<OptionDescriptor> optionDescriptors;
     private final InputKind inputKind;
     private final ImporterOrigin origin;
     private final String version;
-    private final Path location;
+    private final Path pluginLocation;
 
-    PluginImporter(RdfConverterProvider provider, ClassLoader loader, ImporterOrigin origin, String version,
-                   Path location) {
+    PluginImporter(RdfConverterProvider provider, ClassLoader pluginClassLoader, ImporterOrigin origin, String version,
+                   Path pluginLocation) {
         this.provider = provider;
-        this.loader = loader;
+        this.pluginClassLoader = pluginClassLoader;
         this.name = provider.name();
         this.description = provider.description();
-        this.options = List.copyOf(provider.options());
+        this.optionDescriptors = List.copyOf(provider.options());
         this.inputKind = provider.inputKind() == null ? InputKind.FILE_OR_DIRECTORY : provider.inputKind();
         this.origin = origin;
         this.version = version;
-        this.location = location;
+        this.pluginLocation = pluginLocation;
     }
 
     @Override public String id() { return name; }
     @Override public String label() { return name; }
     @Override public String description() { return description; }
-    @Override public List<OptionDescriptor> options() { return options; }
+    @Override public List<OptionDescriptor> optionDescriptors() { return optionDescriptors; }
     @Override public InputKind inputKind() { return inputKind; }
     @Override public ImporterOrigin origin() { return origin; }
     @Override public String version() { return version; }
-    @Override public Path location() { return location; }
+    @Override public Path pluginLocation() { return pluginLocation; }
 
-    ClassLoader loader() {
-        return loader;
+    ClassLoader pluginClassLoader() {
+        return pluginClassLoader;
     }
 
     @Override
@@ -63,25 +63,25 @@ public final class PluginImporter implements Importer {
         if (!Files.exists(path)) {
             throw new BadRequestException("Not found: " + path);
         }
-        boolean directory = Files.isDirectory(path);
-        if (directory && !inputKind.acceptsDirectory()) {
+        boolean isDirectory = Files.isDirectory(path);
+        if (isDirectory && !inputKind.acceptsDirectory()) {
             throw new BadRequestException("The " + name + " importer reads a file, not a directory: " + path);
         }
-        if (!directory && !inputKind.acceptsFile()) {
+        if (!isDirectory && !inputKind.acceptsFile()) {
             throw new BadRequestException("The " + name + " importer reads a directory, not a file: " + path);
         }
         ConverterOptions converterOptions = ConverterOptions.builder(settings.baseIri())
-                .setAll(settings.options())
+                .setAll(settings.importerOptions())
                 .build();
 
         // The plugin may look things up through the context class loader (ServiceLoader, Rio…).
-        Thread thread = Thread.currentThread();
-        ClassLoader previous = thread.getContextClassLoader();
-        thread.setContextClassLoader(loader);
+        Thread currentThread = Thread.currentThread();
+        ClassLoader previousContextClassLoader = currentThread.getContextClassLoader();
+        currentThread.setContextClassLoader(pluginClassLoader);
         try {
             provider.create(path, converterOptions).convert(handler);
         } finally {
-            thread.setContextClassLoader(previous);
+            currentThread.setContextClassLoader(previousContextClassLoader);
         }
     }
 }

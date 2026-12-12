@@ -13,9 +13,9 @@ public final class StringSimilarity {
      * Normalised form compared by the matching: lowercase, accents removed, every run of
      * characters that are not letters or digits replaced by one space, trimmed.
      */
-    public static String normalize(String s) {
-        if (s == null) return "";
-        return TextNormalizer.fold(s).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    public static String normalizeForMatching(String text) {
+        if (text == null) return "";
+        return TextNormalizer.fold(text).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
     /**
@@ -33,11 +33,11 @@ public final class StringSimilarity {
 
     /** {@link #indelRatio} after sorting the normalised tokens: "Dupont, Jean" = "Jean Dupont". */
     public static double tokenSortRatio(String a, String b) {
-        return indelRatio(sortedTokens(a), sortedTokens(b));
+        return indelRatio(sortedTokensOf(a), sortedTokensOf(b));
     }
 
-    static String sortedTokens(String s) {
-        List<String> tokens = TextNormalizer.tokens(s);
+    static String sortedTokensOf(String text) {
+        List<String> tokens = TextNormalizer.foldedTokens(text);
         tokens.sort(String::compareTo);
         return String.join(" ", tokens);
     }
@@ -47,9 +47,9 @@ public final class StringSimilarity {
         int[] previous = new int[b.length() + 1];
         int[] current = new int[b.length() + 1];
         for (int i = 1; i <= a.length(); i++) {
-            char ca = a.charAt(i - 1);
+            char characterOfA = a.charAt(i - 1);
             for (int j = 1; j <= b.length(); j++) {
-                current[j] = ca == b.charAt(j - 1)
+                current[j] = characterOfA == b.charAt(j - 1)
                         ? previous[j - 1] + 1
                         : Math.max(previous[j], current[j - 1]);
             }

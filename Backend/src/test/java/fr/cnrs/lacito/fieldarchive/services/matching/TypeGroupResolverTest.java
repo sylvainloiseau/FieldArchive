@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfiguration;
+import fr.cnrs.lacito.fieldarchive.services.matching.config.CompiledMatchingConfiguration;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationLoader;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.TypeGroup;
 import fr.cnrs.lacito.fieldarchive.services.matching.profile.TypeGroupResolver;
@@ -22,7 +22,7 @@ class TypeGroupResolverTest {
             FOAF + "Agent", Set.of(FOAF + "Agent", FOAF + "Person", FOAF + "Organization", FOAF + "Group"));
 
     static TypeGroupResolver resolver(boolean compareUntyped) {
-        MatchingConfiguration c = MatchingConfigurationLoader.compile(MatchingConfigurationLoader.parse("""
+        CompiledMatchingConfiguration c = MatchingConfigurationLoader.compile(MatchingConfigurationLoader.parse("""
                 { "defaults": { "compareUntypedEntities": %s },
                   "equivalentGroups": [
                     { "groupLabel": "Person", "equivalentTypes": ["foaf:Person", "rico:Person"], "properties": { "name": ["foaf:name"] } },
@@ -34,8 +34,8 @@ class TypeGroupResolverTest {
     }
 
     private static Optional<String> shared(TypeGroupResolver r, Set<String> a, Set<String> b) {
-        Optional<String> ab = r.sharedGroup(a, b).map(TypeGroup::id);
-        assertThat(r.sharedGroup(b, a).map(TypeGroup::id)).isEqualTo(ab);   // symmetric
+        Optional<String> ab = r.comparisonTypeGroupOf(a, b).map(TypeGroup::id);
+        assertThat(r.comparisonTypeGroupOf(b, a).map(TypeGroup::id)).isEqualTo(ab);   // symmetric
         return ab;
     }
 

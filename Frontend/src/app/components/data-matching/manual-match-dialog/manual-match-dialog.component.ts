@@ -176,7 +176,7 @@ export class ManualMatchDialogComponent implements OnInit, OnDestroy {
     this.matchingHttpService.comparePair(entityNodeA.dataSourceShortName, entityNodeA.iri, entityNodeB.dataSourceShortName, entityNodeB.iri).subscribe({
       next: pairComparison => this.pairComparisonOfSelection = pairComparison,
       error: err => this.pairComparisonOfSelection = {
-        entityA: { node: entityNodeA, properties: [] }, entityB: { node: entityNodeB, properties: [] }, typeGroupId: null, typeGroupLabel: null,
+        entityA: { node: entityNodeA, propertyValues: [] }, entityB: { node: entityNodeB, propertyValues: [] }, typeGroupId: null, typeGroupLabel: null,
         score: null, comparedWeight: null, isProposable: false, outcome: null, evidence: [], predicateIrisOfAAndBByConcept: {},
         existingLink: null, blockingReasons: [MatchingHttpService.errorMessage(err)]
       }

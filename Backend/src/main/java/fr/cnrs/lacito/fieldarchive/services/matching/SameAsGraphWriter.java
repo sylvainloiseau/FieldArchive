@@ -1,8 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.cluster.MatchClusters;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Rewrites the {@code owl:sameAs} graph ({@link RdfContexts#CTX_MATCHING}) from the clusters:
+ * Rewrites the {@code owl:sameAs} graph ({@link NamedGraphs#SAME_AS_GRAPH_IRI}) from the clusters:
  * for every two distinct IRIs of a cluster, both {@code x owl:sameAs y} and
  * {@code y owl:sameAs x}, so that a plain triple pattern finds every equivalent without
  * reasoning. Derived data: it does not publish a data change event.
@@ -25,33 +25,33 @@ import java.util.TreeSet;
 @Component
 public class SameAsGraphWriter {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
-    public static IRI graph() {
-        return vf.createIRI(RdfContexts.CTX_MATCHING);
+    public static IRI sameAsGraphIri() {
+        return VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
     }
 
     /** @return the number of triples written */
-    public int rewrite(MatchClusters clusters) {
-        IRI ctx = graph();
-        int count = 0;
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            conn.begin();
-            conn.clear(ctx);
-            for (Set<EntityNode> cluster : clusters.clusters(2)) {
-                Set<String> iris = new TreeSet<>();
-                for (EntityNode n : cluster) iris.add(n.iri());
-                List<String> list = new ArrayList<>(iris);
-                for (String x : list) {
-                    for (String y : list) {
-                        if (x.equals(y)) continue;
-                        conn.add(vf.createIRI(x), OWL.SAMEAS, vf.createIRI(y), ctx);
-                        count++;
+    public int rewriteSameAsGraph(MatchClusters clusters) {
+        IRI sameAsGraph = sameAsGraphIri();
+        int writtenTripleCount = 0;
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            connection.begin();
+            connection.clear(sameAsGraph);
+            for (Set<EntityNode> cluster : clusters.clustersOfMinimumSize(2)) {
+                Set<String> clusterIris = new TreeSet<>();
+                for (EntityNode node : cluster) clusterIris.add(node.iri());
+                List<String> sortedClusterIris = new ArrayList<>(clusterIris);
+                for (String iriX : sortedClusterIris) {
+                    for (String iriY : sortedClusterIris) {
+                        if (iriX.equals(iriY)) continue;
+                        connection.add(VALUE_FACTORY.createIRI(iriX), OWL.SAMEAS, VALUE_FACTORY.createIRI(iriY), sameAsGraph);
+                        writtenTripleCount++;
                     }
                 }
             }
-            conn.commit();
+            connection.commit();
         }
-        return count;
+        return writtenTripleCount;
     }
 }

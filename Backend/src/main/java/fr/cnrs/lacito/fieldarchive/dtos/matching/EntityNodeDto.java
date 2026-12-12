@@ -11,7 +11,8 @@ public class EntityNodeDto {
     public String dataSourceShortName;
     public String iri;
     public String label;
-    public List<String> types = new ArrayList<>();
+    @JsonAlias("types")
+    public List<String> typeIris = new ArrayList<>();
 
     public EntityNodeDto() {}
 

@@ -21,7 +21,7 @@ import { ConceptEvidence } from '../../../models/matching.model';
       </thead>
       <tbody>
         <tr *ngFor="let e of evidence" class="border-t border-gray-100">
-          <td class="py-1 pr-2 font-medium text-gray-700" [matTooltip]="e.comparator + ' comparator'">{{ e.concept }}</td>
+          <td class="py-1 pr-2 font-medium text-gray-700" [matTooltip]="e.comparator + ' comparator'">{{ e.conceptName }}</td>
           <td class="py-1 pr-2 break-all">{{ e.valueA }}</td>
           <td class="py-1 pr-2 break-all">{{ e.valueB }}</td>
           <td class="py-1 pr-2">

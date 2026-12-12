@@ -20,64 +20,64 @@ import java.util.*;
  */
 public final class BlockingIndex {
 
-    private static final Set<ComparatorKind> KEYED = EnumSet.of(ComparatorKind.NAME, ComparatorKind.STRING,
+    private static final Set<ComparatorKind> BLOCKABLE_COMPARATOR_KINDS = EnumSet.of(ComparatorKind.NAME, ComparatorKind.STRING,
             ComparatorKind.EXACT, ComparatorKind.DATE, ComparatorKind.AUTO);
-    private static final int MAX_YEARS = 10;
+    private static final int MAX_YEAR_KEYS = 10;
 
-    private final TypeGroup group;
-    private final ValueResolver resolver;
-    private final List<EntityProfile> all;
-    private final List<EntityProfile> unkeyed = new ArrayList<>();
-    private final Map<String, List<EntityProfile>> byKey = new HashMap<>();
+    private final TypeGroup typeGroup;
+    private final ValueResolver valueResolver;
+    private final List<EntityProfile> allProfiles;
+    private final List<EntityProfile> profilesWithoutBlockingKey = new ArrayList<>();
+    private final Map<String, List<EntityProfile>> profilesByBlockingKey = new HashMap<>();
 
-    private BlockingIndex(TypeGroup group, ValueResolver resolver, List<EntityProfile> profiles) {
-        this.group = group;
-        this.resolver = resolver;
-        this.all = profiles;
-        for (EntityProfile p : profiles) {
-            Set<String> keys = keysOf(p);
-            if (keys.isEmpty()) unkeyed.add(p);
-            for (String k : keys) byKey.computeIfAbsent(k, x -> new ArrayList<>()).add(p);
+    private BlockingIndex(TypeGroup typeGroup, ValueResolver valueResolver, List<EntityProfile> profiles) {
+        this.typeGroup = typeGroup;
+        this.valueResolver = valueResolver;
+        this.allProfiles = profiles;
+        for (EntityProfile profile : profiles) {
+            Set<String> blockingKeys = blockingKeysOf(profile);
+            if (blockingKeys.isEmpty()) profilesWithoutBlockingKey.add(profile);
+            for (String blockingKey : blockingKeys) profilesByBlockingKey.computeIfAbsent(blockingKey, absentKey -> new ArrayList<>()).add(profile);
         }
     }
 
-    public static boolean applies(TypeGroup group) {
-        return group.concepts().stream().anyMatch(c -> c.blocking() && KEYED.contains(c.comparator()));
+    public static boolean isApplicableTo(TypeGroup typeGroup) {
+        return typeGroup.concepts().stream().anyMatch(concept -> concept.isBlocking() && BLOCKABLE_COMPARATOR_KINDS.contains(concept.comparator()));
     }
 
-    public static BlockingIndex build(TypeGroup group, ValueResolver resolver, List<EntityProfile> profiles) {
-        return new BlockingIndex(group, resolver, profiles);
+    public static BlockingIndex build(TypeGroup typeGroup, ValueResolver valueResolver, List<EntityProfile> profiles) {
+        return new BlockingIndex(typeGroup, valueResolver, profiles);
     }
 
-    public Collection<EntityProfile> candidatesFor(EntityProfile p) {
-        Set<String> keys = keysOf(p);
-        if (keys.isEmpty()) return all;
-        Set<EntityProfile> out = new LinkedHashSet<>();
-        for (String k : keys) out.addAll(byKey.getOrDefault(k, List.of()));
-        out.addAll(unkeyed);
-        return out;
+    public Collection<EntityProfile> candidatesFor(EntityProfile profile) {
+        Set<String> blockingKeys = blockingKeysOf(profile);
+        if (blockingKeys.isEmpty()) return allProfiles;
+        Set<EntityProfile> candidates = new LinkedHashSet<>();
+        for (String blockingKey : blockingKeys) candidates.addAll(profilesByBlockingKey.getOrDefault(blockingKey, List.of()));
+        candidates.addAll(profilesWithoutBlockingKey);
+        return candidates;
     }
 
-    Set<String> keysOf(EntityProfile p) {
-        Set<String> keys = new HashSet<>();
-        for (MatchingConcept c : group.concepts()) {
-            if (!c.blocking() || !KEYED.contains(c.comparator())) continue;
-            for (ComparableValue v : resolver.resolve(p, c)) {
-                if (c.comparator() == ComparatorKind.EXACT && v.text() != null) {
-                    String n = StringSimilarity.normalize(v.text());
-                    if (!n.isEmpty()) keys.add("e:" + n);
-                } else if (v.date() != null) {
-                    int from = v.date().start().getYear(), to = Math.min(v.date().end().getYear(), from + MAX_YEARS);
-                    for (int y = from; y <= to; y++) keys.add("y:" + y);
-                } else if (v.text() != null) {
-                    for (String token : TextNormalizer.tokens(v.text())) {
+    Set<String> blockingKeysOf(EntityProfile profile) {
+        Set<String> blockingKeys = new HashSet<>();
+        for (MatchingConcept concept : typeGroup.concepts()) {
+            if (!concept.isBlocking() || !BLOCKABLE_COMPARATOR_KINDS.contains(concept.comparator())) continue;
+            for (ComparableValue comparableValue : valueResolver.comparableValuesOf(profile, concept)) {
+                if (concept.comparator() == ComparatorKind.EXACT && comparableValue.text() != null) {
+                    String normalizedExactValue = StringSimilarity.normalizeForMatching(comparableValue.text());
+                    if (!normalizedExactValue.isEmpty()) blockingKeys.add("e:" + normalizedExactValue);
+                } else if (comparableValue.date() != null) {
+                    int firstYear = comparableValue.date().start().getYear(), lastYear = Math.min(comparableValue.date().end().getYear(), firstYear + MAX_YEAR_KEYS);
+                    for (int year = firstYear; year <= lastYear; year++) blockingKeys.add("y:" + year);
+                } else if (comparableValue.text() != null) {
+                    for (String token : TextNormalizer.foldedTokens(comparableValue.text())) {
                         if (token.length() < 3) continue;
-                        keys.add("t:" + token);
-                        keys.add("p:" + token.substring(0, Math.min(4, token.length())));
+                        blockingKeys.add("t:" + token);
+                        blockingKeys.add("p:" + token.substring(0, Math.min(4, token.length())));
                     }
                 }
             }
         }
-        return keys;
+        return blockingKeys;
     }
 }

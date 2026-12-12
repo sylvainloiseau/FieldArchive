@@ -2,34 +2,35 @@ package fr.cnrs.lacito.fieldarchive.core;
 
 import org.eclipse.rdf4j.repository.Repository;
 
+/** The open project: the single project whose store is open (see the glossary, *Open project*). */
 public final class ProjectContext {
-    private static Repository repository;
-    private static String projectName;
+    private static Repository openProjectRepository;
+    private static String openProjectName;
 
     private ProjectContext() {}
 
-    public static void set(Repository repo, String name) {
-        repository = repo;
-        projectName = name;
+    public static void setOpenProject(Repository repository, String projectName) {
+        openProjectRepository = repository;
+        openProjectName = projectName;
     }
 
-    public static Repository getRepository() {
-        return repository;
+    public static Repository getOpenProjectRepository() {
+        return openProjectRepository;
     }
 
-    public static String getProjectName() {
-        return projectName;
+    public static String getOpenProjectName() {
+        return openProjectName;
     }
 
-    public static boolean isOpen() {
-        return repository != null;
+    public static boolean isProjectOpen() {
+        return openProjectRepository != null;
     }
 
-    public static void close() {
-        if (repository != null) {
-            repository.shutDown();
+    public static void closeOpenProject() {
+        if (openProjectRepository != null) {
+            openProjectRepository.shutDown();
         }
-        repository = null;
-        projectName = null;
+        openProjectRepository = null;
+        openProjectName = null;
     }
 }

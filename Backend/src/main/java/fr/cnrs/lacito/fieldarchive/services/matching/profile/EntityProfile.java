@@ -1,6 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.cluster.EntityNode;
+import java.util.ArrayList;
+import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
+import fr.cnrs.lacito.fieldarchive.services.matching.EntityNode;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConcept;
 import fr.cnrs.lacito.fieldarchive.services.matching.scoring.ComparableValue;
 import org.eclipse.rdf4j.model.Value;
@@ -11,11 +13,11 @@ import java.util.*;
 public final class EntityProfile {
 
     private final EntityNode node;
-    private final Set<String> types = new LinkedHashSet<>();
+    private final Set<String> typeIris = new LinkedHashSet<>();
     private final Map<String, List<Value>> valuesByPredicate = new LinkedHashMap<>();
-    private String label;
+    private String name;
     /** Resolved values per concept, filled lazily by {@link ValueResolver}. */
-    final Map<MatchingConcept, List<ComparableValue>> resolved = new IdentityHashMap<>();
+    final Map<MatchingConcept, List<ComparableValue>> comparableValuesByConcept = new IdentityHashMap<>();
 
     public EntityProfile(EntityNode node) {
         this.node = node;
@@ -29,46 +31,54 @@ public final class EntityProfile {
         return node.iri();
     }
 
-    public Set<String> types() {
-        return types;
+    public Set<String> typeIris() {
+        return typeIris;
     }
 
     public boolean isUntyped() {
-        return types.isEmpty();
+        return typeIris.isEmpty();
     }
 
-    public String label() {
-        return label;
+    public String name() {
+        return name;
     }
 
-    public void setLabel(String label) {
-        this.label = label;
+    public void setName(String name) {
+        this.name = name;
     }
 
-    public void addValue(String predicate, Value value) {
-        List<Value> values = valuesByPredicate.computeIfAbsent(predicate, k -> new ArrayList<>());
-        if (!values.contains(value)) values.add(value);
+    public void addValue(String predicateIri, Value value) {
+        List<Value> valuesOfPredicate = valuesByPredicate.computeIfAbsent(predicateIri, absentPredicateIri -> new ArrayList<>());
+        if (!valuesOfPredicate.contains(value)) valuesOfPredicate.add(value);
     }
 
-    public List<Value> valuesOf(String predicate) {
-        return valuesByPredicate.getOrDefault(predicate, List.of());
+    public List<Value> valuesOf(String predicateIri) {
+        return valuesByPredicate.getOrDefault(predicateIri, List.of());
     }
 
     /** The values of every predicate of the concept, in configuration order, without duplicates. */
     public List<Value> valuesOf(MatchingConcept concept) {
-        List<Value> out = new ArrayList<>();
-        for (String p : concept.predicates()) {
-            for (Value v : valuesOf(p)) if (!out.contains(v)) out.add(v);
+        List<Value> values = new ArrayList<>();
+        for (String predicateIri : concept.predicateIris()) {
+            for (Value value : valuesOf(predicateIri)) if (!values.contains(value)) values.add(value);
         }
-        return out;
+        return values;
     }
 
     public boolean hasAnyValue() {
         return !valuesByPredicate.isEmpty();
     }
 
+    /** A snapshot of this entity for a link record: data source, IRI, name and types. */
+    public EntityNodeDto toNodeSnapshot() {
+        EntityNodeDto nodeSnapshot = new EntityNodeDto(node.dataSourceShortName(), iri());
+        nodeSnapshot.label = name;
+        nodeSnapshot.typeIris = new ArrayList<>(typeIris);
+        return nodeSnapshot;
+    }
+
     /** Label if known, else the IRI. */
-    public String displayName() {
-        return label != null ? label : node.iri();
+    public String nameOrIri() {
+        return name != null ? name : node.iri();
     }
 }

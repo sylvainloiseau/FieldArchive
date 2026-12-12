@@ -7,23 +7,23 @@ import fr.cnrs.lacito.fieldarchive.services.matching.config.TypeGroup;
 import java.util.List;
 
 /** The score of a candidate pair and the evidence it is made of. */
-public record PairScore(CandidatePair pair,
-                        TypeGroup group,
+public record PairScore(CandidatePair candidatePair,
+                        TypeGroup typeGroup,
                         double score,
                         double comparedWeight,
                         List<ConceptEvidenceDto> evidence,
-                        boolean requiredConceptsCovered) {
+                        boolean areRequiredConceptsCovered) {
 
-    public enum Outcome { PROPOSABLE, INSUFFICIENT_EVIDENCE, BELOW_THRESHOLD }
+    public enum PairScoreOutcome { PROPOSABLE, INSUFFICIENT_EVIDENCE, BELOW_THRESHOLD }
 
-    public Outcome outcome() {
-        if (!requiredConceptsCovered || comparedWeight < group.minimumComparedWeight() || comparedWeight == 0) {
-            return Outcome.INSUFFICIENT_EVIDENCE;
+    public PairScoreOutcome outcome() {
+        if (!areRequiredConceptsCovered || comparedWeight < typeGroup.minimumComparedWeight() || comparedWeight == 0) {
+            return PairScoreOutcome.INSUFFICIENT_EVIDENCE;
         }
-        return score >= group.threshold() ? Outcome.PROPOSABLE : Outcome.BELOW_THRESHOLD;
+        return score >= typeGroup.threshold() ? PairScoreOutcome.PROPOSABLE : PairScoreOutcome.BELOW_THRESHOLD;
     }
 
     public boolean isProposable() {
-        return outcome() == Outcome.PROPOSABLE;
+        return outcome() == PairScoreOutcome.PROPOSABLE;
     }
 }

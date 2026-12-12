@@ -12,6 +12,6 @@ public class EntityPropertyValueDto {
     /** Literals only, optional, e.g. "fr". */
     public String languageTag;
     public DataSourceKind dataSourceKind;
-    /** e.g. "internal", "test"; null if unresolved. */
+    /** The short name of the data source stating the value, e.g. "myproject_internal", "lameta"; null if unresolved. */
     public String dataSourceShortName;
 }

@@ -1,8 +1,9 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import fr.cnrs.lacito.fieldarchive.services.RicoOntologyModel;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
-import fr.cnrs.lacito.fieldarchive.core.RdfContexts;
+import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLinkDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchStatus;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingDtos.*;
@@ -10,7 +11,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.services.OntologyService;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
-import fr.cnrs.lacito.fieldarchive.utils.ProjectsDirectory;
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.sail.SailRepository;
@@ -38,7 +39,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 class MatchingServiceScenarioTest {
 
-    static final String PROJECT = "fixture";
+    static final String PROJECT_NAME = "fixture";
     static OntologyService ontologyService;
 
     @TempDir
@@ -50,42 +51,42 @@ class MatchingServiceScenarioTest {
 
     @BeforeAll
     static void loadOntologies() {
-        ontologyService = new OntologyService();
+        ontologyService = new OntologyService(new RicoOntologyModel());
     }
 
     @BeforeEach
     void openFixture() throws Exception {
         SailRepository repo = new SailRepository(new MemoryStore());
         repo.init();
-        try (RepositoryConnection conn = repo.getConnection();
+        try (RepositoryConnection connection = repo.getConnection();
              InputStream in = getClass().getResourceAsStream("/matching/fixture.trig")) {
-            conn.add(in, "", RDFFormat.TRIG);
+            connection.add(in, "", RDFFormat.TRIG);
         }
-        ProjectContext.set(repo, PROJECT);
+        ProjectContext.setOpenProject(repo, PROJECT_NAME);
 
-        ProjectsDirectory projects = new ProjectsDirectory() {
+        ApplicationConfigurationDirectory projects = new ApplicationConfigurationDirectory() {
             @Override
-            public Path getPublicPath() {
+            public Path projectsDirectory() {
                 return dataDir;
             }
         };
-        Path projectDir = Files.createDirectories(dataDir.resolve(PROJECT));
-        for (String[] f : new String[][]{{"fixture-decisions.json", MatchStore.FILE_NAME},
+        Path projectDir = Files.createDirectories(dataDir.resolve(PROJECT_NAME));
+        for (String[] f : new String[][]{{"fixture-decisions.json", MatchingFileStore.FILE_NAME},
                 {"fixture-configuration.json", MatchingConfigurationService.FILE_NAME}}) {
             try (InputStream in = getClass().getResourceAsStream("/matching/" + f[0])) {
                 Files.copy(in, projectDir.resolve(f[1]));
             }
         }
-        DataSourceCatalog catalog = new DataSourceCatalog();
+        DataSourceDescriptorReader catalog = new DataSourceDescriptorReader();
         identicalIriFinder = new IdenticalIriFinder(catalog);
         configurationService = new MatchingConfigurationService(projects);
-        service = new MatchingService(new MatchStore(projects), configurationService, catalog, identicalIriFinder,
+        service = new MatchingService(new MatchingFileStore(projects), configurationService, catalog, identicalIriFinder,
                 new SameAsGraphWriter(), ontologyService);
     }
 
     @AfterEach
     void close() {
-        ProjectContext.close();
+        ProjectContext.closeOpenProject();
     }
 
     // =========================
@@ -120,12 +121,12 @@ class MatchingServiceScenarioTest {
     }
 
     void act(MatchLinkDto l, LinkAction action) {
-        service.changeLinkStatus(l.id, action, null, false);
+        service.applyLinkAction(l.id, action, null, false);
     }
 
     long sameAsTriples() {
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            return conn.size(SimpleValueFactory.getInstance().createIRI(RdfContexts.CTX_MATCHING));
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            return connection.size(SimpleValueFactory.getInstance().createIRI(NamedGraphs.SAME_AS_GRAPH_IRI));
         }
     }
 
@@ -142,12 +143,12 @@ class MatchingServiceScenarioTest {
         assertThat(p.get("P002|item2").score).isCloseTo(0.9178, within(0.0001));   // (3·0.963 + 2·0.85) / 5
         assertThat(p.get("CB001|item5").score).isEqualTo(1.0);                      // Musee / Musée d'Orsay
         assertThat(p.get("PL002|item4").score).isEqualTo(1.0);                      // best of "Lyon", "Lyon France"
-        assertThat(p.get("P002|item2").evidence).extracting(e -> e.concept).containsExactly("name", "birthDate");
+        assertThat(p.get("P002|item2").evidence).extracting(e -> e.conceptName).containsExactly("name", "birthDate");
 
         assertThat(summary.dataSourceShortNameA).isEqualTo("gramps");
         assertThat(summary.identicalIriCount).isEqualTo(1);                          // item1
-        assertThat(summary.excludedMatchedA).isEqualTo(2);                           // P001 (confirmed), item1 (identical)
-        assertThat(summary.excludedMatchedB).isEqualTo(2);                           // item3, item1
+        assertThat(summary.alreadyMatchedEntityCountA).isEqualTo(2);                           // P001 (confirmed), item1 (identical)
+        assertThat(summary.alreadyMatchedEntityCountB).isEqualTo(2);                           // item3, item1
         assertThat(summary.proposalCount).isEqualTo(3);
         assertThat(summary.insufficientEvidenceCount).isPositive();                  // item8 / item9: no name
 
@@ -170,6 +171,23 @@ class MatchingServiceScenarioTest {
     }
 
     @Test
+    void theOverviewCountsTheLinksByStatusAndToReview() {
+        run("gramps", "tropy");
+        act(proposal("gramps", "tropy", "P002|item2"), LinkAction.ACCEPT);
+        var sourcePairOverview = service.getMatchingOverview().sourcePairs.stream()
+                .filter(overview -> overview.dataSourceShortNameA.equals("gramps") && overview.dataSourceShortNameB.equals("tropy"))
+                .findFirst().orElseThrow();
+        int proposedLinkCount = links("gramps", "tropy", MatchStatus.PROPOSED).size();
+
+        assertThat(sourcePairOverview.linkCountByStatus).containsOnlyKeys(MatchStatus.values());
+        assertThat(sourcePairOverview.linkCountByStatus.get(MatchStatus.ACCEPTED)).isGreaterThanOrEqualTo(1);
+        assertThat(sourcePairOverview.toReviewLinkCount + sourcePairOverview.supersededLinkCount)
+                .isEqualTo(sourcePairOverview.linkCountByStatus.get(MatchStatus.PROPOSED));
+        assertThat(sourcePairOverview.toReviewLinkCount).isLessThanOrEqualTo(proposedLinkCount);
+        assertThat(sourcePairOverview.orphanedLinkCount).isZero();
+    }
+
+    @Test
     void rejectedPairsAreNotProposedAgain() {
         run("gramps", "tropy");
         act(proposal("gramps", "tropy", "PL002|item4"), LinkAction.REJECT);
@@ -184,7 +202,7 @@ class MatchingServiceScenarioTest {
         run("archive", "gramps");
         MatchLinkDto a1p002 = proposal("archive", "gramps", "A1|P002");
         assertThat(a1p002.score).isCloseTo(0.94, within(0.0001));
-        LinkChangeResultDto r = service.changeLinkStatus(a1p002.id, LinkAction.ACCEPT, null, false);
+        LinkChangeResultDto r = service.applyLinkAction(a1p002.id, LinkAction.ACCEPT, null, false);
 
         assertThat(r.inferredAdded).hasSize(1);
         MatchLinkDto inferred = r.inferredAdded.get(0);
@@ -201,15 +219,15 @@ class MatchingServiceScenarioTest {
         assertThatThrownBy(() -> act(inferred, LinkAction.REJECT)).isInstanceOf(ConflictException.class);
 
         // undo: dry run first, then apply
-        LinkChangeResultDto dry = service.changeLinkStatus(a1p002.id, LinkAction.UNDO, null, true);
+        LinkChangeResultDto dry = service.applyLinkAction(a1p002.id, LinkAction.UNDO, null, true);
         assertThat(dry.wasApplied).isFalse();
         assertThat(dry.inferredRemoved).hasSize(1);
         assertThat(links("archive", "tropy", MatchStatus.INFERRED)).hasSize(1);   // nothing changed yet
-        service.changeLinkStatus(a1p002.id, LinkAction.UNDO, null, false);
+        service.applyLinkAction(a1p002.id, LinkAction.UNDO, null, false);
         assertThat(links("archive", "tropy", MatchStatus.INFERRED)).isEmpty();
         assertThat(sameAsTriples()).isEqualTo(4);
 
-        SourcePairOverviewDto archiveTropy = service.getOverview().sourcePairs.stream()
+        SourcePairOverviewDto archiveTropy = service.getMatchingOverview().sourcePairs.stream()
                 .filter(p -> p.sourcePairKey.equals("archive⇄tropy")).findFirst().orElseThrow();
         assertThat(archiveTropy.staleReasons).contains("decisionsRevoked");
     }
@@ -265,7 +283,7 @@ class MatchingServiceScenarioTest {
         assertThat(manual.status).isEqualTo(MatchStatus.MANUAL);
         assertThat(manual.entityA.dataSourceShortName).isEqualTo("gramps");     // canonical order
         assertThat(manual.typeGroupId).isEqualTo("person");
-        service.changeLinkStatus(manual.id, LinkAction.UNDO, null, false);
+        service.applyLinkAction(manual.id, LinkAction.UNDO, null, false);
         assertThat(links("gramps", "tropy", MatchStatus.MANUAL)).isEmpty();
     }
 
@@ -273,12 +291,12 @@ class MatchingServiceScenarioTest {
     void orphanedLinksAreFlaggedThenRemoved() {
         run("gramps", "tropy");
         act(proposal("gramps", "tropy", "P002|item2"), LinkAction.ACCEPT);
-        try (RepositoryConnection conn = ProjectContext.getRepository().getConnection()) {
-            var vf = SimpleValueFactory.getInstance();
-            conn.remove(vf.createIRI("http://gramps.local/P002"), null, null, vf.createIRI("urn:datasource:gramps"));
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            var valueFactory = SimpleValueFactory.getInstance();
+            connection.remove(valueFactory.createIRI("http://gramps.local/P002"), null, null, valueFactory.createIRI("urn:datasource:gramps"));
         }
-        identicalIriFinder.onDataChanged(new ProjectDataChangedEvent(PROJECT));
-        service.onDataChanged(new ProjectDataChangedEvent(PROJECT));
+        identicalIriFinder.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT_NAME));
+        service.onProjectDataChanged(new ProjectDataChangedEvent(PROJECT_NAME));
         MatchLinkDto accepted = links("gramps", "tropy", MatchStatus.ACCEPTED).stream()
                 .filter(l -> local(l.entityA.iri).equals("P002")).findFirst().orElseThrow();
         assertThat(accepted.isOrphanA).isTrue();
@@ -300,12 +318,12 @@ class MatchingServiceScenarioTest {
     @Test
     void aConfigurationChangeMakesPairsStale() {
         run("gramps", "tropy");
-        SourcePairOverviewDto before = service.getOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
+        SourcePairOverviewDto before = service.getMatchingOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
         assertThat(before.staleReasons).doesNotContain("configurationChanged");
-        var dto = configurationService.currentConfiguration();
+        var dto = configurationService.currentConfigurationDto();
         dto.defaults.threshold = 0.8;
-        configurationService.save(dto);
-        SourcePairOverviewDto after = service.getOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
+        configurationService.saveConfiguration(dto);
+        SourcePairOverviewDto after = service.getMatchingOverview().sourcePairs.stream().filter(p -> p.sourcePairKey.equals("gramps⇄tropy")).findFirst().orElseThrow();
         assertThat(after.staleReasons).contains("configurationChanged");
     }
 }

@@ -34,6 +34,15 @@ export class DataSourceHttpService {
   }
 
   /**
+   * GET /data-sources - The short name of the open project's internal data source, or null when it has none
+   */
+  getInternalDataSourceShortName(): Observable<string | null> {
+    return this.getAllDataSources().pipe(
+      map(dataSources => dataSources.find(dataSource => dataSource.sourceType === 'INTERNAL')?.shortName ?? null)
+    );
+  }
+
+  /**
    * POST /data-sources/internal - Crée une source interne (the backend answers it)
    */
   createInternalSource(dataSourceFormValue: DataSourceFormValue): Observable<DataSource> {

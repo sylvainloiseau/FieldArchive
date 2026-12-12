@@ -18,13 +18,19 @@ public class MatchingRunSummaryDto {
     public String configurationHash;
     public int entityCountA;
     public int entityCountB;
-    public int notInAnyGroupA;
-    public int notInAnyGroupB;
-    public int untypedA;
-    public int untypedB;
+    @JsonAlias("notInAnyGroupA")
+    public int notInAnyTypeGroupCountA;
+    @JsonAlias("notInAnyGroupB")
+    public int notInAnyTypeGroupCountB;
+    @JsonAlias("untypedA")
+    public int untypedEntityCountA;
+    @JsonAlias("untypedB")
+    public int untypedEntityCountB;
     /** Entities skipped because they already have a counterpart in the other source. */
-    public int excludedMatchedA;
-    public int excludedMatchedB;
+    @JsonAlias("excludedMatchedA")
+    public int alreadyMatchedEntityCountA;
+    @JsonAlias("excludedMatchedB")
+    public int alreadyMatchedEntityCountB;
     public int identicalIriCount;
     public long possiblePairCount;
     public long comparedPairCount;

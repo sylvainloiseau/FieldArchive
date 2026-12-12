@@ -1,8 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.*;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryHistoryService;
-import fr.cnrs.lacito.fieldarchive.services.nlquery.NlQueryService;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
+import fr.cnrs.lacito.fieldarchive.services.question.QuestionTranslationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,51 +13,51 @@ import java.util.List;
 @RequestMapping("/nl-query")
 public class NlQueryController {
 
-    private final NlQueryService service;
-    private final NlQueryHistoryService historyService;
+    private final QuestionTranslationService questionTranslationService;
+    private final QuestionHistoryService questionHistoryService;
 
-    public NlQueryController(NlQueryService service, NlQueryHistoryService historyService) {
-        this.service = service;
-        this.historyService = historyService;
+    public NlQueryController(QuestionTranslationService questionTranslationService, QuestionHistoryService questionHistoryService) {
+        this.questionTranslationService = questionTranslationService;
+        this.questionHistoryService = questionHistoryService;
     }
 
     /** The status of every agent: whether it can be used now, and why not. */
     @GetMapping("/agents")
     public List<AgentStatusDto> getAgentStatuses() {
-        return service.getAgentStatuses();
+        return questionTranslationService.getAgentStatuses();
     }
 
     @PostMapping("/translations")
     public QuestionProposalDto translateQuestion(@RequestBody QuestionTranslationRequest request) {
-        return service.translate(request);
+        return questionTranslationService.translateQuestion(request);
     }
 
     @PostMapping("/translations/{translationRequestId}/cancel")
     public ResponseEntity<Void> cancelTranslation(@PathVariable String translationRequestId) {
-        service.cancel(translationRequestId);
+        questionTranslationService.cancelTranslation(translationRequestId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/history")
     public List<QuestionHistoryEntryDto> getQuestionHistory() {
-        return historyService.list();
+        return questionHistoryService.listEntriesMostRecentFirst();
     }
 
     @DeleteMapping("/history/{historyEntryId}")
     public ResponseEntity<Void> deleteQuestionHistoryEntry(@PathVariable String historyEntryId) {
-        historyService.delete(historyEntryId);
+        questionHistoryService.deleteEntry(historyEntryId);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/api-keys")
     public ResponseEntity<Void> saveApiKey(@RequestBody SaveApiKeyRequest request) {
-        service.saveKey(request);
+        questionTranslationService.saveApiKey(request);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/api-keys/{agentId}")
     public ResponseEntity<Void> deleteSavedApiKey(@PathVariable String agentId) {
-        service.deleteKey(agentId);
+        questionTranslationService.deleteSavedApiKey(agentId);
         return ResponseEntity.noContent().build();
     }
 }

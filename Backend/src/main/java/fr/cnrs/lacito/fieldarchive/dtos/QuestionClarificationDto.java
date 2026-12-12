@@ -8,7 +8,7 @@ import com.fasterxml.jackson.annotation.JsonAlias;
  */
 public class QuestionClarificationDto {
     /** ENTITY | ENCODING */
-    public String kind;
+    public ClarificationKind kind;
     /** ENTITY only. */
     public String entityIri;
     /** ENCODING only: the id of the EncodingOptionDto picked. */

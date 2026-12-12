@@ -33,9 +33,9 @@ import { MatchingConfiguration, MatchingPreview, PreviewSample, nodeName } from 
       <div>
         <div class="font-medium mb-1">Proposals</div>
         <p>{{ preview.summary.proposalCount }} proposal(s):
-          <span class="text-emerald-700">+{{ preview.proposalDiff.added }}</span>
-          <span class="text-red-600 ml-1">−{{ preview.proposalDiff.removed }}</span>
-          <span class="text-gray-500 ml-1">{{ preview.proposalDiff.unchanged }} unchanged</span>
+          <span class="text-emerald-700">+{{ preview.proposalDiff.addedCount }}</span>
+          <span class="text-red-600 ml-1">−{{ preview.proposalDiff.removedCount }}</span>
+          <span class="text-gray-500 ml-1">{{ preview.proposalDiff.unchangedCount }} unchanged</span>
         </p>
         <p class="text-xs text-gray-500">{{ preview.summary.comparedPairCount }} pair(s) compared ·
           {{ preview.summary.insufficientEvidenceCount }} without enough evidence · {{ preview.summary.belowThresholdCount }} below the threshold</p>
@@ -50,10 +50,10 @@ import { MatchingConfiguration, MatchingPreview, PreviewSample, nodeName } from 
       </div>
       <div>
         <div class="font-medium mb-1">Your past decisions</div>
-        <p>Confirmed links found again: <b>{{ preview.decisionAgreement.confirmedAbove }}</b>
-          / {{ preview.decisionAgreement.confirmedAbove + preview.decisionAgreement.confirmedBelow }}</p>
-        <p>Rejected pairs that would be proposed: <b [ngClass]="preview.decisionAgreement.rejectedAbove ? 'text-red-600' : ''">{{ preview.decisionAgreement.rejectedAbove }}</b>
-          / {{ preview.decisionAgreement.rejectedAbove + preview.decisionAgreement.rejectedBelow }}</p>
+        <p>Confirmed links found again: <b>{{ preview.decisionAgreement.confirmedAboveThresholdCount }}</b>
+          / {{ preview.decisionAgreement.confirmedAboveThresholdCount + preview.decisionAgreement.confirmedBelowThresholdCount }}</p>
+        <p>Rejected pairs that would be proposed: <b [ngClass]="preview.decisionAgreement.rejectedAboveThresholdCount ? 'text-red-600' : ''">{{ preview.decisionAgreement.rejectedAboveThresholdCount }}</b>
+          / {{ preview.decisionAgreement.rejectedAboveThresholdCount + preview.decisionAgreement.rejectedBelowThresholdCount }}</p>
         <div class="mt-1 text-xs space-y-0.5">
           <div *ngFor="let previewSample of preview.decisionAgreement.samples" class="text-gray-600">
             {{ previewSample.status === 'REJECTED' ? 'rejected, would be proposed:' : 'confirmed, not found:' }} {{ previewSampleText(previewSample) }}

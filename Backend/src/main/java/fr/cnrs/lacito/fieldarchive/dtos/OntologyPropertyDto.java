@@ -18,7 +18,7 @@ public class OntologyPropertyDto {
     private List<RangeTypeDto> rangeTypes;
 
     /** Data properties. */
-    private DataTypeCategory datatypeCategory;
+    private DatatypeCategory datatypeCategory;
     /** e.g. xsd:string */
     private String datatypeIri;
     /** "*" for rdf:langString. */
@@ -40,8 +40,8 @@ public class OntologyPropertyDto {
     public void setDomainLocalName(String domainLocalName) { this.domainLocalName = domainLocalName; }
     public List<RangeTypeDto> getRangeTypes() { return rangeTypes; }
     public void setRangeTypes(List<RangeTypeDto> rangeTypes) { this.rangeTypes = rangeTypes; }
-    public DataTypeCategory getDatatypeCategory() { return datatypeCategory; }
-    public void setDatatypeCategory(DataTypeCategory datatypeCategory) { this.datatypeCategory = datatypeCategory; }
+    public DatatypeCategory getDatatypeCategory() { return datatypeCategory; }
+    public void setDatatypeCategory(DatatypeCategory datatypeCategory) { this.datatypeCategory = datatypeCategory; }
     public String getDatatypeIri() { return datatypeIri; }
     public void setDatatypeIri(String datatypeIri) { this.datatypeIri = datatypeIri; }
     public String getLanguage() { return language; }

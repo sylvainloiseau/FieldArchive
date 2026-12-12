@@ -18,7 +18,7 @@ public class QuestionHistoryEntryDto {
     public List<QuestionClarificationDto> clarifications = new ArrayList<>();
     /** SELECT | UPDATE: the operation run (unlike QuestionProposalDto.proposalKind, never CLARIFY). */
     @JsonAlias("queryType")
-    public String sparqlOperation;
+    public SparqlOperation sparqlOperation;
     /** The SPARQL actually run. */
     @JsonAlias("sparql")
     public String executedSparql;

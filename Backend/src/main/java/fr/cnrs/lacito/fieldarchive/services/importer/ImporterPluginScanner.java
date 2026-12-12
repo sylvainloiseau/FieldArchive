@@ -41,187 +41,187 @@ public final class ImporterPluginScanner {
     }
 
     /** The plugins found, the problems met, and the class loaders to close when discarded. */
-    public record ScanResult(List<PluginImporter> plugins, List<PluginProblem> problems,
-                             List<URLClassLoader> loaders) {
+    public record PluginScanResult(List<PluginImporter> plugins, List<PluginProblem> pluginProblems,
+                             List<URLClassLoader> pluginClassLoaders) {
     }
 
     /** Upper bound on the providers read from one plugin (guards a misbehaving service file). */
     private static final int MAX_PROVIDERS_PER_PLUGIN = 50;
 
-    private final ClassLoader parent;
+    private final ClassLoader parentClassLoader;
 
-    public ImporterPluginScanner(ClassLoader parent) {
-        this.parent = parent;
+    public ImporterPluginScanner(ClassLoader parentClassLoader) {
+        this.parentClassLoader = parentClassLoader;
     }
 
     /** Scans the directories in order; later directories take precedence over earlier ones. */
-    public ScanResult scan(List<PluginDirectory> directories) {
-        Map<String, PluginImporter> byName = new LinkedHashMap<>();
-        List<PluginProblem> problems = new ArrayList<>();
-        List<URLClassLoader> loaders = new ArrayList<>();
+    public PluginScanResult scan(List<PluginDirectory> directories) {
+        Map<String, PluginImporter> pluginByNameKey = new LinkedHashMap<>();
+        List<PluginProblem> pluginProblems = new ArrayList<>();
+        List<URLClassLoader> pluginClassLoaders = new ArrayList<>();
 
         for (PluginDirectory directory : directories) {
             if (directory.path() == null || !Files.isDirectory(directory.path())) continue;
 
             // Plugins of this directory, by lower-case name; null marks a duplicated name.
-            Map<String, List<PluginImporter>> found = new LinkedHashMap<>();
-            for (Path unit : units(directory.path(), problems)) {
-                for (PluginImporter plugin : load(unit, directory.origin(), problems, loaders)) {
-                    found.computeIfAbsent(key(plugin.id()), k -> new ArrayList<>()).add(plugin);
+            Map<String, List<PluginImporter>> pluginsByNameKey = new LinkedHashMap<>();
+            for (Path pluginUnit : pluginUnitsOf(directory.path(), pluginProblems)) {
+                for (PluginImporter plugin : loadPluginUnit(pluginUnit, directory.origin(), pluginProblems, pluginClassLoaders)) {
+                    pluginsByNameKey.computeIfAbsent(nameKey(plugin.id()), k -> new ArrayList<>()).add(plugin);
                 }
             }
-            for (List<PluginImporter> same : found.values()) {
-                if (same.size() > 1) {
-                    for (PluginImporter p : same) {
-                        problems.add(new PluginProblem(p.location().toString(), "Several plugins of "
-                                + directory.path() + " are named \"" + p.id() + "\"; none of them is used.", true));
+            for (List<PluginImporter> pluginsWithSameName : pluginsByNameKey.values()) {
+                if (pluginsWithSameName.size() > 1) {
+                    for (PluginImporter pluginWithSameName : pluginsWithSameName) {
+                        pluginProblems.add(new PluginProblem(pluginWithSameName.pluginLocation().toString(), "Several plugins of "
+                                + directory.path() + " are named \"" + pluginWithSameName.id() + "\"; none of them is used.", true));
                     }
                     continue;
                 }
-                PluginImporter plugin = same.get(0);
-                PluginImporter replaced = byName.put(key(plugin.id()), plugin);
-                if (replaced != null) {
-                    problems.add(new PluginProblem(replaced.location().toString(), "The \"" + plugin.id()
-                            + "\" plugin of " + plugin.location() + " is used instead of this one.", false));
+                PluginImporter plugin = pluginsWithSameName.get(0);
+                PluginImporter replacedPlugin = pluginByNameKey.put(nameKey(plugin.id()), plugin);
+                if (replacedPlugin != null) {
+                    pluginProblems.add(new PluginProblem(replacedPlugin.pluginLocation().toString(), "The \"" + plugin.id()
+                            + "\" plugin of " + plugin.pluginLocation() + " is used instead of this one.", false));
                 }
             }
         }
-        return new ScanResult(List.copyOf(byName.values()), List.copyOf(problems), List.copyOf(loaders));
+        return new PluginScanResult(List.copyOf(pluginByNameKey.values()), List.copyOf(pluginProblems), List.copyOf(pluginClassLoaders));
     }
 
-    static String key(String name) {
+    static String nameKey(String name) {
         return name.toLowerCase(Locale.ROOT);
     }
 
     /** The plugins of a directory: its jars, and its subdirectories. Hidden entries are skipped. */
-    private static List<Path> units(Path directory, List<PluginProblem> problems) {
-        try (Stream<Path> entries = Files.list(directory)) {
+    private static List<Path> pluginUnitsOf(Path pluginDirectory, List<PluginProblem> pluginProblems) {
+        try (Stream<Path> entries = Files.list(pluginDirectory)) {
             return entries
-                    .filter(p -> !p.getFileName().toString().startsWith("."))
-                    .filter(p -> Files.isDirectory(p) || isJar(p))
+                    .filter(entry -> !entry.getFileName().toString().startsWith("."))
+                    .filter(entry -> Files.isDirectory(entry) || isJar(entry))
                     .sorted()
                     .toList();
         } catch (IOException e) {
-            problems.add(new PluginProblem(directory.toString(), "Unreadable directory: " + e.getMessage(), true));
+            pluginProblems.add(new PluginProblem(pluginDirectory.toString(), "Unreadable directory: " + e.getMessage(), true));
             return List.of();
         }
     }
 
-    private static boolean isJar(Path p) {
-        return Files.isRegularFile(p) && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
+    private static boolean isJar(Path path) {
+        return Files.isRegularFile(path) && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
     }
 
-    private List<PluginImporter> load(Path unit, ImporterOrigin origin, List<PluginProblem> problems,
-                                      List<URLClassLoader> loaders) {
-        List<Path> jars;
+    private List<PluginImporter> loadPluginUnit(Path pluginUnit, ImporterOrigin origin, List<PluginProblem> pluginProblems,
+                                      List<URLClassLoader> pluginClassLoaders) {
+        List<Path> jarPaths;
         try {
-            jars = Files.isDirectory(unit) ? units(unit, problems).stream().filter(ImporterPluginScanner::isJar).toList()
-                    : List.of(unit);
+            jarPaths = Files.isDirectory(pluginUnit) ? pluginUnitsOf(pluginUnit, pluginProblems).stream().filter(ImporterPluginScanner::isJar).toList()
+                    : List.of(pluginUnit);
         } catch (RuntimeException e) {
-            problems.add(new PluginProblem(unit.toString(), "Unreadable plugin: " + e.getMessage(), true));
+            pluginProblems.add(new PluginProblem(pluginUnit.toString(), "Unreadable plugin: " + e.getMessage(), true));
             return List.of();
         }
-        if (jars.isEmpty()) {
-            problems.add(new PluginProblem(unit.toString(), "No jar in this plugin directory.", true));
+        if (jarPaths.isEmpty()) {
+            pluginProblems.add(new PluginProblem(pluginUnit.toString(), "No jar in this plugin directory.", true));
             return List.of();
         }
-        for (Path jar : jars) {
-            try (JarFile ignored = new JarFile(jar.toFile())) {
+        for (Path jarPath : jarPaths) {
+            try (JarFile ignored = new JarFile(jarPath.toFile())) {
                 // readable
             } catch (IOException e) {
-                problems.add(new PluginProblem(unit.toString(), "Not a valid jar file: " + jar.getFileName(), true));
+                pluginProblems.add(new PluginProblem(pluginUnit.toString(), "Not a valid jar file: " + jarPath.getFileName(), true));
                 return List.of();
             }
         }
 
-        URLClassLoader loader;
+        URLClassLoader pluginClassLoader;
         try {
-            URL[] urls = new URL[jars.size()];
-            for (int i = 0; i < urls.length; i++) urls[i] = jars.get(i).toUri().toURL();
-            loader = new URLClassLoader("importer-plugin:" + unit.getFileName(), urls, parent);
+            URL[] jarUrls = new URL[jarPaths.size()];
+            for (int i = 0; i < jarUrls.length; i++) jarUrls[i] = jarPaths.get(i).toUri().toURL();
+            pluginClassLoader = new URLClassLoader("importer-plugin:" + pluginUnit.getFileName(), jarUrls, parentClassLoader);
         } catch (MalformedURLException e) {
-            problems.add(new PluginProblem(unit.toString(), "Invalid path: " + e.getMessage(), true));
+            pluginProblems.add(new PluginProblem(pluginUnit.toString(), "Invalid path: " + e.getMessage(), true));
             return List.of();
         }
 
-        String version = version(jars);
+        String pluginVersion = pluginVersionOf(jarPaths);
         List<PluginImporter> plugins = new ArrayList<>();
         try {
-            Iterator<RdfConverterProvider> it = ServiceLoader.load(RdfConverterProvider.class, loader).iterator();
+            Iterator<RdfConverterProvider> providerIterator = ServiceLoader.load(RdfConverterProvider.class, pluginClassLoader).iterator();
             for (int i = 0; i < MAX_PROVIDERS_PER_PLUGIN; i++) {
                 RdfConverterProvider provider;
                 try {
-                    if (!it.hasNext()) break;
-                    provider = it.next();
+                    if (!providerIterator.hasNext()) break;
+                    provider = providerIterator.next();
                 } catch (ServiceConfigurationError | LinkageError e) {
-                    problems.add(new PluginProblem(unit.toString(), "Cannot load an importer: " + describe(e), true));
+                    pluginProblems.add(new PluginProblem(pluginUnit.toString(), "Cannot load an importer: " + describeThrowable(e), true));
                     continue;
                 }
                 // ServiceLoader also sees the providers of the parent class loader: keep this plugin's own.
-                if (provider.getClass().getClassLoader() != loader) continue;
+                if (provider.getClass().getClassLoader() != pluginClassLoader) continue;
                 try {
-                    PluginImporter plugin = new PluginImporter(provider, loader, origin, version, unit);
+                    PluginImporter plugin = new PluginImporter(provider, pluginClassLoader, origin, pluginVersion, pluginUnit);
                     if (plugin.id() == null || plugin.id().isBlank()) {
-                        problems.add(new PluginProblem(unit.toString(), provider.getClass().getName()
+                        pluginProblems.add(new PluginProblem(pluginUnit.toString(), provider.getClass().getName()
                                 + " has no name.", true));
-                    } else if (key(plugin.id()).equals(RdfFileImporter.ID)) {
-                        problems.add(new PluginProblem(unit.toString(), "\"" + RdfFileImporter.ID
+                    } else if (nameKey(plugin.id()).equals(RdfFileImporter.ID)) {
+                        pluginProblems.add(new PluginProblem(pluginUnit.toString(), "\"" + RdfFileImporter.ID
                                 + "\" is reserved; the plugin cannot use this name.", true));
                     } else {
                         plugins.add(plugin);
                     }
                 } catch (RuntimeException | LinkageError e) {
-                    problems.add(new PluginProblem(unit.toString(), provider.getClass().getName()
-                            + " cannot be used: " + describe(e), true));
+                    pluginProblems.add(new PluginProblem(pluginUnit.toString(), provider.getClass().getName()
+                            + " cannot be used: " + describeThrowable(e), true));
                 }
             }
         } catch (RuntimeException | LinkageError e) {
-            problems.add(new PluginProblem(unit.toString(), "Cannot read the plugin: " + describe(e), true));
+            pluginProblems.add(new PluginProblem(pluginUnit.toString(), "Cannot read the plugin: " + describeThrowable(e), true));
         }
 
         if (plugins.isEmpty()) {
-            if (problems.stream().noneMatch(p -> p.location().equals(unit.toString()))) {
-                problems.add(new PluginProblem(unit.toString(), "No importer (" + RdfConverterProvider.class.getName()
+            if (pluginProblems.stream().noneMatch(pluginProblem -> pluginProblem.pluginLocation().equals(pluginUnit.toString()))) {
+                pluginProblems.add(new PluginProblem(pluginUnit.toString(), "No importer (" + RdfConverterProvider.class.getName()
                         + " service) in this plugin.", true));
             }
-            closeQuietly(loader);
+            closeQuietly(pluginClassLoader);
         } else {
-            loaders.add(loader);
+            pluginClassLoaders.add(pluginClassLoader);
         }
         return plugins;
     }
 
-    static String describe(Throwable e) {
-        String message = e.getMessage();
-        return e.getClass().getSimpleName() + (message == null ? "" : ": " + message);
+    static String describeThrowable(Throwable throwable) {
+        String message = throwable.getMessage();
+        return throwable.getClass().getSimpleName() + (message == null ? "" : ": " + message);
     }
 
     /** The version in the first jar's Maven {@code pom.properties}, else its {@code Implementation-Version}. */
-    static String version(List<Path> jars) {
-        Path jar = jars.get(0);
-        try (JarFile file = new JarFile(jar.toFile())) {
-            var entries = file.entries();
+    static String pluginVersionOf(List<Path> jarPaths) {
+        Path jarPath = jarPaths.get(0);
+        try (JarFile jarFile = new JarFile(jarPath.toFile())) {
+            var entries = jarFile.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();
                 String name = entry.getName();
                 if (name.startsWith("META-INF/maven/") && name.endsWith("/pom.properties")) {
-                    Properties props = new Properties();
-                    try (InputStream in = file.getInputStream(entry)) {
-                        props.load(in);
+                    Properties pomProperties = new Properties();
+                    try (InputStream pomPropertiesStream = jarFile.getInputStream(entry)) {
+                        pomProperties.load(pomPropertiesStream);
                     }
-                    if (props.getProperty("version") != null) return props.getProperty("version");
+                    if (pomProperties.getProperty("version") != null) return pomProperties.getProperty("version");
                 }
             }
-            return file.getManifest() == null ? null
-                    : file.getManifest().getMainAttributes().getValue("Implementation-Version");
+            return jarFile.getManifest() == null ? null
+                    : jarFile.getManifest().getMainAttributes().getValue("Implementation-Version");
         } catch (IOException e) {
             return null;
         }
     }
 
-    static void closeQuietly(URLClassLoader loader) {
+    static void closeQuietly(URLClassLoader pluginClassLoader) {
         try {
-            loader.close();
+            pluginClassLoader.close();
         } catch (IOException ignored) {
             // best effort
         }

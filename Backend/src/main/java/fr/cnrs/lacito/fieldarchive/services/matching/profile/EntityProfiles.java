@@ -7,30 +7,30 @@ import java.util.Map;
 /** The profiles of one data source, by IRI. */
 public final class EntityProfiles {
 
-    private final String dataSource;
-    private final Map<String, EntityProfile> byIri = new LinkedHashMap<>();
+    private final String dataSourceShortName;
+    private final Map<String, EntityProfile> profileByIri = new LinkedHashMap<>();
 
-    public EntityProfiles(String dataSource) {
-        this.dataSource = dataSource;
+    public EntityProfiles(String dataSourceShortName) {
+        this.dataSourceShortName = dataSourceShortName;
     }
 
-    public String dataSource() {
-        return dataSource;
+    public String dataSourceShortName() {
+        return dataSourceShortName;
     }
 
-    public void add(EntityProfile p) {
-        byIri.put(p.iri(), p);
+    public void add(EntityProfile profile) {
+        profileByIri.put(profile.iri(), profile);
     }
 
-    public EntityProfile get(String iri) {
-        return byIri.get(iri);
+    public EntityProfile profileOf(String iri) {
+        return profileByIri.get(iri);
     }
 
-    public Collection<EntityProfile> all() {
-        return byIri.values();
+    public Collection<EntityProfile> allProfiles() {
+        return profileByIri.values();
     }
 
     public int size() {
-        return byIri.size();
+        return profileByIri.size();
     }
 }

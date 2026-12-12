@@ -14,29 +14,39 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ApiExceptionHandler {
 
     @ExceptionHandler(BadRequestException.class)
-    public ProblemDetail badRequest(BadRequestException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    public ProblemDetail toBadRequestProblem(BadRequestException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler(NotFoundException.class)
-    public ProblemDetail notFound(NotFoundException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    public ProblemDetail toNotFoundProblem(NotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
     @ExceptionHandler(ConflictException.class)
-    public ProblemDetail conflict(ConflictException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    public ProblemDetail toConflictProblem(ConflictException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 
     @ExceptionHandler(ServerErrorException.class)
-    public ProblemDetail serverError(ServerErrorException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
+    public ProblemDetail toServerErrorProblem(ServerErrorException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, exception.getMessage());
     }
 
-    @ExceptionHandler(InvalidConfigurationException.class)
-    public ProblemDetail invalidConfiguration(InvalidConfigurationException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setProperty("validation", ex.getReport());
-        return problem;
+    /** An import that could not read its file; the position in the file, when known, as {@code line} / {@code column}. */
+    @ExceptionHandler(ImportException.class)
+    public ProblemDetail toImportProblem(ImportException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        // the parser gives -1 for a position it does not know
+        if (exception.getLineNumber() != null && exception.getLineNumber() >= 0) problemDetail.setProperty("line", exception.getLineNumber());
+        if (exception.getColumnNumber() != null && exception.getColumnNumber() >= 0) problemDetail.setProperty("column", exception.getColumnNumber());
+        return problemDetail;
+    }
+
+    @ExceptionHandler(InvalidMatchingConfigurationException.class)
+    public ProblemDetail toInvalidMatchingConfigurationProblem(InvalidMatchingConfigurationException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        problemDetail.setProperty("validation", exception.getValidationReport());
+        return problemDetail;
     }
 }

@@ -10,31 +10,31 @@ public enum ComparatorKind {
     STRING("string", Map.of()),
     NAME("name", Map.of()),
     TEXT("text", Map.of()),
-    EXACT("exact", Map.of("caseSensitive", OptionType.BOOLEAN)),
-    DATE("date", Map.of("partialOverlapScore", OptionType.UNIT_INTERVAL)),
-    NUMBER("number", Map.of("tolerance", OptionType.NON_NEGATIVE)),
-    LINKED_ENTITY("linkedEntity", Map.of("labelFactor", OptionType.UNIT_INTERVAL));
+    EXACT("exact", Map.of("caseSensitive", ComparatorOptionType.BOOLEAN)),
+    DATE("date", Map.of("partialOverlapScore", ComparatorOptionType.UNIT_INTERVAL)),
+    NUMBER("number", Map.of("tolerance", ComparatorOptionType.NON_NEGATIVE)),
+    LINKED_ENTITY("linkedEntity", Map.of("labelFactor", ComparatorOptionType.UNIT_INTERVAL));
 
     /** How an option value is validated. */
-    public enum OptionType { BOOLEAN, UNIT_INTERVAL, NON_NEGATIVE }
+    public enum ComparatorOptionType { BOOLEAN, UNIT_INTERVAL, NON_NEGATIVE }
 
     private final String jsonName;
-    private final Map<String, OptionType> options;
+    private final Map<String, ComparatorOptionType> optionTypeByName;
 
-    ComparatorKind(String jsonName, Map<String, OptionType> options) {
+    ComparatorKind(String jsonName, Map<String, ComparatorOptionType> optionTypeByName) {
         this.jsonName = jsonName;
-        this.options = options;
+        this.optionTypeByName = optionTypeByName;
     }
 
     public String jsonName() {
         return jsonName;
     }
 
-    public Map<String, OptionType> options() {
-        return options;
+    public Map<String, ComparatorOptionType> optionTypeByName() {
+        return optionTypeByName;
     }
 
-    public static Optional<ComparatorKind> fromJson(String name) {
-        return Arrays.stream(values()).filter(k -> k.jsonName.equals(name)).findFirst();
+    public static Optional<ComparatorKind> fromJsonName(String jsonName) {
+        return Arrays.stream(values()).filter(kind -> kind.jsonName.equals(jsonName)).findFirst();
     }
 }

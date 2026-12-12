@@ -26,7 +26,7 @@ public class DataSourceDto {
     /** Importer id (a plugin name or "rdf-file"), or the stored value when no plugin has it. */
     public String importerId;
     /** RDF_FILE, PLUGIN or MISSING (no plugin for the stored value). */
-    public String importerStatus;
+    public ImporterResolutionStatus importerStatus;
     public Map<String, String> importerOptions;
     /** Prefix of the IRIs minted by a plugin; null until set or first imported. */
     public String importBaseIri;

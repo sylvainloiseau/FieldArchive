@@ -23,39 +23,39 @@ import java.util.*;
  */
 public final class RdfLinkedValueLookup implements LinkedValueLookup {
 
-    private static final ValueFactory vf = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
     private static final List<IRI> TEXT_PREDICATES;
     static {
         List<IRI> l = new ArrayList<>();
-        for (String p : RdfEntityService.LABEL_PREDICATES) l.add(vf.createIRI(p));
-        l.add(vf.createIRI(RdfNamespaces.RICO, "textualValue"));
-        l.add(vf.createIRI(RdfNamespaces.RICO, "expressedDate"));
+        for (String p : RdfEntityService.NAME_PREDICATES) l.add(VALUE_FACTORY.createIRI(p));
+        l.add(VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "textualValue"));
+        l.add(VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate"));
         TEXT_PREDICATES = List.copyOf(l);
     }
-    private static final IRI NORMALIZED_DATE = vf.createIRI(RdfNamespaces.RICO, "normalizedDateValue");
-    private static final IRI EXPRESSED_DATE = vf.createIRI(RdfNamespaces.RICO, "expressedDate");
-    private static final IRI BEGINNING = vf.createIRI(RdfNamespaces.RICO, "hasBeginningDate");
-    private static final IRI END = vf.createIRI(RdfNamespaces.RICO, "hasEndDate");
-    private static final IRI BEGINNING_LITERAL = vf.createIRI(RdfNamespaces.RICO, "beginningDate");
-    private static final IRI END_LITERAL = vf.createIRI(RdfNamespaces.RICO, "endDate");
+    private static final IRI NORMALIZED_DATE_VALUE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "normalizedDateValue");
+    private static final IRI EXPRESSED_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "expressedDate");
+    private static final IRI HAS_BEGINNING_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasBeginningDate");
+    private static final IRI HAS_END_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "hasEndDate");
+    private static final IRI BEGINNING_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "beginningDate");
+    private static final IRI END_DATE = VALUE_FACTORY.createIRI(RdfNamespaces.RICO_NAMESPACE, "endDate");
 
-    private final RepositoryConnection conn;
-    private final Resource[] graphs;
-    private final Map<String, Optional<String>> texts = new HashMap<>();
-    private final Map<String, Optional<DateInterval>> dates = new HashMap<>();
+    private final RepositoryConnection connection;
+    private final Resource[] dataGraphs;
+    private final Map<String, Optional<String>> textByIri = new HashMap<>();
+    private final Map<String, Optional<DateInterval>> dateByIri = new HashMap<>();
 
-    public RdfLinkedValueLookup(RepositoryConnection conn, Collection<IRI> dataGraphs) {
-        this.conn = conn;
-        this.graphs = dataGraphs.toArray(new Resource[0]);
+    public RdfLinkedValueLookup(RepositoryConnection connection, Collection<IRI> dataGraphs) {
+        this.connection = connection;
+        this.dataGraphs = dataGraphs.toArray(new Resource[0]);
     }
 
     @Override
     public Optional<String> textOf(String iri) {
-        return texts.computeIfAbsent(iri, k -> {
-            IRI subject = vf.createIRI(k);
-            for (IRI p : TEXT_PREDICATES) {
-                Optional<String> v = firstLiteral(subject, p);
-                if (v.isPresent()) return v;
+        return textByIri.computeIfAbsent(iri, uncachedIri -> {
+            IRI entity = VALUE_FACTORY.createIRI(uncachedIri);
+            for (IRI textPredicate : TEXT_PREDICATES) {
+                Optional<String> text = firstLiteral(entity, textPredicate);
+                if (text.isPresent()) return text;
             }
             return Optional.empty();
         });
@@ -63,39 +63,39 @@ public final class RdfLinkedValueLookup implements LinkedValueLookup {
 
     @Override
     public Optional<DateInterval> dateOf(String iri) {
-        return dates.computeIfAbsent(iri, k -> {
-            IRI subject = vf.createIRI(k);
-            Optional<DateInterval> d = firstLiteral(subject, NORMALIZED_DATE).flatMap(PartialDate::parse);
-            if (d.isEmpty()) d = firstLiteral(subject, EXPRESSED_DATE).flatMap(PartialDate::parse);
-            if (d.isPresent()) return d;
-            Optional<DateInterval> begin = boundary(subject, BEGINNING_LITERAL, BEGINNING);
-            Optional<DateInterval> end = boundary(subject, END_LITERAL, END);
-            if (begin.isPresent() && end.isPresent() && !begin.get().start().isAfter(end.get().end())) {
-                return Optional.of(new DateInterval(begin.get().start(), end.get().end(), false));
+        return dateByIri.computeIfAbsent(iri, uncachedIri -> {
+            IRI entity = VALUE_FACTORY.createIRI(uncachedIri);
+            Optional<DateInterval> date = firstLiteral(entity, NORMALIZED_DATE_VALUE).flatMap(PartialDate::parse);
+            if (date.isEmpty()) date = firstLiteral(entity, EXPRESSED_DATE).flatMap(PartialDate::parse);
+            if (date.isPresent()) return date;
+            Optional<DateInterval> beginningDate = boundaryDateOf(entity, BEGINNING_DATE, HAS_BEGINNING_DATE);
+            Optional<DateInterval> endDate = boundaryDateOf(entity, END_DATE, HAS_END_DATE);
+            if (beginningDate.isPresent() && endDate.isPresent() && !beginningDate.get().start().isAfter(endDate.get().end())) {
+                return Optional.of(new DateInterval(beginningDate.get().start(), endDate.get().end(), false));
             }
-            return begin.or(() -> end);
+            return beginningDate.or(() -> endDate);
         });
     }
 
-    private Optional<DateInterval> boundary(IRI subject, IRI literalPredicate, IRI entityPredicate) {
-        Optional<DateInterval> d = firstLiteral(subject, literalPredicate).flatMap(PartialDate::parse);
-        if (d.isPresent()) return d;
-        try (RepositoryResult<Statement> st = conn.getStatements(subject, entityPredicate, null, false, graphs)) {
-            for (Statement s : st) {
-                if (s.getObject() instanceof IRI date && !date.equals(subject)) {
-                    Optional<DateInterval> nested = firstLiteral(date, NORMALIZED_DATE).flatMap(PartialDate::parse);
-                    if (nested.isEmpty()) nested = firstLiteral(date, EXPRESSED_DATE).flatMap(PartialDate::parse);
-                    if (nested.isPresent()) return nested;
+    private Optional<DateInterval> boundaryDateOf(IRI entity, IRI literalDatePredicate, IRI dateEntityPredicate) {
+        Optional<DateInterval> date = firstLiteral(entity, literalDatePredicate).flatMap(PartialDate::parse);
+        if (date.isPresent()) return date;
+        try (RepositoryResult<Statement> statements = connection.getStatements(entity, dateEntityPredicate, null, false, dataGraphs)) {
+            for (Statement statement : statements) {
+                if (statement.getObject() instanceof IRI dateEntity && !dateEntity.equals(entity)) {
+                    Optional<DateInterval> dateOfDateEntity = firstLiteral(dateEntity, NORMALIZED_DATE_VALUE).flatMap(PartialDate::parse);
+                    if (dateOfDateEntity.isEmpty()) dateOfDateEntity = firstLiteral(dateEntity, EXPRESSED_DATE).flatMap(PartialDate::parse);
+                    if (dateOfDateEntity.isPresent()) return dateOfDateEntity;
                 }
             }
         }
         return Optional.empty();
     }
 
-    private Optional<String> firstLiteral(IRI subject, IRI predicate) {
-        try (RepositoryResult<Statement> st = conn.getStatements(subject, predicate, null, false, graphs)) {
-            for (Statement s : st) {
-                if (s.getObject() instanceof Literal l && !l.getLabel().isBlank()) return Optional.of(l.getLabel());
+    private Optional<String> firstLiteral(IRI entity, IRI predicate) {
+        try (RepositoryResult<Statement> statements = connection.getStatements(entity, predicate, null, false, dataGraphs)) {
+            for (Statement statement : statements) {
+                if (statement.getObject() instanceof Literal literal && !literal.getLabel().isBlank()) return Optional.of(literal.getLabel());
             }
         }
         return Optional.empty();

@@ -10,12 +10,19 @@ export interface ProjectDto {
   /** ISO datetime. */
   modifiedAt: string | null;
   isOpen: boolean;
-  /** The prefix of the IRIs minted for the project's new entities. */
-  iriPrefix: string;
+  /** The prefix of the IRIs minted for the project's new entities; null when the store is unreadable. */
+  iriPrefix: string | null;
+  /** True when the project's store could not be read: listed, but it cannot be opened. */
+  isUnreadable: boolean;
 }
 
-/** Body of POST /projects (create) and POST /projects/open. */
-export interface OpenOrCreateProjectRequest {
+/** Body of POST /projects/open. */
+export interface OpenProjectRequest {
+  projectName: string;
+}
+
+/** Body of POST /projects (create). */
+export interface CreateProjectRequest {
   projectName: string;
   description?: string;
   iriPrefix: string;

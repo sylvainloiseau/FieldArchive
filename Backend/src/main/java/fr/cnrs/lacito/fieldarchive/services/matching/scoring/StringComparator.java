@@ -13,12 +13,12 @@ public class StringComparator implements ValueComparator {
     static final int LONG_TEXT = 200;
 
     @Override
-    public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        String na = StringSimilarity.normalize(a.text());
-        String nb = StringSimilarity.normalize(b.text());
-        if (na.isEmpty() || nb.isEmpty()) return OptionalDouble.empty();
-        if (na.length() > LONG_TEXT || nb.length() > LONG_TEXT) return TextComparator.jaccard(a.text(), b.text());
-        return OptionalDouble.of(StringSimilarity.indelRatio(na, nb));
+    public OptionalDouble compare(ComparableValue valueA, ComparableValue valueB, ComparisonContext comparisonContext) {
+        if (valueA.text() == null || valueB.text() == null) return OptionalDouble.empty();
+        String normalizedA = StringSimilarity.normalizeForMatching(valueA.text());
+        String normalizedB = StringSimilarity.normalizeForMatching(valueB.text());
+        if (normalizedA.isEmpty() || normalizedB.isEmpty()) return OptionalDouble.empty();
+        if (normalizedA.length() > LONG_TEXT || normalizedB.length() > LONG_TEXT) return TextComparator.jaccard(valueA.text(), valueB.text());
+        return OptionalDouble.of(StringSimilarity.indelRatio(normalizedA, normalizedB));
     }
 }

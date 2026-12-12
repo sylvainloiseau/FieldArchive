@@ -18,48 +18,48 @@ import java.util.*;
 @Component
 public class IdenticalIriFinder {
 
-    private final DataSourceCatalog catalog;
-    private Map<String, Set<String>> cache;
-    private String cachedProject;
+    private final DataSourceDescriptorReader dataSourceDescriptorReader;
+    private Map<String, Set<String>> cachedDataSourceShortNamesByIri;
+    private String cachedProjectName;
 
-    public IdenticalIriFinder(DataSourceCatalog catalog) {
-        this.catalog = catalog;
+    public IdenticalIriFinder(DataSourceDescriptorReader dataSourceDescriptorReader) {
+        this.dataSourceDescriptorReader = dataSourceDescriptorReader;
     }
 
     @EventListener
-    public synchronized void onDataChanged(ProjectDataChangedEvent event) {
-        cache = null;
+    public synchronized void onProjectDataChanged(ProjectDataChangedEvent event) {
+        cachedDataSourceShortNamesByIri = null;
     }
 
     /** IRI → short names of the data sources in which it is a subject (two or more). */
-    public synchronized Map<String, Set<String>> identicalIris() {
-        String project = ProjectContext.getProjectName();
-        if (cache != null && Objects.equals(project, cachedProject)) return cache;
-        Map<String, String> graphToSource = new HashMap<>();
-        StringBuilder values = new StringBuilder();
-        for (DataSourceCatalog.DataSourceInfo ds : catalog.list()) {
-            graphToSource.put(ds.graph().stringValue(), ds.shortName());
-            values.append('<').append(ds.graph().stringValue()).append("> ");
+    public synchronized Map<String, Set<String>> dataSourceShortNamesByIdenticalIri() {
+        String projectName = ProjectContext.getOpenProjectName();
+        if (cachedDataSourceShortNamesByIri != null && Objects.equals(projectName, cachedProjectName)) return cachedDataSourceShortNamesByIri;
+        Map<String, String> dataSourceShortNameByGraphIri = new HashMap<>();
+        StringBuilder graphValues = new StringBuilder();
+        for (DataSourceDescriptorReader.DataSourceDescriptor dataSourceDescriptor : dataSourceDescriptorReader.listDataSourceDescriptors()) {
+            dataSourceShortNameByGraphIri.put(dataSourceDescriptor.graphIri().stringValue(), dataSourceDescriptor.shortName());
+            graphValues.append('<').append(dataSourceDescriptor.graphIri().stringValue()).append("> ");
         }
-        Map<String, Set<String>> out = new HashMap<>();
-        if (graphToSource.size() >= 2) {
-            String q = "SELECT DISTINCT ?s ?g WHERE { VALUES ?g { " + values + "} GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) }";
-            Map<String, Set<String>> all = new HashMap<>();
-            try (RepositoryConnection conn = ProjectContext.getRepository().getConnection();
-                 TupleQueryResult r = conn.prepareTupleQuery(q).evaluate()) {
-                for (BindingSet bs : r) {
-                    if (bs.getValue("s") instanceof IRI s) {
-                        all.computeIfAbsent(s.stringValue(), k -> new TreeSet<>())
-                                .add(graphToSource.get(bs.getValue("g").stringValue()));
+        Map<String, Set<String>> dataSourceShortNamesByIri = new HashMap<>();
+        if (dataSourceShortNameByGraphIri.size() >= 2) {
+            String subjectsQuery = "SELECT DISTINCT ?s ?g WHERE { VALUES ?g { " + graphValues + "} GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) }";
+            Map<String, Set<String>> dataSourceShortNamesBySubjectIri = new HashMap<>();
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection();
+                 TupleQueryResult queryResult = connection.prepareTupleQuery(subjectsQuery).evaluate()) {
+                for (BindingSet bindingSet : queryResult) {
+                    if (bindingSet.getValue("s") instanceof IRI subject) {
+                        dataSourceShortNamesBySubjectIri.computeIfAbsent(subject.stringValue(), absentIri -> new TreeSet<>())
+                                .add(dataSourceShortNameByGraphIri.get(bindingSet.getValue("g").stringValue()));
                     }
                 }
             }
-            all.forEach((iri, sources) -> {
-                if (sources.size() > 1) out.put(iri, sources);
+            dataSourceShortNamesBySubjectIri.forEach((iri, dataSourceShortNames) -> {
+                if (dataSourceShortNames.size() > 1) dataSourceShortNamesByIri.put(iri, dataSourceShortNames);
             });
         }
-        cache = out;
-        cachedProject = project;
-        return out;
+        cachedDataSourceShortNamesByIri = dataSourceShortNamesByIri;
+        cachedProjectName = projectName;
+        return dataSourceShortNamesByIri;
     }
 }

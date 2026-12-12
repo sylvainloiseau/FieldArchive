@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import org.eclipse.rdf4j.model.*;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
@@ -13,201 +14,200 @@ import java.util.stream.Collectors;
 
 public final class OntologySchemaExtractor {
 
-    private static final ValueFactory VF = SimpleValueFactory.getInstance();
+    private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     private static final IRI OWL_MIN_QUALIFIED_CARDINALITY =
-            VF.createIRI("http://www.w3.org/2002/07/owl#minQualifiedCardinality");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#minQualifiedCardinality");
     private static final IRI OWL_MAX_QUALIFIED_CARDINALITY =
-            VF.createIRI("http://www.w3.org/2002/07/owl#maxQualifiedCardinality");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#maxQualifiedCardinality");
     private static final IRI OWL_QUALIFIED_CARDINALITY =
-            VF.createIRI("http://www.w3.org/2002/07/owl#qualifiedCardinality");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#qualifiedCardinality");
     private static final IRI OWL_ON_CLASS =
-            VF.createIRI("http://www.w3.org/2002/07/owl#onClass");
+            VALUE_FACTORY.createIRI("http://www.w3.org/2002/07/owl#onClass");
 
-    private static final Map<String, DataTypeCategory> XSD_CATEGORY_MAP = buildXsdMap();
+    private static final Map<String, DatatypeCategory> DATATYPE_CATEGORY_BY_XSD_IRI = buildDatatypeCategoryByXsdIri();
 
     private OntologySchemaExtractor() {}
 
-    public static OntologySchemaDto extract(Model model, String namespacePrefix) {
-        List<OntologyTypeDto> types = extractTypes(model, namespacePrefix);
-        List<OntologyPropertyDto> properties = extractProperties(model, namespacePrefix);
-        Map<String, List<String>> hierarchy = extractHierarchy(model, namespacePrefix);
-        return new OntologySchemaDto(types, properties, hierarchy);
+    public static OntologySchemaDto extractOntologySchema(Model model, String normalizedNamespace) {
+        List<OntologyTypeDto> types = extractTypes(model, normalizedNamespace);
+        List<OntologyPropertyDto> propertyDefinitions = extractProperties(model, normalizedNamespace);
+        Map<String, List<String>> superclassIrisByClassIri = extractSuperclassIrisByClassIri(model, normalizedNamespace);
+        return new OntologySchemaDto(types, propertyDefinitions, superclassIrisByClassIri);
     }
 
     // ================= TYPES =================
 
-    private static List<OntologyTypeDto> extractTypes(Model model, String namespacePrefix) {
+    private static List<OntologyTypeDto> extractTypes(Model model, String normalizedNamespace) {
         Set<Resource> classSubjects = new LinkedHashSet<>();
         classSubjects.addAll(model.filter(null, RDF.TYPE, OWL.CLASS).subjects());
         classSubjects.addAll(model.filter(null, RDF.TYPE, RDFS.CLASS).subjects());
 
-        List<OntologyTypeDto> result = new ArrayList<>();
-        for (Resource subject : classSubjects) {
-            if (!(subject instanceof IRI iri)) continue;
-            if (namespacePrefix != null && !iri.stringValue().startsWith(namespacePrefix)) continue;
+        List<OntologyTypeDto> types = new ArrayList<>();
+        for (Resource classSubject : classSubjects) {
+            if (!(classSubject instanceof IRI classIri)) continue;
+            if (normalizedNamespace != null && !classIri.stringValue().startsWith(normalizedNamespace)) continue;
 
-            String label = firstLabel(model, iri).orElse(localName(iri.stringValue()));
-            result.add(new OntologyTypeDto(iri.stringValue(), localName(iri.stringValue()), label));
+            String label = firstEnglishOrFrenchLabel(model, classIri).orElse(IriNames.localNameOf(classIri.stringValue()));
+            types.add(new OntologyTypeDto(classIri.stringValue(), IriNames.localNameOf(classIri.stringValue()), label));
         }
-        //result.sort(Comparator.comparing(OntologyTypeDto::getLocalName));
-        return result;
+        return types;
     }
 
     // ================= PROPERTIES =================
 
-    private static List<OntologyPropertyDto> extractProperties(Model model, String namespacePrefix) {
+    private static List<OntologyPropertyDto> extractProperties(Model model, String normalizedNamespace) {
 
         Map<IRI, PropertyKind> propertyKinds = new LinkedHashMap<>();
-        model.filter(null, RDF.TYPE, OWL.OBJECTPROPERTY).subjects().forEach(s -> {
-            if (s instanceof IRI iri) propertyKinds.put(iri, PropertyKind.OBJECT_PROPERTY);
+        model.filter(null, RDF.TYPE, OWL.OBJECTPROPERTY).subjects().forEach(subject -> {
+            if (subject instanceof IRI iri) propertyKinds.put(iri, PropertyKind.OBJECT_PROPERTY);
         });
-        model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects().forEach(s -> {
-            if (s instanceof IRI iri) propertyKinds.put(iri, PropertyKind.DATA_PROPERTY);
+        model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects().forEach(subject -> {
+            if (subject instanceof IRI iri) propertyKinds.put(iri, PropertyKind.DATA_PROPERTY);
         });
         // rdf:Property "brut" (ex. FOAF) : le genre sera déduit du range
-        model.filter(null, RDF.TYPE, RDF.PROPERTY).subjects().forEach(s -> {
-            if (s instanceof IRI iri) propertyKinds.putIfAbsent(iri, PropertyKind.UNKNOWN);
+        model.filter(null, RDF.TYPE, RDF.PROPERTY).subjects().forEach(subject -> {
+            if (subject instanceof IRI iri) propertyKinds.putIfAbsent(iri, PropertyKind.UNKNOWN);
         });
 
         Set<IRI> functionalProperties = model.filter(null, RDF.TYPE, OWL.FUNCTIONALPROPERTY).subjects().stream()
-                .filter(s -> s instanceof IRI)
-                .map(s -> (IRI) s)
+                .filter(subject -> subject instanceof IRI)
+                .map(subject -> (IRI) subject)
                 .collect(Collectors.toSet());
 
-        Map<PropertyContextKey, CardinalityDto> restrictionCardinalities = new LinkedHashMap<>();
-        Map<PropertyContextKey, List<IRI>> restrictionRangeOverride = new LinkedHashMap<>();
-        collectRestrictions(model, restrictionCardinalities, restrictionRangeOverride);
+        Map<PropertyAndDomainKey, CardinalityDto> cardinalityByPropertyAndDomain = new LinkedHashMap<>();
+        Map<PropertyAndDomainKey, List<IRI>> rangeOverrideByPropertyAndDomain = new LinkedHashMap<>();
+        collectRestrictions(model, cardinalityByPropertyAndDomain, rangeOverrideByPropertyAndDomain);
 
-        List<OntologyPropertyDto> result = new ArrayList<>();
+        List<OntologyPropertyDto> propertyDefinitions = new ArrayList<>();
 
-        for (Map.Entry<IRI, PropertyKind> entry : propertyKinds.entrySet()) {
-            IRI propertyIri = entry.getKey();
-            if (namespacePrefix != null && !propertyIri.stringValue().startsWith(namespacePrefix)) continue;
+        for (Map.Entry<IRI, PropertyKind> propertyKindEntry : propertyKinds.entrySet()) {
+            IRI propertyIri = propertyKindEntry.getKey();
+            if (normalizedNamespace != null && !propertyIri.stringValue().startsWith(normalizedNamespace)) continue;
 
-            PropertyKind kind = entry.getValue();
+            PropertyKind kind = propertyKindEntry.getValue();
 
             List<IRI> domainIris = model.filter(propertyIri, RDFS.DOMAIN, null).objects().stream()
-                    .filter(v -> v instanceof IRI).map(v -> (IRI) v).collect(Collectors.toList());
+                    .filter(value -> value instanceof IRI).map(value -> (IRI) value).collect(Collectors.toList());
 
             // Range(s): resolve plain IRI ranges AND owl:unionOf ranges into a flat list
-            List<IRI> globalRanges = new ArrayList<>();
-            for (Value v : model.filter(propertyIri, RDFS.RANGE, null).objects()) {
-                if (v instanceof Resource r) {
-                    globalRanges.addAll(resolveRangeIris(model, r));
+            List<IRI> declaredRangeIris = new ArrayList<>();
+            for (Value value : model.filter(propertyIri, RDFS.RANGE, null).objects()) {
+                if (value instanceof Resource rangeNode) {
+                    declaredRangeIris.addAll(resolveRangeIris(model, rangeNode));
                 }
             }
-            IRI globalRangeForDatatype = globalRanges.isEmpty() ? null : globalRanges.get(0);
+            IRI firstDeclaredRangeIri = declaredRangeIris.isEmpty() ? null : declaredRangeIris.get(0);
 
             if (kind == PropertyKind.UNKNOWN) {
-                kind = (globalRangeForDatatype != null && isDatatype(globalRangeForDatatype))
+                kind = (firstDeclaredRangeIri != null && isDatatype(firstDeclaredRangeIri))
                         ? PropertyKind.DATA_PROPERTY : PropertyKind.OBJECT_PROPERTY;
             }
 
             boolean isFunctional = functionalProperties.contains(propertyIri);
-            String label = firstLabel(model, propertyIri).orElse(localName(propertyIri.stringValue()));
+            String label = firstEnglishOrFrenchLabel(model, propertyIri).orElse(IriNames.localNameOf(propertyIri.stringValue()));
 
-            List<PropertyContextKey> restrictionContexts = restrictionCardinalities.keySet().stream()
-                    .filter(k -> k.property().equals(propertyIri))
+            List<PropertyAndDomainKey> restrictionKeysOfProperty = cardinalityByPropertyAndDomain.keySet().stream()
+                    .filter(restrictionKey -> restrictionKey.property().equals(propertyIri))
                     .collect(Collectors.toList());
 
-            Set<IRI> allDomainContexts = new LinkedHashSet<>(domainIris);
-            restrictionContexts.forEach(k -> allDomainContexts.add(k.domainClass()));
-            if (allDomainContexts.isEmpty()) allDomainContexts.add(null);
+            Set<IRI> domainClassesOfProperty = new LinkedHashSet<>(domainIris);
+            restrictionKeysOfProperty.forEach(restrictionKey -> domainClassesOfProperty.add(restrictionKey.domainClass()));
+            if (domainClassesOfProperty.isEmpty()) domainClassesOfProperty.add(null);
 
-            for (IRI domainCtx : allDomainContexts) {
-                OntologyPropertyDto dto = new OntologyPropertyDto();
-                dto.setIri(propertyIri.stringValue());
-                dto.setLocalName(localName(propertyIri.stringValue()));
-                dto.setLabel(label);
-                dto.setKind(kind);
+            for (IRI domainClass : domainClassesOfProperty) {
+                OntologyPropertyDto propertyDefinition = new OntologyPropertyDto();
+                propertyDefinition.setIri(propertyIri.stringValue());
+                propertyDefinition.setLocalName(IriNames.localNameOf(propertyIri.stringValue()));
+                propertyDefinition.setLabel(label);
+                propertyDefinition.setKind(kind);
 
-                if (domainCtx != null) {
-                    dto.setDomainIri(domainCtx.stringValue());
-                    dto.setDomainLocalName(localName(domainCtx.stringValue()));
+                if (domainClass != null) {
+                    propertyDefinition.setDomainIri(domainClass.stringValue());
+                    propertyDefinition.setDomainLocalName(IriNames.localNameOf(domainClass.stringValue()));
                 }
 
-                PropertyContextKey ctxKey = domainCtx != null ? new PropertyContextKey(propertyIri, domainCtx) : null;
-                List<IRI> effectiveRanges = (ctxKey != null && restrictionRangeOverride.containsKey(ctxKey))
-                        ? restrictionRangeOverride.get(ctxKey) : globalRanges;
+                PropertyAndDomainKey propertyAndDomainKey = domainClass != null ? new PropertyAndDomainKey(propertyIri, domainClass) : null;
+                List<IRI> effectiveRangeIris = (propertyAndDomainKey != null && rangeOverrideByPropertyAndDomain.containsKey(propertyAndDomainKey))
+                        ? rangeOverrideByPropertyAndDomain.get(propertyAndDomainKey) : declaredRangeIris;
 
                 if (kind == PropertyKind.OBJECT_PROPERTY) {
-                    List<RangeTypeDto> rangeDtos = effectiveRanges.stream()
-                            .map(r -> new RangeTypeDto(r.stringValue(), localName(r.stringValue())))
+                    List<RangeTypeDto> rangeTypes = effectiveRangeIris.stream()
+                            .map(rangeIri -> new RangeTypeDto(rangeIri.stringValue(), IriNames.localNameOf(rangeIri.stringValue())))
                             .collect(Collectors.toList());
-                    dto.setRangeTypes(rangeDtos);
+                    propertyDefinition.setRangeTypes(rangeTypes);
                 } else if (kind == PropertyKind.DATA_PROPERTY) {
-                    IRI effectiveRange = effectiveRanges.isEmpty() ? null : effectiveRanges.get(0);
-                    applyDatatypeInfo(dto, effectiveRange);
+                    IRI effectiveRangeIri = effectiveRangeIris.isEmpty() ? null : effectiveRangeIris.get(0);
+                    applyDatatype(propertyDefinition, effectiveRangeIri);
                 }
 
                 CardinalityDto cardinality = new CardinalityDto();
                 if (isFunctional) cardinality.setMax(1);
 
-                if (ctxKey != null && restrictionCardinalities.containsKey(ctxKey)) {
-                    CardinalityDto fromRestriction = restrictionCardinalities.get(ctxKey);
-                    if (fromRestriction.getMin() != null) cardinality.setMin(fromRestriction.getMin());
-                    if (fromRestriction.getMax() != null
-                            && (cardinality.getMax() == null || fromRestriction.getMax() < cardinality.getMax())) {
-                        cardinality.setMax(fromRestriction.getMax());
+                if (propertyAndDomainKey != null && cardinalityByPropertyAndDomain.containsKey(propertyAndDomainKey)) {
+                    CardinalityDto cardinalityFromRestriction = cardinalityByPropertyAndDomain.get(propertyAndDomainKey);
+                    if (cardinalityFromRestriction.getMin() != null) cardinality.setMin(cardinalityFromRestriction.getMin());
+                    if (cardinalityFromRestriction.getMax() != null
+                            && (cardinality.getMax() == null || cardinalityFromRestriction.getMax() < cardinality.getMax())) {
+                        cardinality.setMax(cardinalityFromRestriction.getMax());
                     }
                 }
-                dto.setCardinality(cardinality);
-                result.add(dto);
+                propertyDefinition.setCardinality(cardinality);
+                propertyDefinitions.add(propertyDefinition);
             }
         }
 
-        result.sort(Comparator.comparing(OntologyPropertyDto::getLocalName)
-                .thenComparing(p -> Optional.ofNullable(p.getDomainLocalName()).orElse("")));
-        return result;
+        propertyDefinitions.sort(Comparator.comparing(OntologyPropertyDto::getLocalName)
+                .thenComparing(definition -> Optional.ofNullable(definition.getDomainLocalName()).orElse("")));
+        return propertyDefinitions;
     }
 
     // ================= RESTRICTIONS (owl:Restriction) =================
 
     private static void collectRestrictions(Model model,
-                                            Map<PropertyContextKey, CardinalityDto> cardinalities,
-                                            Map<PropertyContextKey, List<IRI>> rangeOverrides) {
+                                            Map<PropertyAndDomainKey, CardinalityDto> cardinalityByPropertyAndDomain,
+                                            Map<PropertyAndDomainKey, List<IRI>> rangeOverrideByPropertyAndDomain) {
 
-        Set<Statement> hostLinks = new LinkedHashSet<>();
-        hostLinks.addAll(model.filter(null, RDFS.SUBCLASSOF, null));
-        hostLinks.addAll(model.filter(null, OWL.EQUIVALENTCLASS, null));
+        Set<Statement> subclassOrEquivalentStatements = new LinkedHashSet<>();
+        subclassOrEquivalentStatements.addAll(model.filter(null, RDFS.SUBCLASSOF, null));
+        subclassOrEquivalentStatements.addAll(model.filter(null, OWL.EQUIVALENTCLASS, null));
 
-        for (Statement link : hostLinks) {
-            if (!(link.getSubject() instanceof IRI hostClass)) continue;
-            if (!(link.getObject() instanceof Resource restriction)) continue;
+        for (Statement statement : subclassOrEquivalentStatements) {
+            if (!(statement.getSubject() instanceof IRI restrictedClass)) continue;
+            if (!(statement.getObject() instanceof Resource restriction)) continue;
             if (!model.contains(restriction, RDF.TYPE, OWL.RESTRICTION)) continue;
 
-            IRI onProperty = getFirstIri(model, restriction, OWL.ONPROPERTY);
+            IRI onProperty = firstIriObject(model, restriction, OWL.ONPROPERTY);
             if (onProperty == null) continue;
 
-            PropertyContextKey key = new PropertyContextKey(onProperty, hostClass);
-            CardinalityDto cardinality = cardinalities.computeIfAbsent(key, k -> new CardinalityDto());
+            PropertyAndDomainKey propertyAndDomainKey = new PropertyAndDomainKey(onProperty, restrictedClass);
+            CardinalityDto cardinality = cardinalityByPropertyAndDomain.computeIfAbsent(propertyAndDomainKey, absentKey -> new CardinalityDto());
 
-            applyCardinality(model, restriction, OWL.MINCARDINALITY, cardinality, true);
-            applyCardinality(model, restriction, OWL.MAXCARDINALITY, cardinality, false);
+            applyMinimumOrMaximumCardinality(model, restriction, OWL.MINCARDINALITY, cardinality, true);
+            applyMinimumOrMaximumCardinality(model, restriction, OWL.MAXCARDINALITY, cardinality, false);
             applyExactCardinality(model, restriction, OWL.CARDINALITY, cardinality);
 
-            applyCardinality(model, restriction, OWL_MIN_QUALIFIED_CARDINALITY, cardinality, true);
-            applyCardinality(model, restriction, OWL_MAX_QUALIFIED_CARDINALITY, cardinality, false);
+            applyMinimumOrMaximumCardinality(model, restriction, OWL_MIN_QUALIFIED_CARDINALITY, cardinality, true);
+            applyMinimumOrMaximumCardinality(model, restriction, OWL_MAX_QUALIFIED_CARDINALITY, cardinality, false);
             applyExactCardinality(model, restriction, OWL_QUALIFIED_CARDINALITY, cardinality);
 
             // onClass / allValuesFrom may itself be a union -> resolve to a list
             List<IRI> onClassRanges = new ArrayList<>();
-            Resource onClassNode = getFirstResource(model, restriction, OWL_ON_CLASS);
-            if (onClassNode == null) onClassNode = getFirstResource(model, restriction, OWL.ALLVALUESFROM);
+            Resource onClassNode = firstResourceObject(model, restriction, OWL_ON_CLASS);
+            if (onClassNode == null) onClassNode = firstResourceObject(model, restriction, OWL.ALLVALUESFROM);
             if (onClassNode != null) onClassRanges.addAll(resolveRangeIris(model, onClassNode));
-            if (!onClassRanges.isEmpty()) rangeOverrides.put(key, onClassRanges);
+            if (!onClassRanges.isEmpty()) rangeOverrideByPropertyAndDomain.put(propertyAndDomainKey, onClassRanges);
         }
     }
 
-    private static void applyCardinality(Model model, Resource restriction, IRI predicate,
-                                         CardinalityDto cardinality, boolean isMin) {
+    private static void applyMinimumOrMaximumCardinality(Model model, Resource restriction, IRI predicate,
+                                         CardinalityDto cardinality, boolean isMinimum) {
         model.filter(restriction, predicate, null).objects().stream()
-                .filter(v -> v instanceof Literal).map(v -> (Literal) v).findFirst()
-                .ifPresent(lit -> {
+                .filter(cardinalityValue -> cardinalityValue instanceof Literal).map(cardinalityValue -> (Literal) cardinalityValue).findFirst()
+                .ifPresent(literal -> {
                     try {
-                        int value = Integer.parseInt(lit.getLabel());
-                        if (isMin) cardinality.setMin(value); else cardinality.setMax(value);
+                        int cardinalityValue = Integer.parseInt(literal.getLabel());
+                        if (isMinimum) cardinality.setMin(cardinalityValue); else cardinality.setMax(cardinalityValue);
                     } catch (NumberFormatException ignored) {}
                 });
     }
@@ -215,12 +215,12 @@ public final class OntologySchemaExtractor {
     private static void applyExactCardinality(Model model, Resource restriction, IRI predicate,
                                               CardinalityDto cardinality) {
         model.filter(restriction, predicate, null).objects().stream()
-                .filter(v -> v instanceof Literal).map(v -> (Literal) v).findFirst()
-                .ifPresent(lit -> {
+                .filter(cardinalityValue -> cardinalityValue instanceof Literal).map(cardinalityValue -> (Literal) cardinalityValue).findFirst()
+                .ifPresent(literal -> {
                     try {
-                        int value = Integer.parseInt(lit.getLabel());
-                        cardinality.setMin(value);
-                        cardinality.setMax(value);
+                        int cardinalityValue = Integer.parseInt(literal.getLabel());
+                        cardinality.setMin(cardinalityValue);
+                        cardinality.setMax(cardinalityValue);
                     } catch (NumberFormatException ignored) {}
                 });
     }
@@ -271,72 +271,72 @@ public final class OntologySchemaExtractor {
 
     // ================= DATATYPES =================
 
-    private static void applyDatatypeInfo(OntologyPropertyDto dto, IRI range) {
-        if (range == null) {
-            dto.setDatatypeCategory(DataTypeCategory.LITERAL);
+    private static void applyDatatype(OntologyPropertyDto propertyDefinition, IRI datatypeIri) {
+        if (datatypeIri == null) {
+            propertyDefinition.setDatatypeCategory(DatatypeCategory.LITERAL);
             return;
         }
-        String uri = range.stringValue();
+        String datatypeIriText = datatypeIri.stringValue();
 
-        if (uri.equals(RDF.LANGSTRING.stringValue())) {
-            dto.setDatatypeCategory(DataTypeCategory.STRING);
-            dto.setLanguage("*");
-            dto.setDatatypeIri(uri);
+        if (datatypeIriText.equals(RDF.LANGSTRING.stringValue())) {
+            propertyDefinition.setDatatypeCategory(DatatypeCategory.STRING);
+            propertyDefinition.setLanguage("*");
+            propertyDefinition.setDatatypeIri(datatypeIriText);
             return;
         }
-        if (uri.equals(RDFS.LITERAL.stringValue())) {
-            dto.setDatatypeCategory(DataTypeCategory.LITERAL);
-            dto.setDatatypeIri(uri);
+        if (datatypeIriText.equals(RDFS.LITERAL.stringValue())) {
+            propertyDefinition.setDatatypeCategory(DatatypeCategory.LITERAL);
+            propertyDefinition.setDatatypeIri(datatypeIriText);
             return;
         }
 
-        dto.setDatatypeIri(uri);
-        dto.setDatatypeCategory(XSD_CATEGORY_MAP.getOrDefault(uri, DataTypeCategory.LITERAL));
+        propertyDefinition.setDatatypeIri(datatypeIriText);
+        propertyDefinition.setDatatypeCategory(DATATYPE_CATEGORY_BY_XSD_IRI.getOrDefault(datatypeIriText, DatatypeCategory.LITERAL));
     }
 
-    private static boolean isDatatype(IRI range) {
-        String uri = range.stringValue();
-        return uri.startsWith(XSD.NAMESPACE)
-                || uri.equals(RDFS.LITERAL.stringValue())
-                || uri.equals(RDF.LANGSTRING.stringValue());
+    private static boolean isDatatype(IRI rangeIri) {
+        String rangeIriText = rangeIri.stringValue();
+        return rangeIriText.startsWith(XSD.NAMESPACE)
+                || rangeIriText.equals(RDFS.LITERAL.stringValue())
+                || rangeIriText.equals(RDF.LANGSTRING.stringValue());
     }
 
-    private static Map<String, DataTypeCategory> buildXsdMap() {
-        Map<String, DataTypeCategory> map = new HashMap<>();
-        put(map, DataTypeCategory.STRING, "string");
-        put(map, DataTypeCategory.BOOLEAN, "boolean");
-        put(map, DataTypeCategory.INTEGER,
+    private static Map<String, DatatypeCategory> buildDatatypeCategoryByXsdIri() {
+        Map<String, DatatypeCategory> datatypeCategoryByXsdIri = new HashMap<>();
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.STRING, "string");
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.BOOLEAN, "boolean");
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.INTEGER,
                 "integer", "int", "long", "short", "byte",
                 "positiveInteger", "nonNegativeInteger", "negativeInteger", "nonPositiveInteger",
                 "unsignedInt", "unsignedLong", "unsignedShort", "unsignedByte");
-        put(map, DataTypeCategory.DECIMAL, "decimal");
-        put(map, DataTypeCategory.FLOAT, "float", "double");
-        put(map, DataTypeCategory.DATETIME,
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.DECIMAL, "decimal");
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.FLOAT, "float", "double");
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.DATETIME,
                 "date", "time", "dateTime", "dateTimeStamp",
                 "gYear", "gMonth", "gDay", "gYearMonth", "gMonthDay",
                 "duration", "yearMonthDuration", "dayTimeDuration");
-        put(map, DataTypeCategory.BINARY, "hexBinary", "base64Binary");
-        put(map, DataTypeCategory.URI, "anyURI");
-        return map;
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.BINARY, "hexBinary", "base64Binary");
+        putDatatypeCategory(datatypeCategoryByXsdIri, DatatypeCategory.URI, "anyURI");
+        return datatypeCategoryByXsdIri;
     }
 
-    private static void put(Map<String, DataTypeCategory> map, DataTypeCategory category, String... localNames) {
-        for (String ln : localNames) map.put(XSD.NAMESPACE + ln, category);
+    private static void putDatatypeCategory(Map<String, DatatypeCategory> datatypeCategoryByXsdIri, DatatypeCategory category, String... localNames) {
+        for (String xsdLocalName : localNames) datatypeCategoryByXsdIri.put(XSD.NAMESPACE + xsdLocalName, category);
     }
 
     // ================= UTILITAIRES =================
 
-    private static IRI getFirstIri(Model model, Resource subject, IRI predicate) {
+    private static IRI firstIriObject(Model model, Resource subject, IRI predicate) {
         return model.filter(subject, predicate, null).objects().stream()
                 .filter(v -> v instanceof IRI).map(v -> (IRI) v).findFirst().orElse(null);
     }
 
-    private static Resource getFirstResource(Model model, Resource subject, IRI predicate) {
+    private static Resource firstResourceObject(Model model, Resource subject, IRI predicate) {
         return model.filter(subject, predicate, null).objects().stream()
                 .filter(v -> v instanceof Resource).map(v -> (Resource) v).findFirst().orElse(null);
     }
 
-    private static Optional<String> firstLabel(Model model, IRI subject) {
+    private static Optional<String> firstEnglishOrFrenchLabel(Model model, IRI subject) {
         return model.filter(subject, RDFS.LABEL, null).objects().stream()
                 .filter(v -> v instanceof Literal).map(v -> (Literal) v)
                 .filter(lit -> {
@@ -346,32 +346,27 @@ public final class OntologySchemaExtractor {
                 .map(Literal::getLabel).findFirst();
     }
 
-    private static String localName(String uri) {
-        if (uri.contains("#")) return uri.substring(uri.indexOf('#') + 1);
-        int lastSlash = uri.lastIndexOf('/');
-        return (lastSlash != -1) ? uri.substring(lastSlash + 1) : uri;
-    }
     // ================= CLASS HIERARCHY =================
 
     /**
      * Builds a map: class URI -> list of its direct superclass URIs (rdfs:subClassOf),
      * restricted to plain named classes (blank-node owl:Restriction objects are ignored).
      */
-    private static Map<String, List<String>> extractHierarchy(Model model, String namespacePrefix) {
-        Map<String, List<String>> hierarchy = new LinkedHashMap<>();
+    private static Map<String, List<String>> extractSuperclassIrisByClassIri(Model model, String normalizedNamespace) {
+        Map<String, List<String>> superclassIrisByClassIri = new LinkedHashMap<>();
 
-        for (Statement st : model.filter(null, RDFS.SUBCLASSOF, null)) {
-            if (!(st.getSubject() instanceof IRI subIri)) continue;
-            if (!(st.getObject() instanceof IRI superIri)) continue; // skips owl:Restriction blank nodes
+        for (Statement statement : model.filter(null, RDFS.SUBCLASSOF, null)) {
+            if (!(statement.getSubject() instanceof IRI classIri)) continue;
+            if (!(statement.getObject() instanceof IRI superclassIri)) continue; // skips owl:Restriction blank nodes
 
-            if (namespacePrefix != null && !subIri.stringValue().startsWith(namespacePrefix)) continue;
+            if (normalizedNamespace != null && !classIri.stringValue().startsWith(normalizedNamespace)) continue;
 
-            hierarchy.computeIfAbsent(subIri.stringValue(), k -> new ArrayList<>())
-                    .add(superIri.stringValue());
+            superclassIrisByClassIri.computeIfAbsent(classIri.stringValue(), k -> new ArrayList<>())
+                    .add(superclassIri.stringValue());
         }
 
-        return hierarchy;
+        return superclassIrisByClassIri;
     }
 
-    private record PropertyContextKey(IRI property, IRI domainClass) {}
+    private record PropertyAndDomainKey(IRI property, IRI domainClass) {}
 }

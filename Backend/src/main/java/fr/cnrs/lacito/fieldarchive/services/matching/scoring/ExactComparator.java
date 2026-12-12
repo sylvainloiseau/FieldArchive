@@ -8,12 +8,12 @@ import java.util.OptionalDouble;
 public class ExactComparator implements ValueComparator {
 
     @Override
-    public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        if (a.text() == null || b.text() == null) return OptionalDouble.empty();
-        boolean caseSensitive = ctx.concept() != null && ctx.concept().booleanOption("caseSensitive", false);
-        String va = caseSensitive ? a.text().trim() : StringSimilarity.normalize(a.text());
-        String vb = caseSensitive ? b.text().trim() : StringSimilarity.normalize(b.text());
-        if (va.isEmpty() || vb.isEmpty()) return OptionalDouble.empty();
-        return OptionalDouble.of(va.equals(vb) ? 1.0 : 0.0);
+    public OptionalDouble compare(ComparableValue valueA, ComparableValue valueB, ComparisonContext comparisonContext) {
+        if (valueA.text() == null || valueB.text() == null) return OptionalDouble.empty();
+        boolean caseSensitive = comparisonContext.concept() != null && comparisonContext.concept().booleanOption("caseSensitive", false);
+        String normalizedA = caseSensitive ? valueA.text().trim() : StringSimilarity.normalizeForMatching(valueA.text());
+        String normalizedB = caseSensitive ? valueB.text().trim() : StringSimilarity.normalizeForMatching(valueB.text());
+        if (normalizedA.isEmpty() || normalizedB.isEmpty()) return OptionalDouble.empty();
+        return OptionalDouble.of(normalizedA.equals(normalizedB) ? 1.0 : 0.0);
     }
 }

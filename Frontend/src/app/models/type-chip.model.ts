@@ -14,7 +14,8 @@ export interface TypeChip {
   iri: string;
   /** Only the INTERNAL chips are saved as the entity's types. */
   dataSourceKind: DataSourceKind;
-  dataSourceShortName: string;
+  /** The short name of the type's data source; null when unknown. */
+  dataSourceShortName: string | null;
   /** The namespace of the ontology catalog entry the type belongs to, or null (see ontologyNamespaceOfType). */
   ontologyNamespace: string | null;
 }

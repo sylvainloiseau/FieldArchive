@@ -180,7 +180,12 @@
 
                   <!-- Status -->
                   <td class="px-6 py-4">
-                    @if (project.isOpen) {
+                    @if (project.isUnreadable) {
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700"
+                            title="The project's store could not be read">
+                        Unreadable store
+                      </span>
+                    } @else if (project.isOpen) {
                       <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
                         <span class="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
                         Active
@@ -198,9 +203,9 @@
                     <div class="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
                         (click)="openProjectAndGoToEntitiesPage(project); $event.stopPropagation()"
-                        [disabled]="activeProject?.name === project.name || isProjectRequestRunning"
+                        [disabled]="activeProject?.name === project.name || project.isUnreadable || isProjectRequestRunning"
                         class="cursor-pointer flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                        [title]="activeProject?.name === project.name ? 'Project already open' : 'Open Project'">
+                        [title]="activeProject?.name === project.name ? 'Project already open' : project.isUnreadable ? 'The project\'s store could not be read' : 'Open Project'">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3l14 9-14 9V3z"/>
                         </svg>
@@ -512,7 +517,7 @@
         <div class="relative w-full">
           <input disabled [(ngModel)]="projectEditedInDetailPanel.iriPrefix" class="flex w-full text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3" type="text"/>
           <button
-            (click)="copyToClipboard(projectEditedInDetailPanel.iriPrefix)"
+            (click)="copyToClipboard(projectEditedInDetailPanel.iriPrefix ?? '')"
             class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -578,7 +583,7 @@
         @if (projectEditedInDetailPanel.name === projectAsLoadedInDetailPanel!.name) {
         <button
           (click)="openProjectAndGoToEntitiesPage(projectEditedInDetailPanel)"
-          [disabled]="activeProject?.name === projectAsLoadedInDetailPanel?.name || isProjectRequestRunning"
+          [disabled]="activeProject?.name === projectAsLoadedInDetailPanel?.name || projectAsLoadedInDetailPanel?.isUnreadable || isProjectRequestRunning"
           class="cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3l14 9-14 9V3z"/>

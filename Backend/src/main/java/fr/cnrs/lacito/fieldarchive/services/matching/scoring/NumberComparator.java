@@ -6,9 +6,9 @@ import java.util.OptionalDouble;
 public class NumberComparator implements ValueComparator {
 
     @Override
-    public OptionalDouble compare(ComparableValue a, ComparableValue b, ComparisonContext ctx) {
-        if (a.number() == null || b.number() == null) return OptionalDouble.empty();
-        double tolerance = ctx.concept() != null ? ctx.concept().numberOption("tolerance", 0) : 0;
-        return OptionalDouble.of(Math.abs(a.number() - b.number()) <= tolerance ? 1.0 : 0.0);
+    public OptionalDouble compare(ComparableValue valueA, ComparableValue valueB, ComparisonContext comparisonContext) {
+        if (valueA.number() == null || valueB.number() == null) return OptionalDouble.empty();
+        double tolerance = comparisonContext.concept() != null ? comparisonContext.concept().numberOption("tolerance", 0) : 0;
+        return OptionalDouble.of(Math.abs(valueA.number() - valueB.number()) <= tolerance ? 1.0 : 0.0);
     }
 }

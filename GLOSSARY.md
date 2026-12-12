@@ -54,13 +54,16 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   (`<prefix>/<type>/<uuid>`), and so is the default *base IRI* of an external data source.
 - **Project property graph** — the named graph of a project that describes the project
   itself: its name (`rdfs:label`), description, creation and modification dates and *project
-  prefix*. Graph IRI: `http://cnrs.lacito/app#/projects#<name>/metadata`.
+  prefix*. Graph IRI: `http://cnrs.lacito/app#/projects#<name>/metadata`. The modification date
+  is that of the last change of the project's data or of its name or description; opening the
+  project does not change it.
 - **Metadata graph** — the named graph that describes the content of the project: the
   descriptor of each *data source* (short name, graph, kind, editability, path, *importer*,
   *importer options*, *base IRI*, last synchronisation, *last import*) and the declared
   ontology namespaces. Graph IRI: `http://cnrs.lacito/app#/context/metadata`. Not to be
   confused with the *project property graph*.
-- **Application configuration directory** (data directory, `FIELD_ARCHIVE_DATA`) — the
+- **Application configuration directory** (data directory, `FIELD_ARCHIVE_DATA`, code:
+  `ApplicationConfigurationDirectory`) — the
   per-user directory where FieldArchive keeps its data, at the standard location of the
   operating system for application data (`~/Library/Application Support/…` on macOS,
   `%APPDATA%\…` on Windows, `~/.config/…` on Linux). It contains `projects/` (one directory
@@ -70,13 +73,18 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Project directory** — `projects/<name>/` in the *application configuration directory*:
   the triple store (`store/`), the *matching links* (`data_matching.json`), the *matching
   configuration* (`matching-configuration.json`, when it differs from the default) and the
-  *question history* (`natural_language_query_history.json`).
-- **Backup** — a zip of a project, made and restored from the *Projects* page: the
+  *question history* (`natural_language_query_history.json`). These three files are the
+  *backed-up project files* (code: `BackedUpProjectFile`): a backup carries them as they are.
+- **Backup** (code: `BackupService`) — a zip of a project, made and restored from the *Projects* page: the
   *internal data source*, both metadata graphs and the `owl:sameAs` graph of the data
   matching as TriG, plus the matching links and configuration and the question history.
   External data sources and RiC-O are not in a backup: after a restore, the external sources
   must be *re-synchronised* (until then their matching links show as *orphaned*).
-- **Internal export** — the *internal data source* alone, as a Turtle file.
+- **Internal export** (code: `InternalDataSourceTurtleService`) — the *internal data source* alone, as a
+  Turtle file.
+
+- **Open project** (code: `ProjectContext`) — the single project whose store is open; every
+  service works on it, and a request without one is refused (`requireOpenProjectName`).
 
 ## Data sources
 
@@ -102,6 +110,14 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Editable** — the property of a data source whose triples can be changed in the
   application: the internal data source is editable, external data sources are not.
   Likewise, an *entity* is editable when it has at least one triple in the internal source.
+
+- **Data source descriptor** — the subject `app:/datasource/<shortName>` of the *metadata graph*
+  that describes a data source: short name, display name, kind, graph, path, importer… (code:
+  `dataSourceDescriptorIri`, `internalDataSourceDescriptor`, `DataSourceDescriptorReader`).
+- **Data source kind** — internal or external (`DataSourceKind`), stored as the literal
+  `app:sourceType` "internal" / "external". Not a *type*.
+- **Internal graph / data source graph** — the named graph of the internal data source, of one data
+  source (`urn:datasource:<shortName>`); in the code `internalGraph`, `dataSourceGraphCtx(shortName)`.
 
 ## Importers
 
@@ -148,6 +164,14 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   could not interpret); the import still succeeds. Shown after the import and in *Last
   import*.
 
+- **Stored importer value / importer resolution** — the raw `app:sourceTool` literal of a source,
+  and what it resolves to: *Sync with an RDF file*, a loaded plugin, or a *missing plugin*
+  (`storedImporterValue`, `ImporterResolution`, `ImporterResolutionStatus`).
+- **Plugin unit** — one jar, or one subdirectory of jars, of a plugin directory: it gets its own
+  class loader (`ImporterPluginScanner.loadPluginUnit`).
+- **Import parameters** (code: `ImportParameters`) — what one (re-)import uses: importer, importer
+  options, base IRI, path or uploaded file; each one left out means "as recorded for the source".
+
 ## Ontologies
 
 - **Ontology** (vocabulary) — a set of types (classes) and properties identified by a
@@ -178,6 +202,21 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   *Create* makes for a value.
 - **Object property / data property** — a property whose values are entities (IRIs) or
   literals (text, dates…).
+
+- **RiC-O graph** — the named graph holding the RiC-O ontology file in every project
+  (`NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI`, `RicoOntologyGraphService`). The file is parsed once for
+  the whole application (`RicoOntologyModel`), and read from there by the RiC-O graph, the RiC-O
+  schema and the RiC-O digest.
+- **Namespace key / normalized namespace** — a namespace as written in `configuration.json` (with or
+  without its trailing `#` / `/`), and the same without it, the form in which namespaces are compared
+  (`namespaceKey`, `IriNames.normalizedNamespaceOf`, `IriNames.withoutTrailingSeparator`).
+- **Local name** — the part of an IRI after its separator: the last `#`, else the last `/`
+  (`IriNames.localNameOf`; `namespaceWithSeparatorOf` gives the rest).
+- **Standard prefixes** — `rdf`, `rdfs`, `owl`, `xsd`, `dcterms`, `skos`, `foaf`, `rico`: the
+  CURIE prefixes every reader knows (`RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX`); each reader
+  adds its own (the configured ontologies, the data's namespaces, a configuration file's prefixes).
+- **Property definition** (code: `OntologyPropertyDto`) — the definition of a property for one of its
+  domains, read from an ontology file: kind, range types or datatype, cardinality.
 
 ## Ontology parameters
 
@@ -210,9 +249,11 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   sources at once; the editor shows them merged.
 - **Type** — a class given to an entity with `rdf:type`. An entity may have several types,
   at most one per ontology. *Not typed* entities have none.
-- **Name** (display name) — the label of an entity, read from `rico:name`, `rdfs:label`,
-  `dcterms:title` or `foaf:name`, in that order; shown in lists, the editor header and the
-  entity choices.
+- **Name** — the label of an entity, read from `rico:name`, `rdfs:label`, `dcterms:title` or
+  `foaf:name`, in that order (code: `NAME_PREDICATES`); shown in the editor header and the entity
+  choices.
+- **Display name** (code: `displayNameOf`) — the *name*, else any literal that is not a date, else
+  the IRI: what lists show.
 - **Internal / external value** — a value stored in the internal data source (editable) or
   in an external one (read-only, with the *source badge* of its source).
 - **Source badge** — the small label next to a value or a type naming the data source it
@@ -226,7 +267,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   its types.
 - **Bookkeeping triples** — dates maintained by the application whatever the way of writing
   (editor, SPARQL update, question): `dcterms:created` and `dcterms:modified` on internal
-  entities, and the modification date of the internal data source.
+  entities, and the modification date of the internal data source and of the project. An
+  entity is *created* when it first gets statements in the internal graph, typed or not. Every
+  date the application writes is an `xsd:dateTime` in UTC (`InternalDataBookkeeping.nowLiteral()`).
 - **File link** — a property value holding the path of a local file (recording, image,
   PDF…), which can be previewed in the *File viewer*.
 - **Displayed entity** — the entity currently shown in the *entity editor*.
@@ -269,7 +312,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   that denote the same entity (e.g. the same speaker in a lameta project and in another
   catalogue). The result is written as `owl:sameAs` triples, so that queries can follow
   an entity across sources.
-- **Source pair** — two data sources compared by a *matching run*; the *Data matching* page
+- **Source pair** (code: `SourcePair`, `sourcePairKey`) — two data sources compared by a *matching run*; the *Data matching* page
   lists them with their counts of links. A pair is *stale* when one of its sources changed
   after its last run.
 - **Matching run** — the automatic comparison of the entities of a source pair, producing
@@ -300,19 +343,40 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   date, number, linked entity (compared through its name or date), or automatic
   (chosen from the kind of values).
 
+- **Same-as graph** (code: `NamedGraphs.SAME_AS_GRAPH_IRI`, `SameAsGraphWriter`) — the named graph of
+  the `owl:sameAs` triples derived from the matching links; rewritten after every change.
+- **Matching file** (code: `MatchingFile`, `MatchingFileStore`) — `data_matching.json`: the links,
+  the last run of each source pair, the date of the last revoked decision.
+- **Entity node / node snapshot** (code: `EntityNode`, `EntityNodeDto`) — an IRI in one data source;
+  its name and types as recorded in a link.
+- **Entity profile** (code: `EntityProfile`) — an entity as the matching reads it in one data source:
+  types, name, values of the compared predicates.
+- **Comparable value** (code: `ComparableValue`) — a value of a concept made comparable: text, date
+  interval, number, or linked entity.
+- **Candidate pair / blocking key** — two entity profiles to score under a type group; a key shared
+  by the profiles worth comparing (`CandidatePair`, `BlockingIndex`).
+- **Exclusion** (code: `ExclusionReason`) — why a candidate pair is not proposed: identical IRI,
+  rejected, or an invariant it would break.
+- **Inference path / reconciliation** — the confirmed links and identical IRIs joining the two nodes
+  of an *inferred* link; the maintenance of the inferred links after a change
+  (`MatchClusters.shortestPath`, `MatchReconciler`).
+- **Compiled matching configuration** (code: `CompiledMatchingConfiguration`) — the matching
+  configuration with CURIEs expanded and defaults applied, used by the algorithm.
+
 ## Questions in natural language
 
 - **Question** — a request in plain language typed in the header field (or the question
   dialog), translated into a SPARQL query or update by an *agent*. Nothing runs until the
   user confirms; an update can only write in the internal data source.
-- **Agent** — the translator chosen in the question dialog: Claude, OpenAI, a local model
+- **Agent** (code: `Agent`, `LlmAgent`, `ClaudeAgent`, `OpenAiAgent`, `LocalModelAgent`,
+  `BuiltinAgent`) — the translator chosen in the question dialog: Claude, OpenAI, a local model
   (Ollama), or the built-in pattern-based translator (no AI), which also reuses past
   questions of the same shape.
-- **Proposal** — the agent's answer: the query, an explanation and the entities it looked
+- **Proposal** (code: `QuestionProposalDto`, made by `QuestionTranslationService`) — the agent's answer: the query, an explanation and the entities it looked
   up; it can be run, applied, or opened in the SPARQL page.
 - **Clarification** — a question the agent asks back when the request is ambiguous (which
   entity, which encoding).
-- **Question history** — the questions run successfully in the project, used for the
+- **Question history** (code: `QuestionHistoryService`) — the questions run successfully in the project, used for the
   autocomplete of the header field and as examples for the agents.
 - **Question field** — the field of the header where a question is typed (Ctrl/⌘+K), with
   the recent questions as suggestions.
@@ -321,6 +385,21 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   question it comes from (`QuestionContext`) so that its first run is recorded in the history.
 - **Agent status** (code: `AgentStatus`) — whether an agent can be used now, and why not (no
   API key, local model not running…); the source of its API key.
+
+- **Namespace prefixes** (code: `NamespacePrefixes`, `namespaceByPrefix`) — the CURIE prefix →
+  namespace map used to write the prompts, CURIEs and SPARQL `PREFIX` declarations.
+- **New-entity placeholder** — `<urn:fieldarchive:new:N>`, written by an agent for an entity to
+  create and replaced by a minted IRI (`NEW_ENTITY_PLACEHOLDER_PREFIX`).
+- **Agent turn / tool call / agent tools** — one answer of an LLM agent (tool calls, a final answer,
+  a refusal or a truncation); the read-only tools it may call, such as `search_entities`
+  (`AgentTurn`, `ToolCall`, `AgentTools`).
+- **Usage profile** (code: `UsageProfileService`) — how the project's data records things, per type:
+  predicates, counts, kinds of values, recurring values. The only way an agent knows the ontologies
+  other than RiC-O.
+- **RiC-O digest** (code: `RicoDigestService`) — the condensed text of RiC-O given to the agents and
+  searched by `search_ontology`.
+- **History example** — a *question history* entry given to an agent as a worked example
+  (`selectExampleEntries`).
 
 ## Pages
 
@@ -386,3 +465,48 @@ follow the kind of screen they are:
 | Dialog (opened with `MatDialog`) | ends with `-dialog` / `DialogComponent`, named after the dialog above | `type-selector-dialog`, `PropertySelectorDialogComponent` |
 | Part of a page | no suffix, or one saying what it is (`-list`, `-panel`, `-editor`, `-input`, `-badge`) | `entity-list`, `matching-review-panel`, `type-group-editor` |
 | Both a page and a dialog | no suffix | `file-viewer` |
+
+### Backend
+
+The backend follows the same principle (plan: `.claude/plans/backend-naming.md`). Classes:
+
+| Kind | Rule |
+|---|---|
+| REST controller | `<Area>Controller`, named after its root path (`/projects` → `ProjectController`) |
+| Spring service doing RDF4J or file work | `<Concept>Service`, named after a concept of this glossary |
+| Class reading and writing one project file | `<content of the file>Store` (`ApiKeyStore`) |
+| Stateless helper | a noun saying what it does: `…Loader`, `…Writer`, `…Validator`, `…Extractor`, `…Resolver`, `…Builder` |
+| Response / request body | `…Dto` / `…Request`, see *HTTP contract* in `CLAUDE.md` |
+| Nested record or enum | named after its concept, never `Result`, `Info`, `Data`, `Ctx`, or a bare `Kind` / `Status` |
+| Exception | `…Exception`, in the package `exception` |
+| Prefixes | no `Rdf`, `Nl`, `Builtin` prefix unless it tells two classes of one concept apart (`RdfFileImporter` / `PluginImporter`) |
+
+Variables, fields and parameters are named after what they hold:
+
+| What it holds | Name | Never |
+|---|---|---|
+| An IRI as a string | `…Iri` (`typeIri`), `…Iris` for a collection | `uri`, `url`, `key`, `type` |
+| A named graph (RDF4J `IRI`) | `…Graph` (`internalGraph`, `metadataGraph`); helpers returning one end with `Ctx()` (`projectPropertyGraphCtx`) | `ctx` for a variable |
+| The subject describing a data source in the metadata graph | `…Descriptor` (`internalDataSourceDescriptor`) | `ds` |
+| A data source's short name | `dataSourceShortName` (`…A` / `…B` for the two sides of a source pair) | `dataSource`, `source`, `name` |
+| A project's name | `projectName` | `project`, `name` |
+| Internal / external | `dataSourceKind` (`DataSourceKind`); the stored literal `storedKind` | `type` |
+| An entity's *name* | `name`; with its fallbacks (*display name*) `displayName` | `label`, which is kept for `rdfs:label` and for labels shown in the UI |
+| A namespace | `namespace`; without its trailing `#` / `/` `normalizedNamespace`; as written in `configuration.json` `namespaceKey` | `prefix` |
+| A CURIE prefix → namespace map | `namespaceByPrefix` | `prefixes` |
+| A project's IRI prefix | `iriPrefix` | `prefix` alone |
+| A map | `<value>By<key>` (`graphIriByDataSourceShortName`) | `byName`, `cache`, `map` |
+| A number of things | `…Count` | a plural noun (`subjects`) |
+| A boolean | `is…`, `has…`, `are…`, `was…`, `can…` | a noun (`iri`, `plugin`, `local`) |
+| A duration | with its unit (`…Seconds`, `…InMilliseconds`) | `started`, `deadline` alone |
+| An agent | `agentId` | `provider` |
+| Constants | `UPPER_SNAKE_CASE`: `JSON_MAPPER`, `VALUE_FACTORY`, `LOGGER` | `JSON`, `vf`, `log` |
+| Connections, statements, loop variables | `connection`, `statement`, the element's name (`link`, `profile`) | one letter, except `i` / `j` indexes and one-line lambdas |
+
+One word, one meaning: `ctx` is not used for variables (it meant a named graph, a domain class,
+a comparison context and a request context); `prefix` is a CURIE prefix only; `type` is an
+`rdf:type` class only; `key` is a composed map key only (`sourcePairKey`), never an IRI, a UUID
+or a concept name. Methods: `get…` for one thing that must exist, `find…` for one that may not,
+`list…` for a collection, `…Of(x)` for a derived value, `to…` for a conversion, `require…` /
+`validate…` for checks that throw, `on<Event>` for event listeners; an overload only for the same
+operation on two representations of the same input.
