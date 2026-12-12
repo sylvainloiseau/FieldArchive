@@ -7,7 +7,7 @@ import {FileViewerComponent} from './components/file-viewer/file-viewer.componen
 import { DataMatchingPageComponent } from './components/data-matching/data-matching-page.component';
 import { MatchingSettingsPageComponent } from './components/matching-settings/matching-settings-page.component';
 
-export const routes: Route[] = [
+export const appRoutes: Route[] = [
   {
     path: '',
     redirectTo: '/projects',

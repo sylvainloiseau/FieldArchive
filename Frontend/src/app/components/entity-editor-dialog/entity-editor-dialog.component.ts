@@ -306,7 +306,7 @@ export class EntityEditorDialogComponent implements OnInit {
           { label: 'Value', value: valueToDelete?.linkedEntityName || valueText }
         ],
         confirmLabel: 'Delete',
-        warn: true
+        isDestructive: true
       } as ConfirmDialogData
     });
 
@@ -858,10 +858,10 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         message: 'Its statements in the internal data source are deleted. This cannot be undone.',
         details: [
           { label: 'Name', value: deletedEntityName },
-          { label: 'IRI', value: this.displayedEntity.iri, mono: true }
+          { label: 'IRI', value: this.displayedEntity.iri, isMonospace: true }
         ],
         confirmLabel: 'Delete',
-        warn: true
+        isDestructive: true
       } as ConfirmDialogData
     });
 

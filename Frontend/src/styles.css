@@ -1,4 +1,4 @@
-/* You can add global styles to this file, and also import other style files */
+/* Global styles: Tailwind, the animations, the snackbar colours and the few global classes below. */
 @import "tailwindcss";
 
 /* Animations, declared once as Tailwind theme variables: each gives an animate-<name> utility. */

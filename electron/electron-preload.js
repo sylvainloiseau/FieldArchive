@@ -21,17 +21,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
-  // ✅ NEW FEATURE
-  selectFile: () => ipcRenderer.invoke('select-file'),
+  // File chooser; resolves to the absolute path, or null when cancelled.
+  chooseFilePath: () => ipcRenderer.invoke('choose-file-path'),
 
   // Directory chooser; resolves to the absolute path, or null when cancelled.
-  selectDirectory: () => ipcRenderer.invoke('select-directory'),
+  chooseDirectoryPath: () => ipcRenderer.invoke('choose-directory-path'),
 
   // Shows a directory in the OS file manager; resolves to '' on success, else an error message.
-  openDirectory: (dirPath) => ipcRenderer.invoke('open-directory', dirPath),
+  showDirectoryInFileManager: (directoryPath) => ipcRenderer.invoke('show-directory-in-file-manager', directoryPath),
   
-  // Save dialog for an export; fileType is { name, extensions } (e.g. { name: 'Zip archive', extensions: ['zip'] }).
-  saveFile: (data, suggestedName, fileType) => ipcRenderer.invoke('save-file', data, suggestedName, fileType),
+  // Save dialog for an export; savedFileType is { name, extensions } (e.g. { name: 'Zip archive', extensions: ['zip'] }).
+  saveFile: (fileBytes, suggestedFileName, savedFileType) => ipcRenderer.invoke('save-file', fileBytes, suggestedFileName, savedFileType),
 
   // Absolute path of a File chosen through an <input type="file"> in the renderer.
   // Replaces the removed File.path augmentation; must live here because the renderer

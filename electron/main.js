@@ -158,7 +158,7 @@ function createWindow() {
 // 5. IPC - FILE SELECTION
 // ─────────────────────────────────────────────
 
-ipcMain.handle('select-file', async () => {
+ipcMain.handle('choose-file-path', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
   });
@@ -171,7 +171,7 @@ ipcMain.handle('select-file', async () => {
 });
 
 // Directory chooser (importer plugins reading a project folder, e.g. lameta)
-ipcMain.handle('select-directory', async () => {
+ipcMain.handle('choose-directory-path', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openDirectory'],
   });
@@ -184,11 +184,11 @@ ipcMain.handle('select-directory', async () => {
 });
 
 // Shows a directory in the OS file manager (the importer plugin directory). Directories only.
-ipcMain.handle('open-directory', async (event, dirPath) => {
-  if (typeof dirPath !== 'string' || !fs.existsSync(dirPath) || !fs.statSync(dirPath).isDirectory()) {
-    return 'Not a directory: ' + dirPath;
+ipcMain.handle('show-directory-in-file-manager', async (event, directoryPath) => {
+  if (typeof directoryPath !== 'string' || !fs.existsSync(directoryPath) || !fs.statSync(directoryPath).isDirectory()) {
+    return 'Not a directory: ' + directoryPath;
   }
-  return shell.openPath(dirPath); // '' on success, else an error message
+  return shell.openPath(directoryPath); // '' on success, else an error message
 });
 
 // ─────────────────────────────────────────────
@@ -204,24 +204,24 @@ function saveDialogFiltersOf(fileType) {
   return isValidFileType ? [{ name: fileType.name, extensions: fileType.extensions }] : [];
 }
 
-ipcMain.handle('save-file', async (event, data, suggestedName, fileType) => {
+ipcMain.handle('save-file', async (event, fileBytes, suggestedFileName, savedFileType) => {
   const win = BrowserWindow.fromWebContents(event.sender);
 
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
-    defaultPath: suggestedName,
-    filters: saveDialogFiltersOf(fileType),
+    defaultPath: suggestedFileName,
+    filters: saveDialogFiltersOf(savedFileType),
   });
 
   if (canceled || !filePath) {
-    return { success: false, canceled: true };
+    return { wasSaved: false, wasCancelled: true };
   }
 
   try {
     const fs = require('fs');
-    fs.writeFileSync(filePath, Buffer.from(data));
-    return { success: true, filePath };
+    fs.writeFileSync(filePath, Buffer.from(fileBytes));
+    return { wasSaved: true, filePath };
   } catch (err) {
-    return { success: false, error: err.message };
+    return { wasSaved: false, errorMessage: err.message };
   }
 });
 

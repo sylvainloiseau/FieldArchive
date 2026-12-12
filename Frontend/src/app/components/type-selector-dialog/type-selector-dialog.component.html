@@ -15,7 +15,7 @@
           [ngClass]="typeChip.dataSourceKind === 'EXTERNAL' ? 'opacity-70' : ''"
         >
           {{ typeChip.label }}
-          <app-source-badge *ngIf="typeChip.dataSourceKind === 'EXTERNAL'" class="ml-1" dataSourceKind="EXTERNAL" [name]="typeChip.dataSourceShortName"></app-source-badge>
+          <app-source-badge *ngIf="typeChip.dataSourceKind === 'EXTERNAL'" class="ml-1" dataSourceKind="EXTERNAL" [dataSourceShortName]="typeChip.dataSourceShortName"></app-source-badge>
           <button
             *ngIf="typeChip.dataSourceKind !== 'EXTERNAL'"
             matChipRemove [attr.aria-label]="'remove ' + typeChip.label"

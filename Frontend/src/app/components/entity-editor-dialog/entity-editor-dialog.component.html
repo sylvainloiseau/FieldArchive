@@ -47,7 +47,7 @@
       class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-gray-200 hover:bg-blue-50 transition-colors"
     >
       <span class="text-blue-700">{{ sameAsEntity.label || sameAsEntity.iri }}</span>
-      <app-source-badge *ngFor="let sameAsDataSourceShortName of sameAsEntity.dataSourceShortNames" dataSourceKind="EXTERNAL" [name]="sameAsDataSourceShortName"></app-source-badge>
+      <app-source-badge *ngFor="let sameAsDataSourceShortName of sameAsEntity.dataSourceShortNames" dataSourceKind="EXTERNAL" [dataSourceShortName]="sameAsDataSourceShortName"></app-source-badge>
     </button>
   </div>
 
@@ -61,7 +61,7 @@
         [ngClass]="typeChip.dataSourceKind !== 'INTERNAL' ? 'opacity-70' : ''"
       >
         {{ typeChip.label }}
-        <app-source-badge *ngIf="typeChip.dataSourceKind !== 'INTERNAL'" class="ml-1" [dataSourceKind]="typeChip.dataSourceKind" [name]="typeChip.dataSourceShortName"></app-source-badge>
+        <app-source-badge *ngIf="typeChip.dataSourceKind !== 'INTERNAL'" class="ml-1" [dataSourceKind]="typeChip.dataSourceKind" [dataSourceShortName]="typeChip.dataSourceShortName"></app-source-badge>
         <button *ngIf="typeChip.dataSourceKind === 'INTERNAL'" (click)="removeInternalType(typeChip.iri)" matChipRemove [attr.aria-label]="'remove ' + typeChip.label">×</button>
       </mat-chip>
     </mat-chip-set>
@@ -219,7 +219,7 @@
         [ngClass]="propertyValue.linkedEntityName ? '' : 'italic text-gray-500'"
         [title]="propertyValue.value"
       >{{ propertyValue.linkedEntityName || propertyValue.value }}</a>
-      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [name]="propertyValue.dataSourceShortName"></app-source-badge>
+      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [dataSourceShortName]="propertyValue.dataSourceShortName"></app-source-badge>
       <span class="flex-1"></span>
       <button
         *ngIf="propertyValue.dataSourceKind === 'INTERNAL'"
@@ -275,7 +275,7 @@
           aria-label="Delete"
         >×</button>
       </ng-container>
-      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [name]="propertyValue.dataSourceShortName"></app-source-badge>
+      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [dataSourceShortName]="propertyValue.dataSourceShortName"></app-source-badge>
     </div>
 
   </ng-container>

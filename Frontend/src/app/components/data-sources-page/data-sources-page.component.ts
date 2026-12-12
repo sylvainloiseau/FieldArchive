@@ -234,13 +234,13 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       this.showSnackbar('The plugin directory is unknown (FIELD_ARCHIVE_DATA is not set).', 'error');
       return;
     }
-    const open = window.electronAPI?.openDirectory;
-    if (!open) {
+    const showDirectoryInFileManager = window.electronAPI?.showDirectoryInFileManager;
+    if (!showDirectoryInFileManager) {
       this.copyToClipboard(dir);
       this.showSnackbar(`Plugin directory (copied): ${dir}`, 'info');
       return;
     }
-    const error = await open(dir);
+    const error = await showDirectoryInFileManager(dir);
     if (error) this.showSnackbar(error, 'error');
   }
 
@@ -278,14 +278,14 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
 
   /** Picks the path a plugin reads (Electron dialogs); when editing, offers to import it right away. */
   async chooseSourceLocationWithElectron(kind: 'file' | 'directory'): Promise<void> {
-    const api = window.electronAPI;
-    const path = kind === 'directory' ? await api?.selectDirectory?.() : await api?.selectFile();
-    if (!path) return;
-    this.dataSourceForm.patchValue({ sourceLocation: path });
+    const electronBridge = window.electronAPI;
+    const chosenPath = kind === 'directory' ? await electronBridge?.chooseDirectoryPath?.() : await electronBridge?.chooseFilePath();
+    if (!chosenPath) return;
+    this.dataSourceForm.patchValue({ sourceLocation: chosenPath });
     const source = this.editedExternalDataSource();
     if (source) {
-      this.confirmReimport(source, path).subscribe(isConfirmed => {
-        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
+      this.confirmReimport(source, chosenPath).subscribe(isConfirmed => {
+        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, chosenPath, this.importerSettingsFromForm());
       });
     }
   }
@@ -584,10 +584,10 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       message: 'Its named graph and all its data are deleted.',
       details: [
         { label: 'Name', value: dataSource.displayName },
-        { label: 'Graph', value: dataSource.graphIri, mono: true }
+        { label: 'Graph', value: dataSource.graphIri, isMonospace: true }
       ],
       confirmLabel: 'Delete',
-      warn: true
+      isDestructive: true
     }).subscribe(isConfirmed => {
       if (!isConfirmed) return;
       this.dataSourceHttpService.deleteDataSource(dataSource.shortName)
@@ -747,7 +747,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       message: 'Its current data will be replaced.',
       details: [
         { label: 'Data source', value: dataSource.displayName },
-        { label: 'Read from', value: readFrom, mono: true }
+        { label: 'Read from', value: readFrom, isMonospace: true }
       ],
       confirmLabel: 'Re-import'
     });

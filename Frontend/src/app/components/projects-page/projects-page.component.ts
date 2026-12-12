@@ -145,10 +145,10 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     const buffer = await blob.arrayBuffer();
     const result = await window.electronAPI!.saveFile!(new Uint8Array(buffer), filename, fileType);
 
-    if (!result.success) {
-      if (!result.canceled) {
-        console.error('Save failed:', result.error);
-        this.showSnackbar('The file could not be saved: ' + (result.error ?? 'unknown error'), 'error');
+    if (!result.wasSaved) {
+      if (!result.wasCancelled) {
+        console.error('Save failed:', result.errorMessage);
+        this.showSnackbar('The file could not be saved: ' + (result.errorMessage ?? 'unknown error'), 'error');
       }
       return;
     }
@@ -312,7 +312,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       message: 'The project and all its data sources are deleted from the disk.',
       details: [{ label: 'Project', value: projectName }],
       confirmLabel: 'Delete',
-      warn: true
+      isDestructive: true
     };
     this.matDialog.open(ConfirmDialogComponent, { width: '460px', data: confirmDialogData })
       .afterClosed().subscribe(isConfirmed => {

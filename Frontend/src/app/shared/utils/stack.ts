@@ -1,38 +1,38 @@
 export class Stack<T> {
-  private items: T[] = [];
+  private itemsFromBottomToTop: T[] = [];
 
   // Add element (push)
   push(element: T): void {
-    this.items.push(element);
+    this.itemsFromBottomToTop.push(element);
   }
 
   // Remove top element (pop)
   pop(): T | undefined {
-    return this.items.pop();
+    return this.itemsFromBottomToTop.pop();
   }
 
   // View top element without removing
   peek(): T | undefined {
-    return this.items[this.items.length - 1];
+    return this.itemsFromBottomToTop[this.itemsFromBottomToTop.length - 1];
   }
 
   // Check if empty
   isEmpty(): boolean {
-    return this.items.length === 0;
+    return this.itemsFromBottomToTop.length === 0;
   }
 
   // Get size
   size(): number {
-    return this.items.length;
+    return this.itemsFromBottomToTop.length;
   }
 
   // Clear stack
   clear(): void {
-    this.items = [];
+    this.itemsFromBottomToTop = [];
   }
 
   // Optional: print/debug
   toString(): string {
-    return this.items.toString();
+    return this.itemsFromBottomToTop.toString();
   }
 }
