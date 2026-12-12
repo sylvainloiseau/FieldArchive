@@ -11,11 +11,9 @@ public class ImportResultDto {
     public String targetGraphIri;
     public long importedTripleCount;
     public OffsetDateTime importedAt;
-    /** A remark on the import as a whole (the files a backup restore could not restore), else null. */
-    public String message;
     /** The importer used (a plugin name or "rdf-file"). */
     public String importerId;
-    /** Warnings logged by the importer during the import. */
+    /** Warnings logged by the importer during the import; for a backup restore, the files it could not restore. */
     public List<String> warnings = List.of();
 
     public static ImportResultDto successful(long importedTripleCount) {

@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.PairComparisonOutcome;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
@@ -50,6 +52,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class MatchingService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(MatchingService.class);
 
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
@@ -103,7 +107,7 @@ public class MatchingService {
             if (reconciliation.isMatchingFileChanged()) matchingFileStore.writeMatchingFile(projectName, matchingFile);
             sameAsGraphWriter.rewriteSameAsGraph(clusters);
         } catch (RuntimeException failure) {
-            System.err.println("WARNING: could not synchronise the data matching links: " + failure.getMessage());
+            LOGGER.warn("Could not synchronise the data matching links", failure);
         } finally {
             matchingFileLock.unlock();
         }

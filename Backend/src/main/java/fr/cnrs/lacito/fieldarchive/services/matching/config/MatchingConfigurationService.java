@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.config;
 
+import fr.cnrs.lacito.fieldarchive.utils.BackedUpProjectFile;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.ConfigurationOrigin;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
@@ -17,7 +18,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.Objects;
 
@@ -27,7 +27,7 @@ import java.util.Objects;
  * time changes, so a hand edit is picked up without a restart.
  */
 @Service
-public class MatchingConfigurationService {
+public class MatchingConfigurationService implements BackedUpProjectFile {
 
     public static final String FILE_NAME = "matching-configuration.json";
     public static final String DEFAULT_RESOURCE = "matching/default-matching-configuration.json";
@@ -62,6 +62,27 @@ public class MatchingConfigurationService {
 
     public Path configurationFileOf(String projectName) {
         return applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(FILE_NAME);
+    }
+
+    // =========================
+    //  Backups
+    // =========================
+
+    @Override
+    public String fileName() {
+        return FILE_NAME;
+    }
+
+    @Override
+    public synchronized byte[] rawBytesOrNull(String projectName) throws IOException {
+        Path configurationFile = configurationFileOf(projectName);
+        return Files.exists(configurationFile) ? Files.readAllBytes(configurationFile) : null;
+    }
+
+    @Override
+    public synchronized void restoreFromBackup(String projectName, byte[] fileBytes) throws IOException {
+        BackedUpProjectFile.writeAtomically(configurationFileOf(projectName), fileBytes);
+        cachedProjectName = null; // read again at the next use
     }
 
     /** PROJECT when the project has its own file, else DEFAULT. */
@@ -135,10 +156,7 @@ public class MatchingConfigurationService {
         }
         Path configurationFile = configurationFileOf(requireOpenProjectName());
         try {
-            Files.createDirectories(configurationFile.getParent());
-            Path temporaryFile = configurationFile.resolveSibling(FILE_NAME + ".tmp");
-            Files.writeString(temporaryFile, MatchingConfigurationWriter.toFileJson(fullFormDto), StandardCharsets.UTF_8);
-            Files.move(temporaryFile, configurationFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            BackedUpProjectFile.writeAtomically(configurationFile, MatchingConfigurationWriter.toFileJson(fullFormDto).getBytes(StandardCharsets.UTF_8));
         } catch (IOException unwritable) {
             throw new IllegalStateException("Cannot write " + configurationFile + ": " + unwritable.getMessage(), unwritable);
         }

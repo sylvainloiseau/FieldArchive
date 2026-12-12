@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
@@ -37,6 +39,8 @@ import java.util.*;
 @Component
 public class AgentPromptBuilder {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(AgentPromptBuilder.class);
+
     private final RicoDigestService ricoDigestService;
     private final UsageProfileService usageProfileService;
     private final QuestionHistoryService questionHistoryService;
@@ -44,12 +48,14 @@ public class AgentPromptBuilder {
     private final DataSourceService dataSourceService;
     private final ProjectService projectService;
     private final RdfEntityService rdfEntityService;
-    private final int sampleEntitiesProperty;
+    /** The number of main types shown with their fullest entity in the prompt (0: no real record is sent). */
+    private final int sampleEntityTypeCount;
 
     public AgentPromptBuilder(RicoDigestService ricoDigestService, UsageProfileService usageProfileService, QuestionHistoryService questionHistoryService,
                            OntologyService ontologyService, DataSourceService dataSourceService, ProjectService projectService,
                            RdfEntityService rdfEntityService,
-                           @Value("${fieldarchive.nlquery.sample-entities:1}") int sampleEntitiesProperty) {
+                           @Value("${fieldarchive.nlquery.sample-entity-types:-1}") int sampleEntityTypesProperty,
+                           @Value("${fieldarchive.nlquery.sample-entities:1}") int formerSampleEntitiesProperty) {
         this.ricoDigestService = ricoDigestService;
         this.usageProfileService = usageProfileService;
         this.questionHistoryService = questionHistoryService;
@@ -57,7 +63,8 @@ public class AgentPromptBuilder {
         this.dataSourceService = dataSourceService;
         this.projectService = projectService;
         this.rdfEntityService = rdfEntityService;
-        this.sampleEntitiesProperty = sampleEntitiesProperty;
+        // the former property was a switch: 0 = none, anything else = 5 types
+        this.sampleEntityTypeCount = sampleEntityTypesProperty >= 0 ? sampleEntityTypesProperty : (formerSampleEntitiesProperty > 0 ? 5 : 0);
     }
 
     public record AgentPrompt(String staticSystemPart, String projectSystemPart, String userMessage,
@@ -180,7 +187,7 @@ public class AgentPromptBuilder {
         projectSystemPart.append("\n## Usage profile (how this project's data records things; counts are numbers of entities)\n");
         projectSystemPart.append(usageProfileService.renderForPrompt(usageProfile, isFullContext ? 30 : 10));
 
-        if (isFullContext && sampleEntitiesProperty > 0) {
+        if (isFullContext && sampleEntityTypeCount > 0) {
             String sampleEntitiesText = sampleEntitiesSection(usageProfile);
             if (!sampleEntitiesText.isEmpty()) projectSystemPart.append("\n## Sample entities (the fullest entity of some main types)\n").append(sampleEntitiesText);
         }
@@ -220,7 +227,7 @@ public class AgentPromptBuilder {
             String configuredText = String.valueOf(configuredValue);
             String iri = configuredText.contains("://") ? configuredText : namespaceWithSeparator + configuredText;
             if (isRico && iri.startsWith(RdfNamespaces.RICO_NAMESPACE) && ricoDigestService.entryOf(iri) == null) {
-                System.err.println("WARNING: configuration.json entry " + configuredText + " is not a RiC-O term; left out of the agent's prompt");
+                LOGGER.warn("configuration.json entry {} is not a RiC-O term; left out of the agent's prompt", configuredText);
                 continue;
             }
             curies.add(NamespacePrefixes.toCurieOrBracketedIri(iri, namespaceByPrefix));
@@ -241,7 +248,7 @@ public class AgentPromptBuilder {
         int shownTypeCount = 0;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             for (UsageProfileService.TypeUsage typeUsage : usageProfile.typeUsages) {
-                if (shownTypeCount >= 5) break;
+                if (shownTypeCount >= sampleEntityTypeCount) break;
                 if (!mainTypes.contains(typeUsage.typeIri)) continue;
                 String fullestEntityIri = null;
                 TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL,

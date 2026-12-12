@@ -114,7 +114,7 @@ public class OntologyService {
             ontologiesParameters = jsonMapper.readValue(parametersStream, Map.class);
 
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.error("Cannot read ontologies/configuration.json: no ontology is defined", e);
         }
     }
 

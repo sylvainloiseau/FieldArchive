@@ -1,5 +1,9 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import java.util.ArrayList;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
+import fr.cnrs.lacito.fieldarchive.utils.BackedUpProjectFile;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
@@ -8,10 +12,6 @@ import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ImportException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
-import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFileStore;
-import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
-import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
-import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -32,8 +32,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,23 +47,24 @@ import java.util.zip.ZipOutputStream;
 @Service
 public class BackupService {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(BackupService.class);
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     private final ProjectService projectService;
     private final DataSourceService dataSourceService;
     private final RicoOntologyGraphService ricoOntologyGraphService;
-    private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
+    private final List<BackedUpProjectFile> backedUpProjectFiles;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     public BackupService(ProjectService projectService,
                          DataSourceService dataSourceService,
                          RicoOntologyGraphService ricoOntologyGraphService,
-                         ApplicationConfigurationDirectory applicationConfigurationDirectory,
+                         List<BackedUpProjectFile> backedUpProjectFiles,
                          ApplicationEventPublisher applicationEventPublisher) {
         this.projectService = projectService;
         this.dataSourceService = dataSourceService;
         this.ricoOntologyGraphService = ricoOntologyGraphService;
-        this.applicationConfigurationDirectory = applicationConfigurationDirectory;
+        this.backedUpProjectFiles = List.copyOf(backedUpProjectFiles);
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
@@ -102,21 +101,13 @@ public class BackupService {
 
             zipStream.closeEntry();
 
-            // The natural-language query history lives next to the store, outside the RDF data.
-            Path questionHistoryFile = applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(QuestionHistoryService.FILE_NAME);
-            if (Files.exists(questionHistoryFile)) {
-                zipStream.putNextEntry(new ZipEntry(projectName + "/" + QuestionHistoryService.FILE_NAME));
-                zipStream.write(Files.readAllBytes(questionHistoryFile));
+            // The files next to the store, outside the RDF data (question history, data matching)
+            for (BackedUpProjectFile backedUpProjectFile : backedUpProjectFiles) {
+                byte[] fileBytes = backedUpProjectFile.rawBytesOrNull(projectName);
+                if (fileBytes == null) continue;
+                zipStream.putNextEntry(new ZipEntry(projectName + "/" + backedUpProjectFile.fileName()));
+                zipStream.write(fileBytes);
                 zipStream.closeEntry();
-            }
-            // Data matching decisions and configuration, also next to the store
-            for (String matchingFileName : List.of(MatchingFileStore.FILE_NAME, MatchingConfigurationService.FILE_NAME)) {
-                Path matchingFile = applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(matchingFileName);
-                if (Files.exists(matchingFile)) {
-                    zipStream.putNextEntry(new ZipEntry(projectName + "/" + matchingFileName));
-                    zipStream.write(Files.readAllBytes(matchingFile));
-                    zipStream.closeEntry();
-                }
             }
             zipStream.finish();
         } catch (Exception e) {
@@ -131,8 +122,9 @@ public class BackupService {
     */
     public ImportResultDto restoreBackupZip(InputStream backupZipStream) {
         byte[] trigBytes = null;
-        byte[] questionHistoryBytes = null;
-        Map<String, byte[]> matchingFileBytesByFileName = new LinkedHashMap<>();
+        Map<String, BackedUpProjectFile> backedUpProjectFileByFileName = new LinkedHashMap<>();
+        for (BackedUpProjectFile backedUpProjectFile : backedUpProjectFiles) backedUpProjectFileByFileName.put(backedUpProjectFile.fileName(), backedUpProjectFile);
+        Map<BackedUpProjectFile, byte[]> fileBytesByBackedUpProjectFile = new LinkedHashMap<>();
         String projectName = null;
 
         try (ZipInputStream zipEntries = new ZipInputStream(backupZipStream)) {
@@ -151,16 +143,14 @@ public class BackupService {
                     ByteArrayOutputStream entryBytes = new ByteArrayOutputStream();
                     zipEntries.transferTo(entryBytes);
                     trigBytes = entryBytes.toByteArray();
-                } else if (entry.getName().endsWith("/" + QuestionHistoryService.FILE_NAME)) {
-                    ByteArrayOutputStream entryBytes = new ByteArrayOutputStream();
-                    zipEntries.transferTo(entryBytes);
-                    questionHistoryBytes = entryBytes.toByteArray();
-                } else if (entry.getName().endsWith("/" + MatchingFileStore.FILE_NAME)
-                        || entry.getName().endsWith("/" + MatchingConfigurationService.FILE_NAME)) {
-                    ByteArrayOutputStream entryBytes = new ByteArrayOutputStream();
-                    zipEntries.transferTo(entryBytes);
-                    String matchingFileName = entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
-                    matchingFileBytesByFileName.put(matchingFileName, entryBytes.toByteArray());
+                } else {
+                    String entryFileName = entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
+                    BackedUpProjectFile backedUpProjectFile = backedUpProjectFileByFileName.get(entryFileName);
+                    if (backedUpProjectFile != null && entry.getName().contains("/")) {
+                        ByteArrayOutputStream entryBytes = new ByteArrayOutputStream();
+                        zipEntries.transferTo(entryBytes);
+                        fileBytesByBackedUpProjectFile.put(backedUpProjectFile, entryBytes.toByteArray());
+                    }
                 }
             }
         } catch (ImportException e) {
@@ -200,21 +190,15 @@ public class BackupService {
         //    ensureRicoLoaded() est idempotent : il ne réécrit rien si déjà présent.
         ricoOntologyGraphService.ensureRicoLoaded();
 
-        // 4) The natural-language query history, when the backup has one
-        if (questionHistoryBytes != null) {
+        // 4) The files next to the store (question history, data matching), when the backup has them
+        List<String> unrestoredFileWarnings = new ArrayList<>();
+        for (Map.Entry<BackedUpProjectFile, byte[]> backedUpFileAndBytes : fileBytesByBackedUpProjectFile.entrySet()) {
+            String fileName = backedUpFileAndBytes.getKey().fileName();
             try {
-                Files.write(applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(QuestionHistoryService.FILE_NAME),
-                        questionHistoryBytes);
+                backedUpFileAndBytes.getKey().restoreFromBackup(projectName, backedUpFileAndBytes.getValue());
             } catch (Exception e) {
-                System.err.println("WARNING: could not restore the natural-language query history: " + e.getMessage());
-            }
-        }
-        // 5) Data matching decisions and configuration
-        for (Map.Entry<String, byte[]> matchingFileEntry : matchingFileBytesByFileName.entrySet()) {
-            try {
-                Files.write(applicationConfigurationDirectory.projectDirectoryOf(projectName).resolve(matchingFileEntry.getKey()), matchingFileEntry.getValue());
-            } catch (Exception e) {
-                System.err.println("WARNING: could not restore " + matchingFileEntry.getKey() + ": " + e.getMessage());
+                LOGGER.warn("Backup of {}: could not restore {}", projectName, fileName, e);
+                unrestoredFileWarnings.add("Could not restore " + fileName + ": " + e.getMessage());
             }
         }
         applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(projectName));
@@ -224,6 +208,8 @@ public class BackupService {
         try (RepositoryConnection connection = repository.getConnection()) {
             restoredStatementCount = connection.size();
         }
-        return ImportResultDto.successful(restoredStatementCount);
+        ImportResultDto importResult = ImportResultDto.successful(restoredStatementCount);
+        importResult.warnings = List.copyOf(unrestoredFileWarnings);
+        return importResult;
     }
 }

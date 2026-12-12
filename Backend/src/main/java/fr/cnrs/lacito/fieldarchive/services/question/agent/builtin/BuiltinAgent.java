@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.question.agent.builtin;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.dtos.ClarificationKind;
 import fr.cnrs.lacito.fieldarchive.services.question.QuestionTranslationService;
@@ -43,6 +45,8 @@ import java.util.regex.Pattern;
 @Component
 public class BuiltinAgent implements DirectAgent {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(BuiltinAgent.class);
+
     private static final String RICO_NAME_IRI = RdfNamespaces.RICO_NAMESPACE + "name";
     private static final String NEW_ENTITY_PLACEHOLDER_PREFIX = QuestionTranslationService.NEW_ENTITY_PLACEHOLDER_PREFIX;
 
@@ -76,7 +80,7 @@ public class BuiltinAgent implements DirectAgent {
             lexicon.path("types").fields().forEachRemaining(lexiconEntry -> typeIriByLexiconPhrase.put(lexiconEntry.getKey(), namespacePrefixes.expandCurie(lexiconEntry.getValue().asText())));
             lexicon.path("properties").fields().forEachRemaining(lexiconEntry -> propertyIriByLexiconPhrase.put(lexiconEntry.getKey(), namespacePrefixes.expandCurie(lexiconEntry.getValue().asText())));
         } catch (Exception failure) {
-            System.err.println("WARNING: cannot read nlquery/builtin-lexicon.json: " + failure.getMessage());
+            LOGGER.warn("Cannot read nlquery/builtin-lexicon.json", failure);
         }
     }
 

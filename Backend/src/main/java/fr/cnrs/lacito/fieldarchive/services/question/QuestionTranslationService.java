@@ -74,7 +74,7 @@ public class QuestionTranslationService {
 
     public void saveApiKey(SaveApiKeyRequest request) {
         if (request == null || request.apiKey == null || request.apiKey.isBlank()) throw new BadRequestException("The API key is empty.");
-        if (!(agentById.get(request.agentId) instanceof LlmAgent llmAgent) || !List.of("claude", "openai").contains(request.agentId)) {
+        if (!(agentById.get(request.agentId) instanceof LlmAgent llmAgent) || llmAgent.apiKeyEnvironmentVariable() == null) {
             throw new BadRequestException("No API key is used by agent: " + request.agentId);
         }
         llmAgent.validateApiKey(request.apiKey.trim());   // throws a readable error when refused; nothing is written then
@@ -82,7 +82,9 @@ public class QuestionTranslationService {
     }
 
     public void deleteSavedApiKey(String agentId) {
-        if (!List.of("claude", "openai").contains(agentId)) throw new BadRequestException("No API key is used by agent: " + agentId);
+        if (!(agentById.get(agentId) instanceof LlmAgent llmAgent) || llmAgent.apiKeyEnvironmentVariable() == null) {
+            throw new BadRequestException("No API key is used by agent: " + agentId);
+        }
         apiKeyStore.deleteSavedApiKey(agentId);
     }
 

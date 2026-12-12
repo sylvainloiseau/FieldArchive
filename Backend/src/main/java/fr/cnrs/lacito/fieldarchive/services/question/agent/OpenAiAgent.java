@@ -50,6 +50,7 @@ public class OpenAiAgent implements LlmAgent {
     }
 
     @Override public String id() { return "openai"; }
+    @Override public String apiKeyEnvironmentVariable() { return "OPENAI_API_KEY"; }
     @Override public String label() { return "ChatGPT (OpenAI)"; }
     @Override public String model() { return model; }
     @Override public ContextBudget contextBudget() { return ContextBudget.FULL; }
@@ -67,14 +68,14 @@ public class OpenAiAgent implements LlmAgent {
         agentStatus.label = label();
         agentStatus.model = model;
         agentStatus.isFree = false;
-        agentStatus.apiKeySource = apiKeyStore.apiKeySourceOf(id());
+        agentStatus.apiKeySource = apiKeyStore.apiKeySourceOf(id(), apiKeyEnvironmentVariable());
         agentStatus.isAvailable = agentStatus.apiKeySource != null;
         agentStatus.unavailabilityReason = agentStatus.isAvailable ? null : "No OpenAI API key";
         return agentStatus;
     }
 
     protected synchronized OpenAIClient clientForCurrentApiKey() {
-        String apiKey = apiKeyStore.apiKeyOf(id()).orElseThrow(() -> new BadRequestException("ChatGPT: no OpenAI API key is set."));
+        String apiKey = apiKeyStore.apiKeyOf(id(), apiKeyEnvironmentVariable()).orElseThrow(() -> new BadRequestException("ChatGPT: no OpenAI API key is set."));
         if (cachedClient == null || !apiKey.equals(apiKeyOfCachedClient)) {
             cachedClient = OpenAIOkHttpClient.builder().apiKey(apiKey).timeout(Duration.ofMinutes(5)).maxRetries(2).build();
             apiKeyOfCachedClient = apiKey;

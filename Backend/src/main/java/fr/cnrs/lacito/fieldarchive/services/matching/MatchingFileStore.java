@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import fr.cnrs.lacito.fieldarchive.utils.BackedUpProjectFile;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.EntityNodeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.services.matching.SourcePair;
@@ -14,7 +15,7 @@ import java.util.Optional;
 
 /** Reads and writes {@code data_matching.json}; link helpers shared by the services. */
 @Component
-public class MatchingFileStore {
+public class MatchingFileStore implements BackedUpProjectFile {
 
     public static final String FILE_NAME = "data_matching.json";
 
@@ -38,6 +39,25 @@ public class MatchingFileStore {
 
     public String lastUnreadableFileWarning() {
         return matchingJsonFile.lastUnreadableFileWarning();
+    }
+
+    // =========================
+    //  Backups
+    // =========================
+
+    @Override
+    public String fileName() {
+        return FILE_NAME;
+    }
+
+    @Override
+    public byte[] rawBytesOrNull(String projectName) throws java.io.IOException {
+        return matchingJsonFile.rawBytesOrNull(projectName);
+    }
+
+    @Override
+    public void restoreFromBackup(String projectName, byte[] fileBytes) throws java.io.IOException {
+        matchingJsonFile.restoreFromBackup(projectName, fileBytes);
     }
 
     // =========================

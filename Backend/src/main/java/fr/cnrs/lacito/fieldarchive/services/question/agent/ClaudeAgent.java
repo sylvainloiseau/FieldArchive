@@ -44,6 +44,7 @@ public class ClaudeAgent implements LlmAgent {
     }
 
     @Override public String id() { return "claude"; }
+    @Override public String apiKeyEnvironmentVariable() { return "ANTHROPIC_API_KEY"; }
     @Override public String label() { return "Claude (Anthropic)"; }
     @Override public String model() { return model; }
     @Override public ContextBudget contextBudget() { return ContextBudget.FULL; }
@@ -56,14 +57,14 @@ public class ClaudeAgent implements LlmAgent {
         agentStatus.label = label();
         agentStatus.model = model;
         agentStatus.isFree = false;
-        agentStatus.apiKeySource = apiKeyStore.apiKeySourceOf(id());
+        agentStatus.apiKeySource = apiKeyStore.apiKeySourceOf(id(), apiKeyEnvironmentVariable());
         agentStatus.isAvailable = agentStatus.apiKeySource != null;
         agentStatus.unavailabilityReason = agentStatus.isAvailable ? null : "No Anthropic API key";
         return agentStatus;
     }
 
     private synchronized AnthropicClient clientForCurrentApiKey() {
-        String apiKey = apiKeyStore.apiKeyOf(id()).orElseThrow(() -> new BadRequestException("Claude: no Anthropic API key is set."));
+        String apiKey = apiKeyStore.apiKeyOf(id(), apiKeyEnvironmentVariable()).orElseThrow(() -> new BadRequestException("Claude: no Anthropic API key is set."));
         if (cachedClient == null || !apiKey.equals(apiKeyOfCachedClient)) {
             cachedClient = buildClient(apiKey);
             apiKeyOfCachedClient = apiKey;

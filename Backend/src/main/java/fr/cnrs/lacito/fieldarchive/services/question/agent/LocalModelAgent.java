@@ -41,6 +41,7 @@ public class LocalModelAgent extends OpenAiAgent {
     }
 
     @Override public String id() { return "local"; }
+    @Override public String apiKeyEnvironmentVariable() { return null; } // Ollama needs no key
     @Override public String label() { return "Local model (Ollama)"; }
     @Override public String model() { return localModelName; }
     @Override public ContextBudget contextBudget() { return ContextBudget.COMPACT; }

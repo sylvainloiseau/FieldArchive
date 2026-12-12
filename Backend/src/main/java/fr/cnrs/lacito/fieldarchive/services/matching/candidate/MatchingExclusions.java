@@ -19,10 +19,13 @@ import java.util.*;
  *   <li>a pair whose confirmation would break an invariant (two IRIs of one source in a cluster,
  *       or two rejected entities in a cluster).</li>
  * </ol>
+ * Rule 1 is applied per entity, before any pair is formed ({@link #hasCounterpartIn}, used by
+ * {@code CandidateGenerator.eligibleProfiles}); rules 2–4 per pair ({@link #exclusionReasonFor}).
  */
 public final class MatchingExclusions {
 
-    public enum ExclusionReason { ALREADY_MATCHED, IDENTICAL_IRI, REJECTED, INVARIANT }
+    /** Why a pair is excluded (rules 2–4; rule 1 excludes entities, not pairs). */
+    public enum ExclusionReason { IDENTICAL_IRI, REJECTED, INVARIANT }
 
     private final SourcePair sourcePair;
     private final MatchClusters clusters;

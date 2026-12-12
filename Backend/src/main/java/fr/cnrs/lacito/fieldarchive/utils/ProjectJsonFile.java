@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.utils;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -18,6 +20,8 @@ import java.util.function.Supplier;
  * file never blocks the feature using it.
  */
 public class ProjectJsonFile<T> {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ProjectJsonFile.class);
 
     public static final ObjectMapper JSON_MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT)
@@ -67,7 +71,7 @@ public class ProjectJsonFile<T> {
                 // nothing more we can do; the next write replaces the filePath
             }
             lastUnreadableFileWarning = "Unreadable " + fileName + " moved to " + setAsidePath.getFileName() + ": " + e.getMessage();
-            System.err.println("WARNING: " + lastUnreadableFileWarning);
+            LOGGER.warn(lastUnreadableFileWarning);
             return emptyValueSupplier.get();
         }
     }
@@ -82,6 +86,17 @@ public class ProjectJsonFile<T> {
         } catch (IOException e) {
             throw new IllegalStateException("Cannot write " + filePath + ": " + e.getMessage(), e);
         }
+    }
+
+    /** The file's bytes as stored, or null when there is no file (for backups). */
+    public synchronized byte[] rawBytesOrNull(String projectName) throws IOException {
+        Path filePath = filePathOf(projectName);
+        return Files.exists(filePath) ? Files.readAllBytes(filePath) : null;
+    }
+
+    /** Replaces the file with bytes from a backup, atomically (for backups). */
+    public synchronized void restoreFromBackup(String projectName, byte[] fileBytes) throws IOException {
+        BackedUpProjectFile.writeAtomically(filePathOf(projectName), fileBytes);
     }
 
     public synchronized void delete(String projectName) {

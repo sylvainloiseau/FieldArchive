@@ -19,6 +19,14 @@ public interface LlmAgent extends Agent {
 
     AgentSession startSession(AgentRequest request);
 
+    /**
+     * The environment variable holding this agent's API key ({@code ANTHROPIC_API_KEY}…), or null
+     * for an agent that needs no key. Only an agent with one accepts a key saved from the dialog.
+     */
+    default String apiKeyEnvironmentVariable() {
+        return null;
+    }
+
     /** For providers that need an API key: check it with a cheap authenticated call; throws a readable error when refused. */
     default void validateApiKey(String apiKey) {
         throw new UnsupportedOperationException(id() + " does not use an API key");

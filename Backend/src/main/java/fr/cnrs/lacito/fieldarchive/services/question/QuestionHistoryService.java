@@ -1,5 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
+import fr.cnrs.lacito.fieldarchive.utils.BackedUpProjectFile;
 import fr.cnrs.lacito.fieldarchive.dtos.SparqlOperation;
 import fr.cnrs.lacito.fieldarchive.dtos.ClarificationKind;
 import com.fasterxml.jackson.annotation.JsonAlias;
@@ -31,7 +34,9 @@ import java.util.regex.Pattern;
  * agents as worked examples, so they reuse the RDF encodings the project has settled on.
  */
 @Service
-public class QuestionHistoryService {
+public class QuestionHistoryService implements BackedUpProjectFile {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(QuestionHistoryService.class);
 
     public static final String FILE_NAME = "natural_language_query_history.json";
 
@@ -46,6 +51,25 @@ public class QuestionHistoryService {
     public QuestionHistoryService(ApplicationConfigurationDirectory applicationConfigurationDirectory, RdfEntityService rdfEntityService) {
         this.rdfEntityService = rdfEntityService;
         this.historyJsonFile = new ProjectJsonFile<>(applicationConfigurationDirectory, FILE_NAME, QuestionHistoryFile.class, QuestionHistoryFile::new);
+    }
+
+    // =========================
+    //  Backups
+    // =========================
+
+    @Override
+    public String fileName() {
+        return FILE_NAME;
+    }
+
+    @Override
+    public byte[] rawBytesOrNull(String projectName) throws java.io.IOException {
+        return historyJsonFile.rawBytesOrNull(projectName);
+    }
+
+    @Override
+    public void restoreFromBackup(String projectName, byte[] fileBytes) throws java.io.IOException {
+        historyJsonFile.restoreFromBackup(projectName, fileBytes);
     }
 
     /** The on-disk shape of the file. */
@@ -145,7 +169,7 @@ public class QuestionHistoryService {
             history.entries.add(entry);
             writeHistory(projectName, history);
         } catch (RuntimeException failure) {
-            System.err.println("WARNING: could not record the natural-language history: " + failure.getMessage());
+            LOGGER.warn("Could not record the natural-language history", failure);
         }
     }
 

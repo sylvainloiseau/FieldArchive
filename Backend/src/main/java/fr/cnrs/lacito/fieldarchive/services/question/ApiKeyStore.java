@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import fr.cnrs.lacito.fieldarchive.dtos.ApiKeySource;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -24,10 +26,9 @@ import java.util.Optional;
 @Component
 public class ApiKeyStore {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(ApiKeyStore.class);
+
     public static final String FILE_NAME = "llm-keys.json";
-    private static final Map<String, String> ENVIRONMENT_VARIABLE_BY_AGENT_ID = Map.of(
-            "claude", "ANTHROPIC_API_KEY",
-            "openai", "OPENAI_API_KEY");
 
     private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
@@ -40,22 +41,22 @@ public class ApiKeyStore {
         return applicationConfigurationDirectory.settingsDirectory().resolve(FILE_NAME);
     }
 
-    public Optional<String> apiKeyOf(String agentId) {
-        String apiKeyFromEnvironment = apiKeyFromEnvironmentOf(agentId);
+    /** The key of an agent: its environment variable ({@code LlmAgent.apiKeyEnvironmentVariable()}), else the saved key. */
+    public Optional<String> apiKeyOf(String agentId, String environmentVariable) {
+        String apiKeyFromEnvironment = apiKeyFromEnvironment(environmentVariable);
         if (apiKeyFromEnvironment != null) return Optional.of(apiKeyFromEnvironment);
         String savedApiKey = readSavedApiKeyByAgentId().get(agentId);
         return savedApiKey == null || savedApiKey.isBlank() ? Optional.empty() : Optional.of(savedApiKey);
     }
 
     /** Where the key of an agent comes from; null when it has none. */
-    public ApiKeySource apiKeySourceOf(String agentId) {
-        if (apiKeyFromEnvironmentOf(agentId) != null) return ApiKeySource.ENVIRONMENT;
+    public ApiKeySource apiKeySourceOf(String agentId, String environmentVariable) {
+        if (apiKeyFromEnvironment(environmentVariable) != null) return ApiKeySource.ENVIRONMENT;
         String savedApiKey = readSavedApiKeyByAgentId().get(agentId);
         return savedApiKey == null || savedApiKey.isBlank() ? null : ApiKeySource.SETTINGS;
     }
 
-    private String apiKeyFromEnvironmentOf(String agentId) {
-        String environmentVariable = ENVIRONMENT_VARIABLE_BY_AGENT_ID.get(agentId);
+    private static String apiKeyFromEnvironment(String environmentVariable) {
         String environmentValue = environmentVariable == null ? null : System.getenv(environmentVariable);
         return environmentValue == null || environmentValue.isBlank() ? null : environmentValue.trim();
     }
@@ -66,7 +67,7 @@ public class ApiKeyStore {
         try {
             return JSON_MAPPER.readValue(savedApiKeysFile.toFile(), new TypeReference<LinkedHashMap<String, String>>() {});
         } catch (IOException e) {
-            System.err.println("WARNING: unreadable " + savedApiKeysFile + ": " + e.getMessage());
+            LOGGER.warn("Unreadable {}: {}", savedApiKeysFile, e.getMessage());
             return new LinkedHashMap<>();
         }
     }
