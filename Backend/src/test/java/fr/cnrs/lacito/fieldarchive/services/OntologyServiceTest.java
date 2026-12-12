@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.OntologyPropertyDto;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,14 @@ class OntologyServiceTest {
         OntologyPropertyDto ricoName = ONTOLOGY_SERVICE.getPropertyDefinition(RdfNamespaces.RICO_NAMESPACE + "hasOrHadName");
         assertThat(ricoName).isNotNull();
         assertThat(ricoName.getIri()).isEqualTo(RdfNamespaces.RICO_NAMESPACE + "hasOrHadName");
+    }
+
+    @Test
+    void theCatalogIsGivenWithNoOpenProject() {
+        assertThat(ProjectContext.isProjectOpen()).isFalse();
+        var ontologyCatalog = ONTOLOGY_SERVICE.getOntologyCatalog();
+        assertThat(ontologyCatalog).containsKey("http://xmlns.com/foaf/0.1/");
+        assertThat(ontologyCatalog.values()).allSatisfy(entry -> assertThat(entry.usedTypeIris()).isEmpty());
     }
 
     @Test

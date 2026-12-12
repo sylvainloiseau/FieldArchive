@@ -1,6 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.exception;
 
-public class ImportException extends RuntimeException{
+/** A file that could not be imported (Turtle import, backup restore): answered 400 by {@link ApiExceptionHandler}. */
+public class ImportException extends RuntimeException {
     private final Long lineNumber;
     private final Long columnNumber;
 

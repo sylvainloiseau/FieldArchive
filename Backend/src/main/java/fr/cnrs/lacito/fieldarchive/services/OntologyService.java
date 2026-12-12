@@ -145,7 +145,10 @@ public class OntologyService {
         return namespaceKey;
     }
 
-    /** The ontology catalog, keyed by namespace (as written in configuration.json). */
+    /**
+     * The ontology catalog, keyed by namespace (as written in configuration.json). With no open
+     * project, no type is used: everything else does not depend on a project.
+     */
     public Map<String, OntologyCatalogEntryDto> getOntologyCatalog() {
 
         String usedTypesQuery = """
@@ -158,17 +161,15 @@ public class OntologyService {
 
         List<String> usedTypeIris = new ArrayList<>();
 
-        try (RepositoryConnection connection =
-                     ProjectContext.getOpenProjectRepository().getConnection()) {
-
-            TupleQuery tupleQuery = connection.prepareTupleQuery(usedTypesQuery);
-
-            try (TupleQueryResult result = tupleQuery.evaluate()) {
-
-                while (result.hasNext()) {
-                    BindingSet bindingSet = result.next();
-                    Value usedType = bindingSet.getValue("type");
-                    usedTypeIris.add(usedType.stringValue());
+        if (ProjectContext.isProjectOpen()) {
+            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+                TupleQuery tupleQuery = connection.prepareTupleQuery(usedTypesQuery);
+                try (TupleQueryResult result = tupleQuery.evaluate()) {
+                    while (result.hasNext()) {
+                        BindingSet bindingSet = result.next();
+                        Value usedType = bindingSet.getValue("type");
+                        usedTypeIris.add(usedType.stringValue());
+                    }
                 }
             }
         }

@@ -3,7 +3,9 @@ package fr.cnrs.lacito.fieldarchive.services;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
+import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ImportException;
+import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -52,7 +54,7 @@ public class InternalDataSourceTurtleService {
     public void writeInternalDataSourceAsTurtle(OutputStream outputStream) {
         Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
-            throw new ImportException("No project opened");
+            throw new BadRequestException("No project is open.");
         }
 
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
@@ -77,7 +79,7 @@ public class InternalDataSourceTurtleService {
             writer.endRDF();
             connection.commit();
         } catch (Exception e) {
-            throw new ImportException("Export failed: " + e.getMessage());
+            throw new ServerErrorException("Export failed: " + e.getMessage(), e);
         }
     }
 
@@ -85,7 +87,7 @@ public class InternalDataSourceTurtleService {
     public ImportResultDto importTurtleIntoInternalDataSource(InputStream turtleStream, String baseIri) {
         Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
-            throw new ImportException("No project opened");
+            throw new BadRequestException("No project is open.");
         }
         return importTurtleIntoGraph(turtleStream, baseIri, dataSourceService.internalDataSourceGraphIri());
     }
@@ -94,7 +96,7 @@ public class InternalDataSourceTurtleService {
     public ImportResultDto importTurtleIntoGraph(InputStream turtleStream, String baseIri, IRI targetGraph) {
         Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
-            throw new ImportException("No project opened");
+            throw new BadRequestException("No project is open.");
         }
         try (RepositoryConnection connection = repository.getConnection()) {
             connection.begin();

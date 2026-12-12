@@ -7,7 +7,6 @@ import fr.cnrs.lacito.fieldarchive.dtos.UpdateProjectRequest;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
-import fr.cnrs.lacito.fieldarchive.exception.ImportException;
 import fr.cnrs.lacito.fieldarchive.services.BackupService;
 import fr.cnrs.lacito.fieldarchive.services.InternalDataSourceTurtleService;
 import fr.cnrs.lacito.fieldarchive.services.ProjectService;
@@ -70,16 +69,12 @@ public class ProjectController {
     public ProjectDto updateProject(@PathVariable String currentProjectName,
                                     @RequestBody UpdateProjectRequest request) {
         try {
-            projectService.updateProject(currentProjectName, request.newProjectName, request.description);
+            return projectService.updateProject(currentProjectName, request.newProjectName, request.description);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
             throw new ServerErrorException("Internal error while updating project", e);
         }
-        return projectService.listProjects().stream()
-                .filter(project -> project.name.equals(request.newProjectName))
-                .findFirst()
-                .orElse(null);
     }
 
     @DeleteMapping("/{projectName}")
@@ -102,8 +97,6 @@ public class ProjectController {
         try (InputStream rdfStream = rdfFile.getInputStream()) {
             String baseIri = projectService.getOpenProject().iriPrefix;
             return internalDataSourceTurtleService.importTurtleIntoInternalDataSource(rdfStream, baseIri);
-        } catch (ImportException e) {
-            throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
             throw new ServerErrorException("Error while reading file.", e);
         }
@@ -131,7 +124,7 @@ public class ProjectController {
         try (InputStream backupStream = backupZipFile.getInputStream()) {
             backupService.restoreBackupZip(backupStream);
             return projectService.getOpenProject();
-        } catch (ImportException | IllegalArgumentException e) {
+        } catch (IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
             throw new ServerErrorException("Error while reading file.", e);

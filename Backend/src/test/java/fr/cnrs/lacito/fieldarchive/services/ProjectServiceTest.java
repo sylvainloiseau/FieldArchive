@@ -108,8 +108,11 @@ class ProjectServiceTest {
         projectService.createProject("alpha", null, "http://ex.org/alpha");
         projectService.createProject("beta", null, "http://ex.org/beta");
 
-        projectService.updateProject("alpha", "delta", null);
+        ProjectDto answered = projectService.updateProject("alpha", "delta", null);
 
+        assertThat(answered.name).isEqualTo("delta");
+        assertThat(answered.iriPrefix).isEqualTo("http://ex.org/alpha");
+        assertThat(answered.isOpen).isFalse();
         assertThat(projectService.getOpenProject().name).isEqualTo("beta");
         ProjectDto renamed = projectService.listProjects().stream()
                 .filter(project -> project.name.equals("delta")).findFirst().orElseThrow();

@@ -5,7 +5,9 @@ import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.core.ProjectOpenedEvent;
 import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
+import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ImportException;
+import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
 import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFileStore;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
 import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
@@ -70,7 +72,7 @@ public class BackupService {
     public void writeBackupZip(OutputStream outputStream) {
         Repository repository = ProjectContext.getOpenProjectRepository();
         if (repository == null) {
-            throw new ImportException("No project opened");
+            throw new BadRequestException("No project is open.");
         }
 
         String projectName = projectService.getOpenProject().name;
@@ -118,7 +120,7 @@ public class BackupService {
             }
             zipStream.finish();
         } catch (Exception e) {
-            throw new ImportException("Backup export failed: " + e.getMessage());
+            throw new ServerErrorException("Backup export failed: " + e.getMessage(), e);
         }
     }
 

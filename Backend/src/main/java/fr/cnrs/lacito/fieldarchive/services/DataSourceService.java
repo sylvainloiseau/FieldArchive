@@ -32,7 +32,6 @@ import org.eclipse.rdf4j.repository.RepositoryConnection;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -43,7 +42,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -412,12 +410,9 @@ public class DataSourceService {
     public void deleteDataSource(String shortName) {
         requireProjectOpen();
         validateDataSourceShortName(shortName);
-        // RÈGLE MÉTIER : la source interne ne peut pas être supprimée
-        if (internalDataSourceShortName().equalsIgnoreCase(shortName)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "La source interne ne peut pas être supprimée"
-            );
+        // The internal data source cannot be deleted.
+        if (internalDataSourceShortName().equals(shortName)) {
+            throw new ConflictException("The internal data source cannot be deleted.");
         }
         IRI metadataGraph = metadataGraphCtx();
         IRI dataSourceDescriptor = dataSourceDescriptorIri(shortName);

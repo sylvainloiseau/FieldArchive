@@ -33,6 +33,16 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, exception.getMessage());
     }
 
+    /** An import that could not read its file; the position in the file, when known, as {@code line} / {@code column}. */
+    @ExceptionHandler(ImportException.class)
+    public ProblemDetail toImportProblem(ImportException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        // the parser gives -1 for a position it does not know
+        if (exception.getLineNumber() != null && exception.getLineNumber() >= 0) problemDetail.setProperty("line", exception.getLineNumber());
+        if (exception.getColumnNumber() != null && exception.getColumnNumber() >= 0) problemDetail.setProperty("column", exception.getColumnNumber());
+        return problemDetail;
+    }
+
     @ExceptionHandler(InvalidMatchingConfigurationException.class)
     public ProblemDetail toInvalidMatchingConfigurationProblem(InvalidMatchingConfigurationException exception) {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());

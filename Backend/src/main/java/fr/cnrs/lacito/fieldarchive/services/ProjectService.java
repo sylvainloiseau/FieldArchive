@@ -297,7 +297,8 @@ public class ProjectService {
      * the internal data source (found by its kind) and the data matching files are untouched.
      * The project that was open stays open (under its new name if it is the renamed one).
      */
-    public void updateProject(String currentProjectName, String newProjectName, String newDescription) throws IOException {
+    /** Renames a project and sets its description; answers the project as written. */
+    public ProjectDto updateProject(String currentProjectName, String newProjectName, String newDescription) throws IOException {
         if (currentProjectName == null || currentProjectName.isBlank()) {
             throw new BadRequestException("The project name must not be empty.");
         }
@@ -320,6 +321,9 @@ public class ProjectService {
 
         Repository repository = createProjectStoreRepository(newProjectName);
         repository.init();
+        ProjectDto updatedProject = new ProjectDto();
+        updatedProject.name = newProjectName;
+        updatedProject.isOpen = isRenamedProjectOpen;
         try (RepositoryConnection connection = repository.getConnection()) {
             ValueFactory valueFactory = connection.getValueFactory();
             IRI newProjectIri = projectIri(newProjectName, valueFactory);
@@ -339,6 +343,7 @@ public class ProjectService {
                 connection.add(newProjectIri, DCTERMS.DESCRIPTION, valueFactory.createLiteral(newDescription), newProjectPropertyGraph);
             }
             connection.commit();
+            readProjectProperties(repository, newProjectName, updatedProject);
         } finally {
             if (isRenamedProjectOpen) {
                 ProjectContext.setOpenProject(repository, newProjectName);
@@ -347,6 +352,7 @@ public class ProjectService {
             }
         }
         if (isRenamedProjectOpen) applicationEventPublisher.publishEvent(new ProjectOpenedEvent(newProjectName));
+        return updatedProject;
     }
 
     /**
