@@ -21,7 +21,8 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 
-import { TypeChip, ontologyNamespaceOfType } from '../../models/type-chip.model';
+import { TypeChip } from '../../models/type-chip.model';
+import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
 /** What EntityEditorDialogService passes to the entity editor. */

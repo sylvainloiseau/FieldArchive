@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../type-selector-dialog/type-selector-dialog.component';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { EntitySummary } from '../../models/entity-summary.model';
-import { localNameOfIri } from '../../models/type-chip.model';
+import { localNameOfIri } from '../../shared/utils/iri-names';
 
 /** A column of the entity list that can be sorted. */
 export type EntitySortColumn = 'label' | 'createdAt' | 'modifiedAt';

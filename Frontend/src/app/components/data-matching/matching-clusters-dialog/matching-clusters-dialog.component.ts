@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatchingHttpService } from '../../../services/matching-http.service';
-import { MatchCluster, nodeName } from '../../../models/matching.model';
+import { MatchCluster } from '../../../models/matching.model';
+import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 
 /** The entities linked across three or more data sources, conflicts first. */
 @Component({
@@ -19,12 +20,12 @@ import { MatchCluster, nodeName } from '../../../models/matching.model';
         <div *ngIf="cluster.hasConflict" class="text-xs text-red-700 font-medium mb-1">⚠ Conflict in these links</div>
         <div class="flex flex-wrap gap-2 mb-2">
           <span *ngFor="let node of cluster.nodes" class="px-2 py-1 rounded bg-gray-100">
-            {{ nodeName(node) }} <span class="text-xs text-gray-500">({{ node.dataSourceShortName }})</span>
+            {{ displayNameOfEntityNode(node) }} <span class="text-xs text-gray-500">({{ node.dataSourceShortName }})</span>
           </span>
         </div>
         <div class="text-xs text-gray-600">
           <div *ngFor="let link of cluster.links">
-            {{ nodeName(link.entityA) }} ≡ {{ nodeName(link.entityB) }}
+            {{ displayNameOfEntityNode(link.entityA) }} ≡ {{ displayNameOfEntityNode(link.entityB) }}
             <span class="ml-1 px-1 rounded" [ngClass]="matchStatusBadgeClass(link.status)">{{ link.status.toLowerCase() }}</span>
           </div>
         </div>
@@ -36,7 +37,7 @@ import { MatchCluster, nodeName } from '../../../models/matching.model';
 export class MatchingClustersDialogComponent implements OnInit {
   clusters: MatchCluster[] | null = null;
   errorMessage: string | null = null;
-  nodeName = nodeName;
+  readonly displayNameOfEntityNode = displayNameOfEntityNode;
 
   /** Clusters are shown from this many entities linked together. */
   readonly MINIMUM_CLUSTER_SIZE_SHOWN = 3;

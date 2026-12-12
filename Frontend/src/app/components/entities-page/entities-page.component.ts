@@ -8,7 +8,8 @@ import { trigger, transition, style, animate } from '@angular/animations';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialogModule } from '@angular/material/dialog';
 import { EntitySummary } from '../../models/entity-summary.model';
-import { RICO_NAMESPACE, normalizedNamespace, ricoFirstThenByName, localNameOfIri } from '../../models/type-chip.model';
+import { RICO_NORMALIZED_NAMESPACE, withoutTrailingSeparator, localNameOfIri } from '../../shared/utils/iri-names';
+import { ricoFirstThenByOntologyName } from '../../shared/utils/ontology-catalog';
 
 import { EntityListComponent } from '../entity-list/entity-list.component';
 
@@ -85,7 +86,7 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   isTypeNavigatorNodeExpanded(navigatorKey: string): boolean {
     if (navigatorKey.includes('|')) return !this.typeNavigatorKeysCollapsedByUser.has(navigatorKey);
     return this.typeNavigatorKeysExpandedByUser.has(navigatorKey)
-      || (normalizedNamespace(navigatorKey) === RICO_NAMESPACE && !this.typeNavigatorKeysCollapsedByUser.has(navigatorKey));
+      || (withoutTrailingSeparator(navigatorKey) === RICO_NORMALIZED_NAMESPACE && !this.typeNavigatorKeysCollapsedByUser.has(navigatorKey));
   }
 
   toggleTypeNavigatorNode(navigatorKey: string): void {
@@ -128,7 +129,7 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   }
 
   readonly localNameOfIri = localNameOfIri;
-  readonly ricoFirstThenByName = ricoFirstThenByName;
+  readonly ricoFirstThenByOntologyName = ricoFirstThenByOntologyName;
 
   typeCountInTypeNavigator(ontologyCatalogEntry: any): number {
     return (ontologyCatalogEntry.mainTypeIris?.length ?? 0) +

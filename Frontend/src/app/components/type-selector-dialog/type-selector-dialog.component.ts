@@ -1,7 +1,9 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { TypeChip, ontologyNamespaceOfType, ricoFirstThenByName, localNameOfIri } from '../../models/type-chip.model';
+import { TypeChip } from '../../models/type-chip.model';
+import { ontologyNamespaceOfType, ricoFirstThenByOntologyName } from '../../shared/utils/ontology-catalog';
+import { localNameOfIri } from '../../shared/utils/iri-names';
 
 import { EntityHttpService } from '../../services/entity-http.service';
 import {MatButtonModule} from '@angular/material/button';
@@ -65,7 +67,7 @@ export class TypeSelectorDialogComponent implements OnInit {
   readonly typeSelectorDialogData: TypeSelectorDialogData = inject(MAT_DIALOG_DATA);
   private dialogRef: MatDialogRef<TypeSelectorDialogComponent> = inject(MatDialogRef);
 
-  readonly ricoFirstThenByName = ricoFirstThenByName;
+  readonly ricoFirstThenByOntologyName = ricoFirstThenByOntologyName;
   readonly localNameOfIri = localNameOfIri;
 
   constructor(

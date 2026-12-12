@@ -7,7 +7,8 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
 import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
-import { EntityNode, LinkAction, PairComparison, PropertyValues, nodeName } from '../../../models/matching.model';
+import { EntityNode, LinkAction, PairComparison, PropertyValues } from '../../../models/matching.model';
+import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 
 export interface MatchingComparisonDialogData {
   entityA: EntityNode;
@@ -43,7 +44,7 @@ interface ConceptComparisonRow {
         <div class="grid grid-cols-[10rem_1fr_6rem_1fr] gap-2 items-start mb-3">
           <div></div>
           <div class="font-semibold">
-            {{ nodeName(pairComparison.entityA.node) }}
+            {{ displayNameOfEntityNode(pairComparison.entityA.node) }}
             <span class="ml-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-xs">{{ pairComparison.entityA.node.dataSourceShortName }}</span>
             <button class="ml-1 text-xs text-blue-600 underline" (click)="openEntityEditor(pairComparison.entityA.node.iri)">open</button>
             <div class="text-xs text-gray-400 break-all font-normal">{{ pairComparison.entityA.node.iri }}</div>
@@ -55,7 +56,7 @@ interface ConceptComparisonRow {
             <div class="text-xs text-gray-500">{{ pairComparison.typeGroupLabel || 'no shared type group' }}</div>
           </div>
           <div class="font-semibold">
-            {{ nodeName(pairComparison.entityB.node) }}
+            {{ displayNameOfEntityNode(pairComparison.entityB.node) }}
             <span class="ml-1 px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-xs">{{ pairComparison.entityB.node.dataSourceShortName }}</span>
             <button class="ml-1 text-xs text-blue-600 underline" (click)="openEntityEditor(pairComparison.entityB.node.iri)">open</button>
             <div class="text-xs text-gray-400 break-all font-normal">{{ pairComparison.entityB.node.iri }}</div>
@@ -139,7 +140,7 @@ export class MatchingComparisonDialogComponent implements OnInit {
   isLoading = true;
   errorMessage: string | null = null;
   hasChangedLinks = false;
-  nodeName = nodeName;
+  readonly displayNameOfEntityNode = displayNameOfEntityNode;
 
   constructor(public dialogRef: MatDialogRef<MatchingComparisonDialogComponent, boolean>,
               @Inject(MAT_DIALOG_DATA) public matchingComparisonDialogData: MatchingComparisonDialogData,

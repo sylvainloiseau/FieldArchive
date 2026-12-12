@@ -6,7 +6,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { Subscription } from 'rxjs';
 import { ProjectHttpService } from '../../services/project-http.service';
-import { QuestionHistoryEntry, NlQueryService } from '../../services/nl-query.service';
+import { NlQueryService } from '../../services/nl-query.service';
+import { QuestionHistoryEntry } from '../../models/question.model';
 import { NlQueryDialogComponent } from '../nl-query-dialog/nl-query-dialog.component';
 import { QuestionTextNormalizer } from './question-text-normalizer';
 

@@ -9,10 +9,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Subject, debounceTime, switchMap, takeUntil, catchError, of } from 'rxjs';
 import { MatchingSettingsHttpService } from '../../../services/matching-settings-http.service';
-import {
-  COMPARATOR_HELP, ComparatorName, TypeGroupCoverage, MatchingConcept, MatchingDefaults, PredicateCandidate,
-  TypeCandidate, TypeGroup, ValidationIssue, compactIri
-} from '../../../models/matching.model';
+import { ComparatorName, TypeGroupCoverage, MatchingConcept, MatchingDefaults, PredicateCandidate, TypeCandidate, TypeGroup, ValidationIssue } from '../../../models/matching.model';
+import { HELP_TEXT_BY_COMPARATOR_NAME } from '../../../shared/utils/matching-texts';
+import { compactIri } from '../../../shared/utils/curies';
 import { IriChipInputComponent, IriOption } from '../iri-chip-input/iri-chip-input.component';
 
 const COMPARATOR_NAMES: ComparatorName[] = ['auto', 'string', 'name', 'text', 'exact', 'date', 'number', 'linkedEntity'];
@@ -284,7 +283,7 @@ export class TypeGroupEditorComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   comparatorHelpText(comparatorName: ComparatorName): string {
-    return COMPARATOR_HELP[comparatorName] ?? '';
+    return HELP_TEXT_BY_COMPARATOR_NAME[comparatorName] ?? '';
   }
 
   usageTextOfPredicate(predicateCandidate: PredicateCandidate): string {

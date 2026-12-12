@@ -7,7 +7,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatchingHttpService } from '../../services/matching-http.service';
 import { MatchingSettingsHttpService } from '../../services/matching-settings-http.service';
-import { MatchingOverview, SourcePairOverview, nodeName } from '../../models/matching.model';
+import { MatchingOverview, SourcePairOverview } from '../../models/matching.model';
+import { displayNameOfEntityNode } from '../../shared/utils/matching-texts';
 import { SourcePairListComponent } from './source-pair-list/source-pair-list.component';
 import { MatchingReviewPanelComponent, ReviewTab } from './matching-review-panel/matching-review-panel.component';
 import { MatchingClustersDialogComponent } from './matching-clusters-dialog/matching-clusters-dialog.component';
@@ -152,6 +153,6 @@ export class DataMatchingPageComponent implements OnInit {
   }
 
   conflictNodesText(entityNodes: { dataSourceShortName: string; iri: string; label?: string | null }[]): string {
-    return entityNodes.map(entityNode => `${entityNode.dataSourceShortName}: ${nodeName(entityNode)}`).join(', ');
+    return entityNodes.map(entityNode => `${entityNode.dataSourceShortName}: ${displayNameOfEntityNode(entityNode)}`).join(', ');
   }
 }

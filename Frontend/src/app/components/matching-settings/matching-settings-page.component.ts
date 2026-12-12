@@ -12,10 +12,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, Subject, debounceTime, map, of, switchMap, takeUntil, catchError } from 'rxjs';
 import { MatchingSettingsHttpService } from '../../services/matching-settings-http.service';
 import { MatchingHttpService } from '../../services/matching-http.service';
-import {
-  MatchingConfiguration, MatchingConfigurationEnvelope, TypeCandidate, TypeGroup, ValidationIssue, ValidationReport,
-  compactIri
-} from '../../models/matching.model';
+import { MatchingConfiguration, MatchingConfigurationEnvelope, TypeCandidate, TypeGroup, ValidationIssue, ValidationReport } from '../../models/matching.model';
+import { compactIri } from '../../shared/utils/curies';
 import { TypeGroupEditorComponent } from './type-group-editor/type-group-editor.component';
 import { MatchingPreviewPanelComponent } from './matching-preview-panel/matching-preview-panel.component';
 import { ConfirmDialogComponent } from '../../shared/ui/confirm-dialog.component';

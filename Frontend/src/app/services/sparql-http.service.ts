@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, Subject } from 'rxjs';
-import { QuestionContext } from './nl-query.service';
+import { QuestionContext } from '../models/question.model';
 
 /** Raw SPARQL runs against the open project. */
 @Injectable({

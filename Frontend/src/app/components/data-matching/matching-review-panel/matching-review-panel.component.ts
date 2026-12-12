@@ -14,9 +14,8 @@ import { Subject, debounceTime, takeUntil } from 'rxjs';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
 import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
-import {
-  LinkAction, MatchLink, MatchStatus, SourcePairOverview, STALE_REASON_LABELS, nodeName
-} from '../../../models/matching.model';
+import { LinkAction, MatchLink, MatchStatus, SourcePairOverview } from '../../../models/matching.model';
+import { LABEL_BY_STALE_REASON, displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
 import { MatchingComparisonDialogComponent } from '../matching-comparison-dialog/matching-comparison-dialog.component';
 import { ManualMatchDialogComponent } from '../manual-match-dialog/manual-match-dialog.component';
@@ -96,12 +95,12 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
           <div class="grid grid-cols-[1fr_1fr_9rem_9rem] gap-2 px-3 py-2 items-center cursor-pointer" (click)="keyboardFocusedLinkIndex = i; toggleLinkEvidence(link)">
             <div class="min-w-0">
               <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntityEditor(link.entityA.iri)"
-                      [ngClass]="link.isOrphanA ? 'text-gray-400 line-through' : ''">{{ nodeName(link.entityA) }}</button>
+                      [ngClass]="link.isOrphanA ? 'text-gray-400 line-through' : ''">{{ displayNameOfEntityNode(link.entityA) }}</button>
               <div class="text-xs text-gray-400 truncate">{{ link.entityA.iri }}</div>
             </div>
             <div class="min-w-0">
               <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntityEditor(link.entityB.iri)"
-                      [ngClass]="link.isOrphanB ? 'text-gray-400 line-through' : ''">{{ nodeName(link.entityB) }}</button>
+                      [ngClass]="link.isOrphanB ? 'text-gray-400 line-through' : ''">{{ displayNameOfEntityNode(link.entityB) }}</button>
               <div class="text-xs text-gray-400 truncate">{{ link.entityB.iri }}</div>
             </div>
             <div>
@@ -144,9 +143,9 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
               <p class="text-xs text-gray-600 mb-1">Inferred from:</p>
               <div class="text-sm flex flex-wrap items-center gap-1">
                 <ng-container *ngFor="let inferenceStep of link.inferenceSteps; let first = first">
-                  <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.from) }} <span class="text-xs text-gray-500">{{ inferenceStep.from.dataSourceShortName }}</span></span>
+                  <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ displayNameOfEntityNode(inferenceStep.from) }} <span class="text-xs text-gray-500">{{ inferenceStep.from.dataSourceShortName }}</span></span>
                   <span class="text-xs text-gray-500">{{ inferenceStep.kind === 'IDENTICAL' ? '= same IRI' : '≡ ' + (inferenceStep.status || '').toLowerCase() }}</span>
-                  <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.to) }} <span class="text-xs text-gray-500">{{ inferenceStep.to.dataSourceShortName }}</span></span>
+                  <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ displayNameOfEntityNode(inferenceStep.to) }} <span class="text-xs text-gray-500">{{ inferenceStep.to.dataSourceShortName }}</span></span>
                 </ng-container>
               </div>
               <p class="text-xs text-gray-500 mt-1">To break it, undo one of these links.</p>
@@ -216,7 +215,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   idsOfLinksWithEvidenceShown = new Set<string>();
   noteDraftsByLinkId: Record<string, string> = {};
   bulkAcceptScorePercent = 95;
-  nodeName = nodeName;
+  readonly displayNameOfEntityNode = displayNameOfEntityNode;
   readonly linkFilterChanged$ = new Subject<void>();
   private destroy$ = new Subject<void>();
 
@@ -251,7 +250,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   get staleReasonsText(): string {
-    return this.sourcePair.staleReasons.map(staleReason => STALE_REASON_LABELS[staleReason]).join('; ');
+    return this.sourcePair.staleReasons.map(staleReason => LABEL_BY_STALE_REASON[staleReason]).join('; ');
   }
 
   get proposedLinksAboveBulkAcceptScore(): MatchLink[] {

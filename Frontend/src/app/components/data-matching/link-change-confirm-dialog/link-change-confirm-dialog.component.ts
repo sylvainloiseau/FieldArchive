@@ -2,7 +2,8 @@ import { Component, Inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
-import { LinkChangeResult, nodeName } from '../../../models/matching.model';
+import { LinkChangeResult } from '../../../models/matching.model';
+import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 
 export interface LinkChangeConfirmDialogData {
   title: string;
@@ -22,8 +23,8 @@ export interface LinkChangeConfirmDialogData {
         <p class="font-medium text-emerald-700">{{ linkChangeConfirmDialogData.result.inferredAdded.length }} link(s) will be inferred:</p>
         <ul class="list-disc ml-5">
           <li *ngFor="let link of linkChangeConfirmDialogData.result.inferredAdded">
-            {{ nodeName(link.entityA) }} <span class="text-gray-500">({{ link.entityA.dataSourceShortName }})</span> ≡
-            {{ nodeName(link.entityB) }} <span class="text-gray-500">({{ link.entityB.dataSourceShortName }})</span>
+            {{ displayNameOfEntityNode(link.entityA) }} <span class="text-gray-500">({{ link.entityA.dataSourceShortName }})</span> ≡
+            {{ displayNameOfEntityNode(link.entityB) }} <span class="text-gray-500">({{ link.entityB.dataSourceShortName }})</span>
           </li>
         </ul>
       </div>
@@ -31,8 +32,8 @@ export interface LinkChangeConfirmDialogData {
         <p class="font-medium text-amber-700">{{ linkChangeConfirmDialogData.result.inferredRemoved.length }} inferred link(s) will be removed:</p>
         <ul class="list-disc ml-5">
           <li *ngFor="let link of linkChangeConfirmDialogData.result.inferredRemoved">
-            {{ nodeName(link.entityA) }} <span class="text-gray-500">({{ link.entityA.dataSourceShortName }})</span> ≡
-            {{ nodeName(link.entityB) }} <span class="text-gray-500">({{ link.entityB.dataSourceShortName }})</span>
+            {{ displayNameOfEntityNode(link.entityA) }} <span class="text-gray-500">({{ link.entityA.dataSourceShortName }})</span> ≡
+            {{ displayNameOfEntityNode(link.entityB) }} <span class="text-gray-500">({{ link.entityB.dataSourceShortName }})</span>
           </li>
         </ul>
       </div>
@@ -47,7 +48,7 @@ export interface LinkChangeConfirmDialogData {
   `
 })
 export class LinkChangeConfirmDialogComponent {
-  nodeName = nodeName;
+  readonly displayNameOfEntityNode = displayNameOfEntityNode;
 
   constructor(public dialogRef: MatDialogRef<LinkChangeConfirmDialogComponent, boolean>,
               @Inject(MAT_DIALOG_DATA) public linkChangeConfirmDialogData: LinkChangeConfirmDialogData) {}

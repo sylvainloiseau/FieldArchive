@@ -6,10 +6,11 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Subscription } from 'rxjs';
+import { NlQueryService } from '../../services/nl-query.service';
 import {
   EncodingOption, CandidateEntity, QuestionClarification, QuestionContext, QuestionHistoryEntry, QuestionProposal,
-  NlQueryService, AgentStatus
-} from '../../services/nl-query.service';
+  AgentStatus
+} from '../../models/question.model';
 import { SparqlHttpService } from '../../services/sparql-http.service';
 import { EntityHttpService } from '../../services/entity-http.service';
 import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
