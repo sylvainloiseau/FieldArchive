@@ -21,36 +21,36 @@ export class NlQueryService {
    */
   readonly sparqlHandOffToSparqlPage$ = new BehaviorSubject<SparqlHandOff | null>(null);
 
-  constructor(private http: HttpClient) {}
+  constructor(private httpClient: HttpClient) {}
 
   getAgentStatuses(): Observable<AgentStatus[]> {
-    return this.http.get<AgentStatus[]>(`${this.nlQueryApiUrl}/agents`);
+    return this.httpClient.get<AgentStatus[]>(`${this.nlQueryApiUrl}/agents`);
   }
 
   translateQuestion(translationRequestId: string, agentId: string, question: string,
                     clarifications: QuestionClarification[]): Observable<QuestionProposal> {
-    return this.http.post<QuestionProposal>(`${this.nlQueryApiUrl}/translations`,
+    return this.httpClient.post<QuestionProposal>(`${this.nlQueryApiUrl}/translations`,
       { translationRequestId, agentId, question, clarifications });
   }
 
   cancelTranslation(translationRequestId: string): Observable<void> {
-    return this.http.post<void>(`${this.nlQueryApiUrl}/translations/${encodeURIComponent(translationRequestId)}/cancel`, {});
+    return this.httpClient.post<void>(`${this.nlQueryApiUrl}/translations/${encodeURIComponent(translationRequestId)}/cancel`, {});
   }
 
   saveApiKey(agentId: string, apiKey: string): Observable<void> {
-    return this.http.put<void>(`${this.nlQueryApiUrl}/api-keys`, { agentId, apiKey });
+    return this.httpClient.put<void>(`${this.nlQueryApiUrl}/api-keys`, { agentId, apiKey });
   }
 
   deleteSavedApiKey(agentId: string): Observable<void> {
-    return this.http.delete<void>(`${this.nlQueryApiUrl}/api-keys/${agentId}`);
+    return this.httpClient.delete<void>(`${this.nlQueryApiUrl}/api-keys/${agentId}`);
   }
 
   getQuestionHistory(): Observable<QuestionHistoryEntry[]> {
-    return this.http.get<QuestionHistoryEntry[]>(`${this.nlQueryApiUrl}/history`);
+    return this.httpClient.get<QuestionHistoryEntry[]>(`${this.nlQueryApiUrl}/history`);
   }
 
   deleteQuestionHistoryEntry(historyEntryId: string): Observable<void> {
-    return this.http.delete<void>(`${this.nlQueryApiUrl}/history/${encodeURIComponent(historyEntryId)}`);
+    return this.httpClient.delete<void>(`${this.nlQueryApiUrl}/history/${encodeURIComponent(historyEntryId)}`);
   }
 
   /** The last agent used, remembered in this browser only (the key of earlier versions is moved once). */

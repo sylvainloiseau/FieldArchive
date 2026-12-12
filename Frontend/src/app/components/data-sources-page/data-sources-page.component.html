@@ -259,18 +259,18 @@
                   <!-- Read-only display when editing -->
                   <div *ngIf="isEditingExistingDataSource" class="py-1">
                     <span
-                      [class.bg-blue-100]="dataSourceForm.get('sourceType')?.value === 'INTERNAL'"
-                      [class.text-blue-700]="dataSourceForm.get('sourceType')?.value === 'INTERNAL'"
-                      [class.bg-purple-100]="dataSourceForm.get('sourceType')?.value === 'EXTERNAL'"
-                      [class.text-purple-700]="dataSourceForm.get('sourceType')?.value === 'EXTERNAL'"
+                      [class.bg-blue-100]="dataSourceForm.get('dataSourceKind')?.value === 'INTERNAL'"
+                      [class.text-blue-700]="dataSourceForm.get('dataSourceKind')?.value === 'INTERNAL'"
+                      [class.bg-purple-100]="dataSourceForm.get('dataSourceKind')?.value === 'EXTERNAL'"
+                      [class.text-purple-700]="dataSourceForm.get('dataSourceKind')?.value === 'EXTERNAL'"
                       class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold">
-                      {{ dataSourceForm.get('sourceType')?.value === 'INTERNAL' ? 'Internal (Editable in application)' : 'External (Read-only, imported)' }}
+                      {{ dataSourceForm.get('dataSourceKind')?.value === 'INTERNAL' ? 'Internal (Editable in application)' : 'External (Read-only, imported)' }}
                     </span>
                   </div>
 
                   <!-- Dropdown when creating -->
                   <ng-container *ngIf="!isEditingExistingDataSource">
-                    <select formControlName="sourceType" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all">
+                    <select formControlName="dataSourceKind" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all">
                       <option value="INTERNAL" [disabled]="hasInternalDataSource">
                         Internal (Editable in application)
                       </option>
@@ -279,7 +279,7 @@
                     <p class="mt-1 text-xs text-gray-500">Internal sources are editable. External sources are read-only.</p>
                   </ng-container>
                   <!--
-                  <select formControlName="sourceType" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all">
+                  <select formControlName="dataSourceKind" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all">
                     <option value="INTERNAL" [disabled]="hasInternalDataSource && !isEditingExistingDataSource">
                       Internal (Editable in application)
                     </option>
@@ -573,22 +573,22 @@
                     <div class="flex flex-col">
                       <span class="text-sm font-medium text-gray-900">{{ dataSource.displayName }}</span>
                       <span class="text-xs text-gray-500 font-mono mt-1">{{ dataSource.shortName }}</span>
-                      <span class="text-xs text-blue-600 font-mono mt-0.5 flex items-center gap-1" *ngIf="dataSource.graphIRI">
+                      <span class="text-xs text-blue-600 font-mono mt-0.5 flex items-center gap-1" *ngIf="dataSource.graphIri">
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
                         </svg>
-                        {{ dataSource.graphIRI }}
+                        {{ dataSource.graphIri }}
                       </span>
                     </div>
                   </td>
                   <td class="px-6 py-4">
                     <span
-                      [class.bg-blue-100]="dataSource.sourceType === 'INTERNAL'"
-                      [class.text-blue-700]="dataSource.sourceType === 'INTERNAL'"
-                      [class.bg-purple-100]="dataSource.sourceType === 'EXTERNAL'"
-                      [class.text-purple-700]="dataSource.sourceType === 'EXTERNAL'"
+                      [class.bg-blue-100]="dataSource.dataSourceKind === 'INTERNAL'"
+                      [class.text-blue-700]="dataSource.dataSourceKind === 'INTERNAL'"
+                      [class.bg-purple-100]="dataSource.dataSourceKind === 'EXTERNAL'"
+                      [class.text-purple-700]="dataSource.dataSourceKind === 'EXTERNAL'"
                       class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium">
-                      {{ dataSource.sourceType }}
+                      {{ dataSource.dataSourceKind }}
                     </span>
                   </td>
                   <td class="px-6 py-4 text-sm text-gray-600">
@@ -606,8 +606,8 @@
                     <span *ngIf="!dataSource.importerLabel" class="text-gray-400">-</span>
                   </td>
                   <td class="px-6 py-4 text-sm text-gray-600">
-                    <span *ngIf="dataSource.lastSyncDate">{{ dataSource.lastSyncDate | date:'short' }}</span>
-                    <span *ngIf="!dataSource.lastSyncDate" class="text-gray-400">-</span>
+                    <span *ngIf="dataSource.lastSyncedAt">{{ dataSource.lastSyncedAt | date:'short' }}</span>
+                    <span *ngIf="!dataSource.lastSyncedAt" class="text-gray-400">-</span>
                   </td>
                   <td class="px-6 py-4 text-sm text-gray-600 text-right tabular-nums">
                     <span *ngIf="dataSource.tripleCount != null">{{ dataSource.tripleCount | number }}</span>
@@ -641,7 +641,7 @@
                         </svg>
                       </button>
                       <button
-                        *ngIf="dataSource.sourceType === 'EXTERNAL'"
+                        *ngIf="dataSource.dataSourceKind === 'EXTERNAL'"
                         (click)="reimportDataSourceFromList(dataSource); $event.stopPropagation()"
                         class="text-purple-600 hover:text-purple-800 transition-colors"
                         aria-label="Re-import">
@@ -720,8 +720,8 @@
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-2">Named Graph (IRI)</label>
             <div class="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-lg">
-              <span class="text-sm text-blue-700 font-mono">{{ dataSourceInDetailPanel.graphIRI }}</span>
-              <button (click)="copyToClipboard(dataSourceInDetailPanel.graphIRI)" class="text-blue-400 hover:text-blue-600 transition-colors" aria-label="Copy">
+              <span class="text-sm text-blue-700 font-mono">{{ dataSourceInDetailPanel.graphIri }}</span>
+              <button (click)="copyToClipboard(dataSourceInDetailPanel.graphIri)" class="text-blue-400 hover:text-blue-600 transition-colors" aria-label="Copy">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
                 </svg>
@@ -740,12 +740,12 @@
             <div>
               <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Type</label>
               <span
-                [class.bg-blue-100]="dataSourceInDetailPanel.sourceType === 'INTERNAL'"
-                [class.text-blue-700]="dataSourceInDetailPanel.sourceType === 'INTERNAL'"
-                [class.bg-purple-100]="dataSourceInDetailPanel.sourceType === 'EXTERNAL'"
-                [class.text-purple-700]="dataSourceInDetailPanel.sourceType === 'EXTERNAL'"
+                [class.bg-blue-100]="dataSourceInDetailPanel.dataSourceKind === 'INTERNAL'"
+                [class.text-blue-700]="dataSourceInDetailPanel.dataSourceKind === 'INTERNAL'"
+                [class.bg-purple-100]="dataSourceInDetailPanel.dataSourceKind === 'EXTERNAL'"
+                [class.text-purple-700]="dataSourceInDetailPanel.dataSourceKind === 'EXTERNAL'"
                 class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium">
-                {{ dataSourceInDetailPanel.sourceType }}
+                {{ dataSourceInDetailPanel.dataSourceKind }}
               </span>
             </div>
 
@@ -763,7 +763,7 @@
           </div>
 
           <!-- External Source Info -->
-          <div *ngIf="dataSourceInDetailPanel.sourceType === 'EXTERNAL'" class="p-4 bg-purple-50 border border-purple-200 rounded-lg">
+          <div *ngIf="dataSourceInDetailPanel.dataSourceKind === 'EXTERNAL'" class="p-4 bg-purple-50 border border-purple-200 rounded-lg">
             <h3 class="text-sm font-medium text-purple-900 mb-3">External Source</h3>
             <div class="space-y-2">
               <div *ngIf="dataSourceInDetailPanel.importerLabel">
@@ -797,9 +797,9 @@
                   </ul>
                 </details>
               </div>
-              <div *ngIf="dataSourceInDetailPanel.lastSyncDate">
+              <div *ngIf="dataSourceInDetailPanel.lastSyncedAt">
                 <span class="text-xs font-semibold text-purple-700 uppercase tracking-wider">Last Sync</span>
-                <p class="text-sm text-purple-900">{{ dataSourceInDetailPanel.lastSyncDate | date:'medium' }}</p>
+                <p class="text-sm text-purple-900">{{ dataSourceInDetailPanel.lastSyncedAt | date:'medium' }}</p>
               </div>
             </div>
           </div>

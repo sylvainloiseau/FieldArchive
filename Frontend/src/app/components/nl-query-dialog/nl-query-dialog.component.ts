@@ -282,7 +282,7 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
         this.entityHttpService.getEntity(targetEntityIri).subscribe({
           next: () => {
             this.dialogRef.close();
-            this.entityEditorDialogService.openLoadingOntologyCatalog(targetEntityIri).subscribe();
+            this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(targetEntityIri).subscribe();
           },
           error: () => this.showSnackbarAndClose('Update applied')
         });

@@ -10,10 +10,10 @@ export class OntologyHttpService {
 
   private readonly ontologiesApiUrl = 'http://localhost:8080/ontologies';
 
-  constructor(private http: HttpClient) {}
+  constructor(private httpClient: HttpClient) {}
 
   /** GET /ontologies/catalog: the ontology catalog, keyed by namespace. */
   getOntologyCatalog(): Observable<any> {
-    return this.http.get<any>(`${this.ontologiesApiUrl}/catalog`);
+    return this.httpClient.get<any>(`${this.ontologiesApiUrl}/catalog`);
   }
 }

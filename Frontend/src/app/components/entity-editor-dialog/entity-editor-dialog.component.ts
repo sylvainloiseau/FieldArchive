@@ -789,7 +789,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   ngOnInit(): void {
     console.log("Dialog data:", this.dialogData);
-    this.dataSourceHttpService.getInternalDataSourceShortName().subscribe({
+    this.dataSourceHttpService.findInternalDataSourceShortName().subscribe({
       next: internalDataSourceShortName => this.internalDataSourceShortName = internalDataSourceShortName,
       error: () => this.internalDataSourceShortName = null
     });
@@ -868,7 +868,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     confirmDialogRef.afterClosed().subscribe((confirmed: boolean) => {
       if (confirmed) {
 
-        this.entityHttpService.deleteEntityFromInternalSource(this.displayedEntity.iri).subscribe({
+        this.entityHttpService.deleteEntityFromInternalDataSource(this.displayedEntity.iri).subscribe({
           next: () => {
             this.showSnackbarMessage(`${deletedEntityName} deleted.`);
             this.closeEntityEditor();

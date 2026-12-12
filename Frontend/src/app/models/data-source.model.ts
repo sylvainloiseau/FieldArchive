@@ -1,25 +1,25 @@
-// src/app/models/data-source.model.ts
-
-import { ImporterStatus, LastImport } from './importer.model';
+import { DataSourceKind } from './entity.model';
+import { ImporterResolutionStatus, LastImport } from './importer.model';
 
 /** A data source as the Datasources page shows it (mapped from the backend DataSourceDto). */
 export interface DataSource {
-  shortName: string; // Used as the named graph identifier
+  /** Identifies the data source in the project; its named graph is graphIri. */
+  shortName: string;
   displayName: string;
   description: string;
-  sourceType: 'INTERNAL' | 'EXTERNAL';
-  createdDate?: Date;
-  lastSyncDate?: Date;
+  dataSourceKind: DataSourceKind;
+  createdAt?: Date;
+  lastSyncedAt?: Date;
   /** The recorded path or URL that the importer reads (external sources). */
   sourceLocation?: string;
   /** Display label of the importer: the plugin name, "RDF file", or the stored value without plugin. */
   importerLabel?: string;
-  graphIRI?: string; // Named graph identifier (e.g. urn:datasource:shortName)
+  graphIri?: string; // the data source graph (e.g. urn:datasource:shortName)
   isEditable?: boolean;
   tripleCount?: number; // Number of RDF triples in the source's named graph
   // External sources: how they are imported
   importerId?: string; // a plugin name or 'rdf-file'; the stored value when no plugin has it
-  importerStatus?: ImporterStatus;
+  importerStatus?: ImporterResolutionStatus;
   importerOptions?: Record<string, string>;
   importBaseIri?: string | null; // prefix of the IRIs minted by a plugin
   defaultImportBaseIri?: string;
@@ -40,11 +40,15 @@ export interface DataSourceFormValue {
   shortName: string;
   displayName: string;
   description: string;
-  sourceType: 'INTERNAL' | 'EXTERNAL';
+  dataSourceKind: DataSourceKind;
   sourceLocation?: string;
 }
 
-export interface CreateExternalDataSourceRequest {
+/**
+ * What the Datasources form gives to create an external source (the argument of
+ * DataSourceHttpService.createExternalDataSourceAndImport, not the request body).
+ */
+export interface ExternalDataSourceToCreate {
   dataSourceFormValue: DataSourceFormValue;
   /** The RDF file to upload; without it the backend reads dataSourceFormValue.sourceLocation (a file, or a plugin's directory). */
   uploadedRdfFile?: File | null;

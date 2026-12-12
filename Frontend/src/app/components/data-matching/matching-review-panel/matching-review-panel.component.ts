@@ -19,6 +19,7 @@ import { LABEL_BY_STALE_REASON, displayNameOfEntityNode } from '../../../shared/
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
 import { MatchingComparisonDialogComponent } from '../matching-comparison-dialog/matching-comparison-dialog.component';
 import { ManualMatchDialogComponent } from '../manual-match-dialog/manual-match-dialog.component';
+import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
 
 export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJECTED' | 'all';
 
@@ -298,14 +299,14 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
       },
       error: err => {
         this.isLoading = false;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 6000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 6000 });
       }
     });
   }
 
   runSourcePair(): void {
     this.isRunning = true;
-    this.matchingHttpService.run(this.sourcePair.dataSourceShortNameA, this.sourcePair.dataSourceShortNameB).subscribe({
+    this.matchingHttpService.runMatchingOfSourcePair(this.sourcePair.dataSourceShortNameA, this.sourcePair.dataSourceShortNameB).subscribe({
       next: ([summary]) => {
         this.isRunning = false;
         this.snackBar.open(`${summary.proposalCount} proposal(s), ${summary.comparedPairCount} pair(s) compared`, 'Close', { duration: 4000 });
@@ -314,7 +315,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
       },
       error: err => {
         this.isRunning = false;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
       }
     });
   }
@@ -323,24 +324,24 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
     if (link.status === 'INFERRED') return;
     if (linkAction === 'ACCEPT' && (link.isSuperseded || link.status !== 'PROPOSED')) return;
     if (linkAction === 'UNDO' && link.status === 'PROPOSED') return;
-    this.matchingActionsService.applyAction(link, linkAction).subscribe();
+    this.matchingActionsService.applyLinkAction(link, linkAction).subscribe();
   }
 
   acceptProposedLinksAboveBulkAcceptScore(): void {
-    this.matchingActionsService.applyActionToLinks(this.proposedLinksAboveBulkAcceptScore.map(link => link.id), 'ACCEPT').subscribe();
+    this.matchingActionsService.applyLinkActionToLinks(this.proposedLinksAboveBulkAcceptScore.map(link => link.id), 'ACCEPT').subscribe();
   }
 
   removeOrphanedLinksOfSourcePair(): void {
-    this.matchingActionsService.removeOrphaned(this.sourcePair.sourcePairKey, null).subscribe();
+    this.matchingActionsService.removeOrphanedLinks(this.sourcePair.sourcePairKey, null).subscribe();
   }
 
   saveLinkNote(link: MatchLink): void {
-    this.matchingHttpService.updateNote(link.id, this.noteDraftsByLinkId[link.id] || null).subscribe({
+    this.matchingHttpService.updateLinkNote(link.id, this.noteDraftsByLinkId[link.id] || null).subscribe({
       next: () => {
         link.note = this.noteDraftsByLinkId[link.id] || null;
         this.snackBar.open('Note saved.', 'Close', { duration: 2000 });
       },
-      error: err => this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 6000 })
+      error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 6000 })
     });
   }
 
@@ -368,7 +369,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   openEntityEditor(entityIri: string): void {
-    this.entityEditorDialogService.openLoadingOntologyCatalog(entityIri).subscribe();
+    this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(entityIri).subscribe();
   }
 
   matchStatusBadgeClass(matchStatus: MatchStatus): string {

@@ -9,6 +9,7 @@ import { MatchingActionsService } from '../../../services/matching-actions.servi
 import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
 import { EntityNode, LinkAction, PairComparison, PropertyValues } from '../../../models/matching.model';
 import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
+import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
 
 export interface MatchingComparisonDialogData {
   entityA: EntityNode;
@@ -172,7 +173,7 @@ export class MatchingComparisonDialogComponent implements OnInit {
         this.isLoading = false;
       },
       error: err => {
-        this.errorMessage = MatchingHttpService.errorMessage(err);
+        this.errorMessage = backendErrorMessageOrHttpStatusOf(err);
         this.isLoading = false;
       }
     });
@@ -202,7 +203,7 @@ export class MatchingComparisonDialogComponent implements OnInit {
   applyActionToExistingLink(linkAction: LinkAction): void {
     const existingLink = this.pairComparison?.existingLink;
     if (!existingLink) return;
-    this.matchingActionsService.applyAction(existingLink, linkAction).subscribe(() => {
+    this.matchingActionsService.applyLinkAction(existingLink, linkAction).subscribe(() => {
       this.hasChangedLinks = true;
       this.loadPairComparison();
     });
@@ -216,6 +217,6 @@ export class MatchingComparisonDialogComponent implements OnInit {
   }
 
   openEntityEditor(entityIri: string): void {
-    this.entityEditorDialogService.openLoadingOntologyCatalog(entityIri).subscribe();
+    this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(entityIri).subscribe();
   }
 }

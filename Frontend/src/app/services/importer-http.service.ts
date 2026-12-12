@@ -1,5 +1,3 @@
-// src/app/services/importer-http.service.ts
-
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -10,14 +8,15 @@ import { ImporterCatalog } from '../models/importer.model';
 export class ImporterHttpService {
   private readonly importersApiUrl = 'http://localhost:8080/importers';
 
-  constructor(private http: HttpClient) {}
+  constructor(private httpClient: HttpClient) {}
 
-  loadImporters(): Observable<ImporterCatalog> {
-    return this.http.get<ImporterCatalog>(this.importersApiUrl);
+  /** GET /importers: the importer catalog (importers, plugin problems, plugin directories). */
+  getImporterCatalog(): Observable<ImporterCatalog> {
+    return this.httpClient.get<ImporterCatalog>(this.importersApiUrl);
   }
 
   /** Scans the plugin directories again (a plugin was added or removed). */
   rescanPluginDirectories(): Observable<ImporterCatalog> {
-    return this.http.post<ImporterCatalog>(`${this.importersApiUrl}/rescan`, {});
+    return this.httpClient.post<ImporterCatalog>(`${this.importersApiUrl}/rescan`, {});
   }
 }

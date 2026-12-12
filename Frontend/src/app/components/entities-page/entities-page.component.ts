@@ -64,7 +64,7 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   areEntitySummariesLoading : boolean = false;
 
   openEntityEditorDialogForEntitySummary() {
-    this.entityEditorDialogService.open(this.ontologyCatalog, this.entitySummaryToOpen!.iri);
+    this.entityEditorDialogService.openEntityEditor(this.ontologyCatalog, this.entitySummaryToOpen!.iri);
   }
 
   private sparqlUpdateAppliedSubscription?: Subscription;

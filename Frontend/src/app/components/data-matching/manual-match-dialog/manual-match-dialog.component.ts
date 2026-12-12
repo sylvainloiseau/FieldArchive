@@ -13,6 +13,7 @@ import { MatchingActionsService } from '../../../services/matching-actions.servi
 import { EntityNode, MatchableEntity, PairComparison } from '../../../models/matching.model';
 import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
+import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
 
 export interface ManualMatchDialogData {
   dataSourceShortNameA: string;
@@ -179,7 +180,7 @@ export class ManualMatchDialogComponent implements OnInit, OnDestroy {
       error: err => this.pairComparisonOfSelection = {
         entityA: { node: entityNodeA, propertyValues: [] }, entityB: { node: entityNodeB, propertyValues: [] }, typeGroupId: null, typeGroupLabel: null,
         score: null, comparedWeight: null, isProposable: false, outcome: null, evidence: [], predicateIrisOfAAndBByConcept: {},
-        existingLink: null, blockingReasons: [MatchingHttpService.errorMessage(err)]
+        existingLink: null, blockingReasons: [backendErrorMessageOrHttpStatusOf(err)]
       }
     });
   }

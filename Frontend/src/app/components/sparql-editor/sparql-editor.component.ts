@@ -193,7 +193,7 @@ SELECT ?class ?label WHERE {
 
   private openEntityEditorIfEntityStillExists(entityIri: string): void {
     this.entityHttpService.getEntity(entityIri).subscribe({
-      next: () => this.entityEditorDialogService.openLoadingOntologyCatalog(entityIri).subscribe(),
+      next: () => this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(entityIri).subscribe(),
       error: () => {} // deleted by the update: nothing to open
     });
   }

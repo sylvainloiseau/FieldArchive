@@ -1,5 +1,4 @@
 import { DataSourceKind } from './entity.model';
-// src/app/models/entity-summary.model.ts
 
 /** One row of the entity list: what GET /entities answers for each entity (backend EntitySummaryDto). */
 export interface EntitySummary {

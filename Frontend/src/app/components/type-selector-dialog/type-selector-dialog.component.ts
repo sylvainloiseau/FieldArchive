@@ -177,7 +177,7 @@ export class TypeSelectorDialogComponent implements OnInit {
       }]
     };
 
-    this.entityHttpService.createEntityInInternalSource(newEntityPayload).subscribe({
+    this.entityHttpService.createEntityInInternalDataSource(newEntityPayload).subscribe({
       next: (createdEntity) => {
         this.snackBar.open('Entity created.', 'Close', { duration: 4000 });
         // Closed only once the entity is created, so that an error keeps what the user typed.

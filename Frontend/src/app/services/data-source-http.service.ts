@@ -1,11 +1,10 @@
-// src/app/services/data-source-http.service.ts
-
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
-import { DataSource, DataSourceFormValue, CreateExternalDataSourceRequest, ImporterSettings } from '../models/data-source.model';
-import { ImportResult, RDF_FILE_IMPORTER } from '../models/importer.model';
+import { DataSource, DataSourceFormValue, ExternalDataSourceToCreate, ImporterSettings } from '../models/data-source.model';
+import { ImportResult, RDF_FILE_IMPORTER_ID } from '../models/importer.model';
+import { DataSourceKind } from '../models/entity.model';
 
 @Injectable({
   providedIn: 'root'
@@ -16,15 +15,15 @@ export class DataSourceHttpService {
   private dataSourcesSubject = new BehaviorSubject<DataSource[]>([]);
   public dataSources$ = this.dataSourcesSubject.asObservable();
 
-  constructor(private http: HttpClient) {
+  constructor(private httpClient: HttpClient) {
   }
 
   /**
-   * GET /data-sources - Every data source
+   * GET /data-sources - Every data source, also published to dataSources$
    */
-  getAllDataSources(): Observable<DataSource[]> {
+  reloadDataSources(): Observable<DataSource[]> {
 
-    return this.http.get<any[]>(this.dataSourcesApiUrl).pipe(
+    return this.httpClient.get<any[]>(this.dataSourcesApiUrl).pipe(
       map(dataSourceDtos => this.toDataSources(dataSourceDtos)),
       tap(dataSources => {
         this.dataSourcesSubject.next(dataSources);
@@ -35,17 +34,18 @@ export class DataSourceHttpService {
 
   /**
    * GET /data-sources - The short name of the open project's internal data source, or null when it has none
+   * (the list is republished to dataSources$ too)
    */
-  getInternalDataSourceShortName(): Observable<string | null> {
-    return this.getAllDataSources().pipe(
-      map(dataSources => dataSources.find(dataSource => dataSource.sourceType === 'INTERNAL')?.shortName ?? null)
+  findInternalDataSourceShortName(): Observable<string | null> {
+    return this.reloadDataSources().pipe(
+      map(dataSources => dataSources.find(dataSource => dataSource.dataSourceKind === 'INTERNAL')?.shortName ?? null)
     );
   }
 
   /**
    * POST /data-sources/internal - Creates an internal source (the backend answers it)
    */
-  createInternalSource(dataSourceFormValue: DataSourceFormValue): Observable<DataSource> {
+  createInternalDataSource(dataSourceFormValue: DataSourceFormValue): Observable<DataSource> {
 
     const createInternalDataSourceRequest = {
       shortName: dataSourceFormValue.shortName,
@@ -53,10 +53,10 @@ export class DataSourceHttpService {
       description: dataSourceFormValue.description || ''
     };
 
-    return this.http.post<any>(`${this.dataSourcesApiUrl}/internal`, createInternalDataSourceRequest).pipe(
+    return this.httpClient.post<any>(`${this.dataSourcesApiUrl}/internal`, createInternalDataSourceRequest).pipe(
       map(dataSourceDto => this.toDataSource(dataSourceDto)),
-      tap(created => {
-        this.reloadDataSources();
+      tap(() => {
+        this.reloadDataSourcesInBackground();
       }),
       catchError(this.toErrorWithBackendMessage)
     );
@@ -67,16 +67,16 @@ export class DataSourceHttpService {
   * the path (an RDF file, or the folder a plugin reads). Answers the import result, or null
   * when there was nothing to import.
   */
-  createExternalSource(request: CreateExternalDataSourceRequest): Observable<ImportResult | null> {
+  createExternalDataSourceAndImport(externalDataSourceToCreate: ExternalDataSourceToCreate): Observable<ImportResult | null> {
 
     const formData = new FormData();
 
     const createExternalDataSourceRequest = {
-      shortName: request.dataSourceFormValue.shortName,
-      displayName: request.dataSourceFormValue.displayName,
-      description: request.dataSourceFormValue.description || '',
-      sourceLocation: request.dataSourceFormValue.sourceLocation || '',
-      ...request.importerSettings
+      shortName: externalDataSourceToCreate.dataSourceFormValue.shortName,
+      displayName: externalDataSourceToCreate.dataSourceFormValue.displayName,
+      description: externalDataSourceToCreate.dataSourceFormValue.description || '',
+      sourceLocation: externalDataSourceToCreate.dataSourceFormValue.sourceLocation || '',
+      ...externalDataSourceToCreate.importerSettings
     };
 
     // Datasource metadata
@@ -89,17 +89,17 @@ export class DataSourceHttpService {
     );
 
     // File to import, if any
-    if (request.uploadedRdfFile) {
-      formData.append('file', request.uploadedRdfFile, request.uploadedRdfFile.name);
+    if (externalDataSourceToCreate.uploadedRdfFile) {
+      formData.append('file', externalDataSourceToCreate.uploadedRdfFile, externalDataSourceToCreate.uploadedRdfFile.name);
     }
 
-    return this.http.post<ImportResult | null>(
+    return this.httpClient.post<ImportResult | null>(
       `${this.dataSourcesApiUrl}/external`,
       formData
     ).pipe(
       map(importResult => importResult ?? null),
-      tap(created => {
-        this.reloadDataSources();
+      tap(() => {
+        this.reloadDataSourcesInBackground();
       }),
       catchError(this.toErrorWithBackendMessage)
     );
@@ -108,7 +108,7 @@ export class DataSourceHttpService {
   /**
    * PUT /data-sources/{shortName} - Updates the descriptor (the backend answers the updated source)
    */
-  updateDataSource(shortName: string, dataSourceChanges: Partial<DataSource>, importerSettings?: ImporterSettings): Observable<DataSource> {
+  updateDataSource(dataSourceShortName: string, dataSourceChanges: Partial<DataSource>, importerSettings?: ImporterSettings): Observable<DataSource> {
 
     const updateDataSourceRequest = {
       displayName: dataSourceChanges.displayName,
@@ -117,10 +117,10 @@ export class DataSourceHttpService {
       ...(importerSettings ?? {})
     };
 
-    return this.http.put<any>(`${this.dataSourcesApiUrl}/${shortName}`, updateDataSourceRequest).pipe(
+    return this.httpClient.put<any>(`${this.dataSourcesApiUrl}/${dataSourceShortName}`, updateDataSourceRequest).pipe(
       map(dataSourceDto => this.toDataSource(dataSourceDto)),
-      tap(updated => {
-        this.reloadDataSources();
+      tap(() => {
+        this.reloadDataSourcesInBackground();
       }),
       catchError(this.toErrorWithBackendMessage)
     );
@@ -129,11 +129,11 @@ export class DataSourceHttpService {
   /**
    * DELETE /data-sources/{shortName} - Deletes the source
    */
-  deleteDataSource(shortName: string): Observable<void> {
+  deleteDataSource(dataSourceShortName: string): Observable<void> {
 
-    return this.http.delete<void>(`${this.dataSourcesApiUrl}/${shortName}`).pipe(
+    return this.httpClient.delete<void>(`${this.dataSourcesApiUrl}/${dataSourceShortName}`).pipe(
       tap(() => {
-        this.reloadDataSources();
+        this.reloadDataSourcesInBackground();
       }),
       catchError(this.toErrorWithBackendMessage)
     );
@@ -146,34 +146,34 @@ export class DataSourceHttpService {
    * it imports the uploaded bytes instead — which also works when no path is known, or
    * when the backend runs on another machine.
    */
-  syncExternalSource(shortName: string, uploadedRdfFile?: File, sourceLocation?: string,
+  syncExternalDataSource(dataSourceShortName: string, uploadedRdfFile?: File, sourceLocation?: string,
                      importerSettings?: ImporterSettings): Observable<ImportResult> {
 
     // With a file: its bytes (and its path, to remember). Without: the path for the backend to
     // read, or nothing to re-read the recorded one. The importer settings, when given, are the
     // form's (recorded by the backend once the import succeeds).
-    const syncFields: Record<string, string> = {};
-    if (sourceLocation) syncFields['sourceLocation'] = sourceLocation;
+    const syncRequestFieldValueByName: Record<string, string> = {};
+    if (sourceLocation) syncRequestFieldValueByName['sourceLocation'] = sourceLocation;
     if (importerSettings) {
-      syncFields['importerId'] = importerSettings.importerId;
-      if (importerSettings.importerOptions) syncFields['importerOptions'] = JSON.stringify(importerSettings.importerOptions);
-      if (importerSettings.importBaseIri != null) syncFields['importBaseIri'] = importerSettings.importBaseIri;
+      syncRequestFieldValueByName['importerId'] = importerSettings.importerId;
+      if (importerSettings.importerOptions) syncRequestFieldValueByName['importerOptions'] = JSON.stringify(importerSettings.importerOptions);
+      if (importerSettings.importBaseIri != null) syncRequestFieldValueByName['importBaseIri'] = importerSettings.importBaseIri;
     }
 
-    let body: FormData | {} = {};
-    let params = new HttpParams();
+    let syncRequestBody: FormData | {} = {};
+    let syncQueryParameters = new HttpParams();
     if (uploadedRdfFile) {
-      const formData = new FormData();
-      formData.append('file', uploadedRdfFile, uploadedRdfFile.name);
-      Object.entries(syncFields).forEach(([fieldName, fieldValue]) => formData.append(fieldName, fieldValue));
-      body = formData;
+      const syncFormData = new FormData();
+      syncFormData.append('file', uploadedRdfFile, uploadedRdfFile.name);
+      Object.entries(syncRequestFieldValueByName).forEach(([fieldName, fieldValue]) => syncFormData.append(fieldName, fieldValue));
+      syncRequestBody = syncFormData;
     } else {
-      Object.entries(syncFields).forEach(([fieldName, fieldValue]) => params = params.set(fieldName, fieldValue));
+      Object.entries(syncRequestFieldValueByName).forEach(([fieldName, fieldValue]) => syncQueryParameters = syncQueryParameters.set(fieldName, fieldValue));
     }
 
-    return this.http.post<ImportResult>(`${this.dataSourcesApiUrl}/${shortName}/sync`, body, { params }).pipe(
+    return this.httpClient.post<ImportResult>(`${this.dataSourcesApiUrl}/${dataSourceShortName}/sync`, syncRequestBody, { params: syncQueryParameters }).pipe(
       tap(() => {
-        this.reloadDataSources();
+        this.reloadDataSourcesInBackground();
       }),
       catchError(this.toErrorWithBackendMessage)
     );
@@ -192,20 +192,18 @@ export class DataSourceHttpService {
       console.error('❌ Source is null or undefined');
       return {
         shortName: '', displayName: '', description: '',
-        sourceType: 'INTERNAL', graphIRI: '', isEditable: false
+        dataSourceKind: 'INTERNAL', graphIri: '', isEditable: false
       } as DataSource;
     }
 
-    // The kind (INTERNAL / EXTERNAL) is the frontend's sourceType
-    const rawKind = dataSourceDto.kind || 'INTERNAL';
-    const sourceType = rawKind.toString().toUpperCase();
+    const dataSourceKind = (dataSourceDto.kind || 'INTERNAL').toString().toUpperCase() as DataSourceKind;
 
     const dataSource: DataSource = {
       shortName: dataSourceDto.shortName || '',
       displayName: dataSourceDto.displayName || dataSourceDto.shortName || '',
       description: dataSourceDto.description || '',
-      sourceType: sourceType as 'INTERNAL' | 'EXTERNAL',
-      graphIRI: dataSourceDto.graphIri || `urn:datasource:${dataSourceDto.shortName}`,
+      dataSourceKind: dataSourceKind,
+      graphIri: dataSourceDto.graphIri || `urn:datasource:${dataSourceDto.shortName}`,
       isEditable: dataSourceDto.isEditable !== false,
       sourceLocation: dataSourceDto.sourceLocation,
       importerLabel: this.importerLabelOf(dataSourceDto),
@@ -215,8 +213,8 @@ export class DataSourceHttpService {
       importBaseIri: dataSourceDto.importBaseIri,
       defaultImportBaseIri: dataSourceDto.defaultImportBaseIri,
       lastImport: dataSourceDto.lastImport,
-      lastSyncDate: dataSourceDto.lastSyncedAt ? new Date(dataSourceDto.lastSyncedAt) : undefined,
-      createdDate: dataSourceDto.createdAt ? new Date(dataSourceDto.createdAt) : undefined,
+      lastSyncedAt: dataSourceDto.lastSyncedAt ? new Date(dataSourceDto.lastSyncedAt) : undefined,
+      createdAt: dataSourceDto.createdAt ? new Date(dataSourceDto.createdAt) : undefined,
       tripleCount: dataSourceDto.tripleCount
     };
 
@@ -226,11 +224,11 @@ export class DataSourceHttpService {
   /** What the "Source" column shows: the plugin name, "RDF file", or the stored value without plugin. */
   private importerLabelOf(dataSourceDto: any): string | undefined {
     if (!dataSourceDto.importerId) return dataSourceDto.storedImporterValue || undefined;
-    return dataSourceDto.importerId === RDF_FILE_IMPORTER ? 'RDF file' : dataSourceDto.importerId;
+    return dataSourceDto.importerId === RDF_FILE_IMPORTER_ID ? 'RDF file' : dataSourceDto.importerId;
   }
 
-  private reloadDataSources(): void {
-    this.getAllDataSources().subscribe();
+  private reloadDataSourcesInBackground(): void {
+    this.reloadDataSources().subscribe();
   }
 
   /** An Error carrying the backend's message (the `detail` of its Problem Details) and the HTTP status. */

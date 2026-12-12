@@ -1,9 +1,12 @@
-// src/app/models/importer.model.ts — importers of external data sources (GET /importers)
+// Importers of external data sources (GET /importers)
 
 /** Id of the built-in importer "Sync with an RDF file". */
-export const RDF_FILE_IMPORTER = 'rdf-file';
+export const RDF_FILE_IMPORTER_ID = 'rdf-file';
 
 export type InputKind = 'FILE' | 'DIRECTORY' | 'FILE_OR_DIRECTORY';
+
+/** Where an importer comes from: built in, the bundled plugin directory, or the user's one. */
+export type ImporterOrigin = 'BUILT_IN' | 'BUNDLED' | 'USER';
 
 export interface ImporterOption {
   name: string;
@@ -18,7 +21,7 @@ export interface Importer {
   description: string;
   optionDefinitions: ImporterOption[];
   inputKind: InputKind;
-  origin: 'BUILT_IN' | 'BUNDLED' | 'USER';
+  origin: ImporterOrigin;
   version: string | null;
   pluginLocation: string | null;
 }
@@ -30,16 +33,22 @@ export interface PluginProblem {
   isError: boolean;
 }
 
+/** The two plugin directories (null when absent). */
+export interface PluginDirectories {
+  bundledPluginDirectory: string | null;
+  userPluginDirectory: string | null;
+}
+
 /** The answer of GET /importers: the importers, the plugin problems and the plugin directories. */
 export interface ImporterCatalog {
   /** The plugins by label, then "Sync with an RDF file" last. */
   importers: Importer[];
   pluginProblems: PluginProblem[];
-  pluginDirectories: { bundledPluginDirectory: string | null; userPluginDirectory: string | null };
+  pluginDirectories: PluginDirectories;
 }
 
 /** How the stored importer of an external source resolves. */
-export type ImporterStatus = 'RDF_FILE' | 'PLUGIN' | 'MISSING';
+export type ImporterResolutionStatus = 'RDF_FILE' | 'PLUGIN' | 'MISSING';
 
 /** The last successful import of an external source. */
 export interface LastImport {
