@@ -94,6 +94,7 @@ public class OntologyService {
     public OntologyService() {
         loadOntologiesParameters();
         preloadOntologySchemas();
+        indexPropertyDefinitions();
         buildDirectSubclassIndex();
     }
 
@@ -266,23 +267,31 @@ public class OntologyService {
         return Collections.unmodifiableMap(parametersByNamespaceKey);
     }
 
+    /**
+     * The definition of a property of a defined ontology, or null. A property declared on several
+     * domains has one definition per domain: this is the first one of its ontology's schema.
+     */
     public OntologyPropertyDto getPropertyDefinition(String propertyIri) {
         if (propertyIri == null || propertyIri.isBlank()) return null;
-
-        String normalizedNamespace = normalizedNamespace(normalizedNamespaceOf(propertyIri));
-
-        // Known oddity, kept by the renaming: a normalized namespace is looked up as a namespace key, which
-        // fails for every key of configuration.json written with its trailing separator (all but RiC-O).
-        OntologySchemaDto ontologySchema = getOntologySchema(normalizedNamespace);
-        if (ontologySchema == null || ontologySchema.getPropertyDefinitions() == null) return null;
-
-        return ontologySchema.getPropertyDefinitions().stream()
-                .filter(propertyDefinition -> propertyIri.equals(propertyDefinition.getIri()))
-                .findFirst()
-                .orElse(null);
+        return propertyDefinitionByPropertyIri.get(propertyIri);
     }
 
+    /** Filled once by {@link #indexPropertyDefinitions()}, read-only afterwards. */
+    private final Map<String, OntologyPropertyDto> propertyDefinitionByPropertyIri = new HashMap<>();
 
+    @SuppressWarnings("unchecked")
+    private void indexPropertyDefinitions() {
+        if (ontologiesParameters == null) return;
+        Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
+        if (ontologyParametersByNamespaceKey == null) return;
+        for (String namespaceKey : ontologyParametersByNamespaceKey.keySet()) {
+            List<OntologyPropertyDto> propertyDefinitions = getOntologySchema(namespaceKey).getPropertyDefinitions();
+            if (propertyDefinitions == null) continue;
+            for (OntologyPropertyDto propertyDefinition : propertyDefinitions) {
+                propertyDefinitionByPropertyIri.putIfAbsent(propertyDefinition.getIri(), propertyDefinition);
+            }
+        }
+    }
 
     @SuppressWarnings("unchecked")
     private void preloadOntologySchemas() {
@@ -293,11 +302,19 @@ public class OntologyService {
     }
     private final Map<String, OntologySchemaDto> ontologySchemaByNamespaceKey = new ConcurrentHashMap<>();
 
+    /**
+     * The schema of a defined ontology. Takes a namespace key exactly as written in configuration.json
+     * (see {@link #getOntologyParametersByNamespaceKey()}), never a normalized namespace: any other
+     * string gets an empty schema.
+     */
     @SuppressWarnings("unchecked")
     public OntologySchemaDto getOntologySchema(String namespaceKey) {
+        Map<String, Object> ontologyParametersByNamespaceKey = ontologiesParameters == null ? null : (Map<String, Object>) ontologiesParameters.get("ontologies");
+        if (ontologyParametersByNamespaceKey == null || namespaceKey == null || !ontologyParametersByNamespaceKey.containsKey(namespaceKey)) {
+            return new OntologySchemaDto(List.of(), List.of(), Map.of()); // not cached: not a namespace key
+        }
         return ontologySchemaByNamespaceKey.computeIfAbsent(namespaceKey, uncachedNamespaceKey -> {
-            Map<String, Object> ontologyParametersByNamespaceKey = (Map<String, Object>) ontologiesParameters.get("ontologies");
-            Map<String, Object> ontologyParameters = ontologyParametersByNamespaceKey != null ? (Map<String, Object>) ontologyParametersByNamespaceKey.get(uncachedNamespaceKey) : null;
+            Map<String, Object> ontologyParameters = (Map<String, Object>) ontologyParametersByNamespaceKey.get(uncachedNamespaceKey);
             if (ontologyParameters == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
             String ontologyFile = (String) ontologyParameters.get("file");
