@@ -2,7 +2,10 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
-import { DataSource, DataSourceFormValue, ExternalDataSourceToCreate, ImporterSettings } from '../models/data-source.model';
+import {
+  CreateExternalDataSourceRequest, CreateInternalDataSourceRequest, DataSource, DataSourceDto, DataSourceFormValue,
+  ExternalDataSourceToCreate, ImporterSettings, UpdateDataSourceRequest
+} from '../models/data-source.model';
 import { ImportResult, RDF_FILE_IMPORTER_ID } from '../models/importer.model';
 import { DataSourceKind } from '../models/entity.model';
 
@@ -23,7 +26,7 @@ export class DataSourceHttpService {
    */
   reloadDataSources(): Observable<DataSource[]> {
 
-    return this.httpClient.get<any[]>(this.dataSourcesApiUrl).pipe(
+    return this.httpClient.get<DataSourceDto[]>(this.dataSourcesApiUrl).pipe(
       map(dataSourceDtos => this.toDataSources(dataSourceDtos)),
       tap(dataSources => {
         this.dataSourcesSubject.next(dataSources);
@@ -47,13 +50,13 @@ export class DataSourceHttpService {
    */
   createInternalDataSource(dataSourceFormValue: DataSourceFormValue): Observable<DataSource> {
 
-    const createInternalDataSourceRequest = {
+    const createInternalDataSourceRequest: CreateInternalDataSourceRequest = {
       shortName: dataSourceFormValue.shortName,
       displayName: dataSourceFormValue.displayName,
       description: dataSourceFormValue.description || ''
     };
 
-    return this.httpClient.post<any>(`${this.dataSourcesApiUrl}/internal`, createInternalDataSourceRequest).pipe(
+    return this.httpClient.post<DataSourceDto>(`${this.dataSourcesApiUrl}/internal`, createInternalDataSourceRequest).pipe(
       map(dataSourceDto => this.toDataSource(dataSourceDto)),
       tap(() => {
         this.reloadDataSourcesInBackground();
@@ -71,7 +74,7 @@ export class DataSourceHttpService {
 
     const formData = new FormData();
 
-    const createExternalDataSourceRequest = {
+    const createExternalDataSourceRequest: CreateExternalDataSourceRequest = {
       shortName: externalDataSourceToCreate.dataSourceFormValue.shortName,
       displayName: externalDataSourceToCreate.dataSourceFormValue.displayName,
       description: externalDataSourceToCreate.dataSourceFormValue.description || '',
@@ -110,14 +113,14 @@ export class DataSourceHttpService {
    */
   updateDataSource(dataSourceShortName: string, dataSourceChanges: Partial<DataSource>, importerSettings?: ImporterSettings): Observable<DataSource> {
 
-    const updateDataSourceRequest = {
+    const updateDataSourceRequest: UpdateDataSourceRequest = {
       displayName: dataSourceChanges.displayName,
       description: dataSourceChanges.description,
       sourceLocation: dataSourceChanges.sourceLocation,
       ...(importerSettings ?? {})
     };
 
-    return this.httpClient.put<any>(`${this.dataSourcesApiUrl}/${dataSourceShortName}`, updateDataSourceRequest).pipe(
+    return this.httpClient.put<DataSourceDto>(`${this.dataSourcesApiUrl}/${dataSourceShortName}`, updateDataSourceRequest).pipe(
       map(dataSourceDto => this.toDataSource(dataSourceDto)),
       tap(() => {
         this.reloadDataSourcesInBackground();
@@ -182,11 +185,11 @@ export class DataSourceHttpService {
   /**
    * Mapping Backend → Frontend
    */
-  private toDataSources(dataSourceDtos: any[]): DataSource[] {
+  private toDataSources(dataSourceDtos: DataSourceDto[]): DataSource[] {
     return dataSourceDtos.map(dataSourceDto => this.toDataSource(dataSourceDto));
   }
 
-  private toDataSource(dataSourceDto: any): DataSource {
+  private toDataSource(dataSourceDto: DataSourceDto): DataSource {
 
     if (!dataSourceDto) {
       console.error('❌ Source is null or undefined');
@@ -221,7 +224,7 @@ export class DataSourceHttpService {
   }
 
   /** What the "Source" column shows: the plugin name, "RDF file", or the stored value without plugin. */
-  private importerLabelOf(dataSourceDto: any): string | undefined {
+  private importerLabelOf(dataSourceDto: DataSourceDto): string | undefined {
     if (!dataSourceDto.importerId) return dataSourceDto.storedImporterValue || undefined;
     return dataSourceDto.importerId === RDF_FILE_IMPORTER_ID ? 'RDF file' : dataSourceDto.importerId;
   }

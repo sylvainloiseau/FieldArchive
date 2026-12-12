@@ -22,6 +22,7 @@ import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 
 import { TypeChip } from '../../models/type-chip.model';
+import { EntityProperty } from '../../models/entity.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
@@ -885,7 +886,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   saveDisplayedEntityToInternalSource(): void {
     // One entry per predicate: the backend replaces a predicate's values entry by entry,
     // so two entries for the same predicate would let the last one erase the first.
-    const internalValuesByPredicateIri = new Map<string, { predicateIri: string; valueKind: string; values: any[] }>();
+    const internalValuesByPredicateIri = new Map<string, EntityProperty>();
     for (const entityProperty of (this.displayedEntity.properties || [])) {
       if (!entityProperty || !entityProperty.predicateIri || !entityProperty.valueKind) continue; // drop anything malformed/corrupted
       const internalValuesToSave = (entityProperty.values || [])

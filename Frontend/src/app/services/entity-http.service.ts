@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { EntitySummary } from '../models/entity-summary.model';
+import { CreateEntityRequest, Entity, ReplaceInternalPartOfEntityRequest } from '../models/entity.model';
 
 /** The entities of the open project: their summaries, one entity, and the writes in the internal data source. */
 @Injectable({
@@ -30,14 +31,15 @@ export class EntityHttpService {
   }
 
   /** GET /entities/by-iri: one entity, its statements of every data source merged. */
-  getEntity(entityIri: string): Observable<any> {
+  getEntity(entityIri: string): Observable<Entity> {
     const entityQueryParameters = new HttpParams().set('iri', entityIri);
-    return this.httpClient.get<any>(`${this.entitiesApiUrl}/by-iri`, { params: entityQueryParameters });
+    return this.httpClient.get<Entity>(`${this.entitiesApiUrl}/by-iri`, { params: entityQueryParameters });
   }
 
   /** POST /entities: creates an entity in the internal data source. */
-  createEntityInInternalDataSource(createEntityRequest: any): Observable<any> {
-    return this.httpClient.post<any>(this.entitiesApiUrl, createEntityRequest);
+  /** POST /entities: creates an entity in the internal data source; answers it. */
+  createEntityInInternalDataSource(createEntityRequest: CreateEntityRequest): Observable<Entity> {
+    return this.httpClient.post<Entity>(this.entitiesApiUrl, createEntityRequest);
   }
 
   /** DELETE /entities/by-iri: deletes the statements of an entity in the internal data source. */
@@ -47,8 +49,8 @@ export class EntityHttpService {
   }
 
   /** PUT /entities/by-iri: replaces the internal part of an entity (its internal properties and types). */
-  replaceInternalPartOfEntity(entityIri: string, replaceInternalPartOfEntityRequest: any): Observable<any> {
+  replaceInternalPartOfEntity(entityIri: string, replaceInternalPartOfEntityRequest: ReplaceInternalPartOfEntityRequest): Observable<Entity> {
     const entityQueryParameters = new HttpParams().set('iri', entityIri);
-    return this.httpClient.put<any>(`${this.entitiesApiUrl}/by-iri`, replaceInternalPartOfEntityRequest, { params: entityQueryParameters });
+    return this.httpClient.put<Entity>(`${this.entitiesApiUrl}/by-iri`, replaceInternalPartOfEntityRequest, { params: entityQueryParameters });
   }
 }

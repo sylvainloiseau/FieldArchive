@@ -6,6 +6,7 @@ import {
   EntityEditorDialogData
 } from '../components/entity-editor-dialog/entity-editor-dialog.component';
 import { OntologyHttpService } from './ontology-http.service';
+import { OntologyCatalog } from '../models/ontology-catalog.model';
 
 /**
  * Opens the entity editor dialog. Shared by the entities page, the question dialog and the
@@ -19,7 +20,7 @@ export class EntityEditorDialogService {
   constructor(private matDialog: MatDialog, private ontologyHttpService: OntologyHttpService) {}
 
   /** Opens the entity editor on initialEntityIri. */
-  openEntityEditor(ontologyCatalog: any, initialEntityIri: string): MatDialogRef<EntityEditorDialogComponent> {
+  openEntityEditor(ontologyCatalog: OntologyCatalog, initialEntityIri: string): MatDialogRef<EntityEditorDialogComponent> {
     const entityEditorDialogData: EntityEditorDialogData = {
       ontologyCatalog: ontologyCatalog,
       initialEntityIri: initialEntityIri

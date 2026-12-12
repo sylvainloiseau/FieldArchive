@@ -17,6 +17,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
 import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {MatChipsModule} from '@angular/material/chips';
+import { CreateEntityRequest } from '../../models/entity.model';
 
 /**
  * The data of the TypeSelectorDialog. It creates an entity (with types chosen in the dialog, or
@@ -166,7 +167,7 @@ export class TypeSelectorDialogComponent implements OnInit {
 
   /** Creates the entity in the internal source with the chosen types and its name, then closes with it. */
   createEntityAndClose() {
-    const newEntityPayload = {
+    const newEntityPayload: CreateEntityRequest = {
       types: this.chosenTypeChips.map(typeChip => ({
         iri: typeChip.iri
       })),

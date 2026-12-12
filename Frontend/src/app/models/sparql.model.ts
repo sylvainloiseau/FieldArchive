@@ -8,3 +8,6 @@ export interface SparqlRunRequest {
   sparql: string;
   questionContext?: QuestionContext;
 }
+
+/** One row of a SELECT result: variable name → value, null when the variable has no value in the row. */
+export type SparqlSelectResultRow = Record<string, string | null>;
