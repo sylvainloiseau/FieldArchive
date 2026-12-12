@@ -30,7 +30,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Shows a directory in the OS file manager; resolves to '' on success, else an error message.
   openDirectory: (dirPath) => ipcRenderer.invoke('open-directory', dirPath),
   
-  saveFile: (data, suggestedName) => ipcRenderer.invoke('save-file', data, suggestedName),
+  // Save dialog for an export; fileType is { name, extensions } (e.g. { name: 'Zip archive', extensions: ['zip'] }).
+  saveFile: (data, suggestedName, fileType) => ipcRenderer.invoke('save-file', data, suggestedName, fileType),
 
   // Absolute path of a File chosen through an <input type="file"> in the renderer.
   // Replaces the removed File.path augmentation; must live here because the renderer

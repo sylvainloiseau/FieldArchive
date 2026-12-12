@@ -195,12 +195,21 @@ ipcMain.handle('open-directory', async (event, dirPath) => {
 // 5b. IPC - FILE EXPORT (SAVE)
 // ─────────────────────────────────────────────
 
-ipcMain.handle('save-file', async (event, data, suggestedName) => {
+// fileType ({ name: 'Zip archive', extensions: ['zip'] }) is the type of the saved file, given by
+// the caller: the dialog offers only it, and macOS adds its extension to a name without it. Without
+// a valid fileType the dialog has no filter and keeps the name as given.
+function saveDialogFiltersOf(fileType) {
+  const isValidFileType = fileType && typeof fileType.name === 'string' && Array.isArray(fileType.extensions)
+    && fileType.extensions.length > 0 && fileType.extensions.every(extension => /^[A-Za-z0-9]+$/.test(extension));
+  return isValidFileType ? [{ name: fileType.name, extensions: fileType.extensions }] : [];
+}
+
+ipcMain.handle('save-file', async (event, data, suggestedName, fileType) => {
   const win = BrowserWindow.fromWebContents(event.sender);
 
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     defaultPath: suggestedName,
-    filters: [{ name: 'Turtle', extensions: ['ttl'] }],
+    filters: saveDialogFiltersOf(fileType),
   });
 
   if (canceled || !filePath) {

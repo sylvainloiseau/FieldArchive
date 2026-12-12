@@ -11,6 +11,11 @@ import { ProjectDto }     from '../../models/project.model';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/ui/confirm-dialog.component';
+import { SavedFileType } from '../../../types/electron';
+
+/** The file types of the exports, for the Electron save dialog (which otherwise changes the extension). */
+const TURTLE_FILE_TYPE: SavedFileType = { name: 'Turtle', extensions: ['ttl'] };
+const ZIP_ARCHIVE_FILE_TYPE: SavedFileType = { name: 'Zip archive', extensions: ['zip'] };
 
 @Component({
   selector:    'app-projects-page',
@@ -136,14 +141,14 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     this.backupZipFileInput.nativeElement.click();
   }
 
-  private async saveBlobWithElectronDialog(blob: Blob, filename: string): Promise<void> {
+  private async saveBlobWithElectronDialog(blob: Blob, filename: string, fileType: SavedFileType): Promise<void> {
     const buffer = await blob.arrayBuffer();
-    const result = await (window as any).electronAPI.saveFile(new Uint8Array(buffer), filename);
+    const result = await window.electronAPI!.saveFile!(new Uint8Array(buffer), filename, fileType);
 
     if (!result.success) {
       if (!result.canceled) {
-        // show an error toast/snackbar here
         console.error('Save failed:', result.error);
+        this.showSnackbar('The file could not be saved: ' + (result.error ?? 'unknown error'), 'error');
       }
       return;
     }
@@ -179,9 +184,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       const blob = await this.projectHttpService.exportInternalDataSourceAsTurtle();
       const filename = `${this.activeProject?.name}-internal-export.ttl`;
 
-      const isElectron = !!(window as any).electronAPI;
-      if (isElectron) {
-        await this.saveBlobWithElectronDialog(blob, filename);
+      if (window.electronAPI?.saveFile) {
+        await this.saveBlobWithElectronDialog(blob, filename, TURTLE_FILE_TYPE);
       } else {
         this.downloadBlobInBrowser(blob, filename);
       }
@@ -196,9 +200,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       const blob = await this.projectHttpService.exportProjectBackupZip();
       const filename = `${this.activeProject?.name}-backup.zip`;
 
-      const isElectron = !!(window as any).electronAPI;
-      if (isElectron) {
-        await this.saveBlobWithElectronDialog(blob, filename);
+      if (window.electronAPI?.saveFile) {
+        await this.saveBlobWithElectronDialog(blob, filename, ZIP_ARCHIVE_FILE_TYPE);
       } else {
         this.downloadBlobInBrowser(blob, filename);
       }
