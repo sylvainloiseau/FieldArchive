@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.utils.TextNormalizer;
 import org.eclipse.rdf4j.model.*;
@@ -164,8 +165,9 @@ public class RicoDigestService {
         }
 
         RicoDigest digest = new RicoDigest();
+        // only these three: the digest names RiC-O terms and their literal ranges, anything else stays a full IRI
         Map<String, String> namespaceByPrefix = Map.of("rico", RdfNamespaces.RICO_NAMESPACE,
-                "xsd", "http://www.w3.org/2001/XMLSchema#", "rdfs", "http://www.w3.org/2000/01/rdf-schema#");
+                "xsd", RdfNamespaces.XSD_NAMESPACE, "rdfs", RdfNamespaces.RDFS_NAMESPACE);
 
         List<RicoTermEntry> classes = new ArrayList<>();
         List<RicoTermEntry> properties = new ArrayList<>();
@@ -251,7 +253,7 @@ public class RicoDigestService {
         Collections.sort(entry.superIris);
 
         for (String label : entry.allLabels) entry.labelWords.addAll(TextNormalizer.foldedContentWords(label));
-        entry.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(entry.iri))));
+        entry.labelWords.addAll(TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(IriNames.localNameOf(entry.iri))));
         if (entry.definition != null) entry.definitionWords.addAll(TextNormalizer.foldedContentWords(entry.definition));
         if (entry.scopeNote != null) entry.scopeNoteWords.addAll(TextNormalizer.foldedContentWords(entry.scopeNote));
 

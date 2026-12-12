@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
@@ -58,7 +59,7 @@ public class OntologyService {
         RDFFormat format = Rio.getParserFormatForFileName(ontologyClasspathFile).orElse(RDFFormat.RDFXML);
 
         try (InputStream ontologyStream = ontologyResource.getInputStream()) {
-            return Optional.of(Rio.parse(ontologyStream, normalizedNamespace(namespace), format));
+            return Optional.of(Rio.parse(ontologyStream, IriNames.withoutTrailingSeparator(namespace), format));
         } catch (RDFParseException e) {
             LOGGER.warn("Ontology file '{}' could not be parsed as {} (line {}, column {}): {}{}", ontologyClasspathFile,
                     format.getName(), e.getLineNumber(), e.getColumnNumber(), e.getMessage(), owlXmlHint(ontologyResource));
@@ -101,22 +102,6 @@ public class OntologyService {
 
     private Map<String, Object> ontologiesParameters;
 
-    private static String normalizedNamespaceOf(String iri) {
-        if (iri.contains("#")) {
-            return iri.substring(0, iri.indexOf("#"));
-        } else {
-            int lastSlash = iri.lastIndexOf("/");
-            return (lastSlash != -1) ? iri.substring(0, lastSlash) : iri;
-        }
-    }
-    private static String localNameOf(String iri) {
-        if (iri.contains("#")) {
-            return iri.substring(iri.indexOf("#") +1);
-        } else {
-            int lastSlash = iri.lastIndexOf("/");
-            return (lastSlash != -1) ? iri.substring(lastSlash+1) : iri;
-        }
-    }
 
     private void loadOntologiesParameters() {
         try {
@@ -138,12 +123,6 @@ public class OntologyService {
     // =============================
     // ALL USED TYPES GROUPED BY ONTOLOGY
     // =============================
-    private static String normalizedNamespace(String namespaceKey) {
-        if (namespaceKey != null && (namespaceKey.endsWith("#") || namespaceKey.endsWith("/"))) {
-            return namespaceKey.substring(0, namespaceKey.length() - 1);
-        }
-        return namespaceKey;
-    }
 
     /**
      * The ontology catalog, keyed by namespace (as written in configuration.json). With no open
@@ -176,7 +155,7 @@ public class OntologyService {
 
         Map<String, List<String>> usedTypeIrisByNormalizedNamespace = usedTypeIris.stream()
                 .collect(Collectors.groupingBy(
-                        typeIri -> normalizedNamespace(normalizedNamespaceOf(typeIri)),
+                        typeIri -> IriNames.normalizedNamespaceOf(typeIri),
                         Collectors.mapping(Function.identity(), Collectors.toList())
                 ));
 
@@ -184,7 +163,7 @@ public class OntologyService {
         Map<String, OntologyCatalogEntryDto> ontologyCatalog = new HashMap<>();
 
         ontologyParametersByNamespaceKey.forEach((namespaceKey, rawOntologyParameters) -> {
-            String normalizedNamespace = normalizedNamespace(namespaceKey);
+            String normalizedNamespace = IriNames.withoutTrailingSeparator(namespaceKey);
             Map<String, Object> ontologyParameters = (Map<String, Object>) rawOntologyParameters;
 
             List<String> usedTypeIrisOfOntology = usedTypeIrisByNormalizedNamespace.getOrDefault(normalizedNamespace, List.of());
@@ -197,7 +176,7 @@ public class OntologyService {
                     .collect(Collectors.toList());
 
             Set<String> alreadyCoveredLocalNames = new HashSet<>();
-            usedTypeIrisOfOntology.forEach(usedTypeIri -> alreadyCoveredLocalNames.add(localNameOf(usedTypeIri)));
+            usedTypeIrisOfOntology.forEach(usedTypeIri -> alreadyCoveredLocalNames.add(IriNames.localNameOf(usedTypeIri)));
             alreadyCoveredLocalNames.addAll(configuredLocalNamesOf(ontologyParameters, "mainTypes"));
             alreadyCoveredLocalNames.addAll(configuredLocalNamesOf(ontologyParameters, "mainTerminologies"));
 
@@ -239,7 +218,7 @@ public class OntologyService {
 
     private Set<String> configuredLocalNamesOf(Map<String, Object> ontologyParameters, String sectionKey) {
         return configuredIrisOf(ontologyParameters, sectionKey).stream()
-                .map(OntologyService::localNameOf)
+                .map(IriNames::localNameOf)
                 .collect(Collectors.toSet());
     }
 
@@ -324,7 +303,7 @@ public class OntologyService {
             Model ontologyModel = parseOntologyModel(ontologyFile, uncachedNamespaceKey).orElse(null);
             if (ontologyModel == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            return OntologySchemaExtractor.extractOntologySchema(ontologyModel, normalizedNamespace(uncachedNamespaceKey));
+            return OntologySchemaExtractor.extractOntologySchema(ontologyModel, IriNames.withoutTrailingSeparator(uncachedNamespaceKey));
         });
     }
 

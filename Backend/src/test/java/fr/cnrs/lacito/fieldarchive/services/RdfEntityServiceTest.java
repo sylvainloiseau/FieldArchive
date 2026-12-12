@@ -68,4 +68,19 @@ class RdfEntityServiceTest extends OpenProjectTestBase {
         assertThat(propertyOf(created, RDFS_LABEL).values).extracting(value -> value.dataSourceShortName).containsOnly("alpha_internal");
         assertThat(created.types).extracting(type -> type.dataSourceShortName).containsOnly("alpha_internal");
     }
+
+    @Test
+    void anEntityTypeCanBeGivenAsARicoOrRicCurie() {
+        for (String typeCurie : List.of("rico:Person", "ric:Person")) {
+            CreateEntityRequest request = new CreateEntityRequest();
+            EntityTypeDto type = new EntityTypeDto();
+            type.iri = typeCurie;
+            request.types = List.of(type);
+
+            EntityDto created = entityService.createEntity(request);
+
+            assertThat(created.types).extracting(createdType -> createdType.iri).containsExactly(RICO_PERSON);
+            assertThat(created.iri).startsWith("http://ex.org/alpha/Person/");
+        }
+    }
 }

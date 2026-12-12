@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import org.eclipse.rdf4j.model.*;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
@@ -47,8 +48,8 @@ public final class OntologySchemaExtractor {
             if (!(classSubject instanceof IRI classIri)) continue;
             if (normalizedNamespace != null && !classIri.stringValue().startsWith(normalizedNamespace)) continue;
 
-            String label = firstEnglishOrFrenchLabel(model, classIri).orElse(localNameOf(classIri.stringValue()));
-            types.add(new OntologyTypeDto(classIri.stringValue(), localNameOf(classIri.stringValue()), label));
+            String label = firstEnglishOrFrenchLabel(model, classIri).orElse(IriNames.localNameOf(classIri.stringValue()));
+            types.add(new OntologyTypeDto(classIri.stringValue(), IriNames.localNameOf(classIri.stringValue()), label));
         }
         return types;
     }
@@ -104,7 +105,7 @@ public final class OntologySchemaExtractor {
             }
 
             boolean isFunctional = functionalProperties.contains(propertyIri);
-            String label = firstEnglishOrFrenchLabel(model, propertyIri).orElse(localNameOf(propertyIri.stringValue()));
+            String label = firstEnglishOrFrenchLabel(model, propertyIri).orElse(IriNames.localNameOf(propertyIri.stringValue()));
 
             List<PropertyAndDomainKey> restrictionKeysOfProperty = cardinalityByPropertyAndDomain.keySet().stream()
                     .filter(restrictionKey -> restrictionKey.property().equals(propertyIri))
@@ -117,13 +118,13 @@ public final class OntologySchemaExtractor {
             for (IRI domainClass : domainClassesOfProperty) {
                 OntologyPropertyDto propertyDefinition = new OntologyPropertyDto();
                 propertyDefinition.setIri(propertyIri.stringValue());
-                propertyDefinition.setLocalName(localNameOf(propertyIri.stringValue()));
+                propertyDefinition.setLocalName(IriNames.localNameOf(propertyIri.stringValue()));
                 propertyDefinition.setLabel(label);
                 propertyDefinition.setKind(kind);
 
                 if (domainClass != null) {
                     propertyDefinition.setDomainIri(domainClass.stringValue());
-                    propertyDefinition.setDomainLocalName(localNameOf(domainClass.stringValue()));
+                    propertyDefinition.setDomainLocalName(IriNames.localNameOf(domainClass.stringValue()));
                 }
 
                 PropertyAndDomainKey propertyAndDomainKey = domainClass != null ? new PropertyAndDomainKey(propertyIri, domainClass) : null;
@@ -132,7 +133,7 @@ public final class OntologySchemaExtractor {
 
                 if (kind == PropertyKind.OBJECT_PROPERTY) {
                     List<RangeTypeDto> rangeTypes = effectiveRangeIris.stream()
-                            .map(rangeIri -> new RangeTypeDto(rangeIri.stringValue(), localNameOf(rangeIri.stringValue())))
+                            .map(rangeIri -> new RangeTypeDto(rangeIri.stringValue(), IriNames.localNameOf(rangeIri.stringValue())))
                             .collect(Collectors.toList());
                     propertyDefinition.setRangeTypes(rangeTypes);
                 } else if (kind == PropertyKind.DATA_PROPERTY) {
@@ -345,11 +346,6 @@ public final class OntologySchemaExtractor {
                 .map(Literal::getLabel).findFirst();
     }
 
-    private static String localNameOf(String iri) {
-        if (iri.contains("#")) return iri.substring(iri.indexOf('#') + 1);
-        int lastSlash = iri.lastIndexOf('/');
-        return (lastSlash != -1) ? iri.substring(lastSlash + 1) : iri;
-    }
     // ================= CLASS HIERARCHY =================
 
     /**

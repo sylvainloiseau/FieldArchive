@@ -37,19 +37,7 @@ public final class MatchingConfigurationLoader {
     public static final int SUPPORTED_FORMAT_VERSION = 2;
 
     /** Prefixes usable in CURIEs even when the file does not declare them. */
-    public static final Map<String, String> IMPLICIT_NAMESPACE_BY_PREFIX;
-    static {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
-        m.put("rdfs", "http://www.w3.org/2000/01/rdf-schema#");
-        m.put("owl", "http://www.w3.org/2002/07/owl#");
-        m.put("xsd", "http://www.w3.org/2001/XMLSchema#");
-        m.put("dcterms", "http://purl.org/dc/terms/");
-        m.put("skos", "http://www.w3.org/2004/02/skos/core#");
-        m.put("foaf", "http://xmlns.com/foaf/0.1/");
-        m.put("rico", RdfNamespaces.RICO_NAMESPACE);
-        IMPLICIT_NAMESPACE_BY_PREFIX = Collections.unmodifiableMap(m);
-    }
+    public static final Map<String, String> IMPLICIT_NAMESPACE_BY_PREFIX = RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX;
 
     private static final ObjectMapper CANONICAL_JSON_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)

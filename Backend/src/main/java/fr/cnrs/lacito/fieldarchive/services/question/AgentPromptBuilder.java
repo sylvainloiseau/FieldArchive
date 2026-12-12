@@ -77,9 +77,7 @@ public class AgentPromptBuilder {
 
     private String buildStaticSystemPart(boolean isFullContext) {
         List<String> namePredicateCuries = new ArrayList<>();
-        for (String namePredicate : RdfEntityService.NAME_PREDICATES) namePredicateCuries.add(NamespacePrefixes.toCurieOrBracketedIri(namePredicate, Map.of(
-                "rico", RdfNamespaces.RICO_NAMESPACE, "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
-                "dcterms", "http://purl.org/dc/terms/", "foaf", "http://xmlns.com/foaf/0.1/")));
+        for (String namePredicate : RdfEntityService.NAME_PREDICATES) namePredicateCuries.add(NamespacePrefixes.toCurieOrBracketedIri(namePredicate, RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX));
 
         StringBuilder staticSystemPart = new StringBuilder();
         staticSystemPart.append("""

@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
@@ -64,19 +65,19 @@ public class RdfEntityService {
         return dataSourceService.internalDataSourceGraphIri();
     }
 
-    private static final Map<String, String> NAMESPACE_BY_CURIE_PREFIX = Map.of(
-            "app", RdfNamespaces.APP_NAMESPACE,
-            "ric", RdfNamespaces.RICO_NAMESPACE,
-            "rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-            "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
-            "xsd", "http://www.w3.org/2001/XMLSchema#",
-            "dcterms", "http://purl.org/dc/terms/",
-            "foaf", "http://xmlns.com/foaf/0.1/"
-    );
+    /** The standard prefixes, plus {@code app} and {@code ric} (the RiC-O prefix earlier clients send). */
+    private static final Map<String, String> NAMESPACE_BY_CURIE_PREFIX = namespaceByCuriePrefix();
+
+    private static Map<String, String> namespaceByCuriePrefix() {
+        Map<String, String> namespaceByCuriePrefix = new LinkedHashMap<>(RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX);
+        namespaceByCuriePrefix.put("app", RdfNamespaces.APP_NAMESPACE);
+        namespaceByCuriePrefix.put("ric", RdfNamespaces.RICO_NAMESPACE);
+        return Map.copyOf(namespaceByCuriePrefix);
+    }
 
     private IRI mintEntityIri(String typeIriOrCurie, String entityUuid) {
         String typeIri = expandCurieToIri(typeIriOrCurie);
-        String typeLocalName = typeIri.substring(Math.max(typeIri.lastIndexOf('#'), typeIri.lastIndexOf('/')) + 1);
+        String typeLocalName = IriNames.localNameOf(typeIri);
         ProjectDto openProject = this.projectService.getOpenProject();
         return VALUE_FACTORY.createIRI(openProject.iriPrefix + '/' + typeLocalName +'/' + entityUuid);
     }

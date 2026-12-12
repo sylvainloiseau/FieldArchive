@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceDto;
@@ -163,12 +164,12 @@ public class UsageProfileService {
                 TypeUsage typeUsage = new TypeUsage();
                 typeUsage.typeIri = typeRow.getValue("type").stringValue();
                 typeUsage.entityCount = longValueOf(typeRow, "n");
-                namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(typeUsage.typeIri));
+                namespacesSeen.add(IriNames.namespaceWithSeparatorOf(typeUsage.typeIri));
                 typeUsage.predicateUsages = predicateUsagesOfType(connection, graphValuesClause, dataSourceLabelByGraphIri, typeUsage.typeIri, null, vocabularyTypeIris, namespacesSeen);
                 usageProfile.typeUsages.add(typeUsage);
             }
         }
-        usageProfile.dataPredicateIris.forEach(predicateIri -> namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(predicateIri)));
+        usageProfile.dataPredicateIris.forEach(predicateIri -> namespacesSeen.add(IriNames.namespaceWithSeparatorOf(predicateIri)));
         usageProfile.namespaceByPrefix = namespacePrefixes.withGeneratedPrefixesFor(namespacesSeen);
         return usageProfile;
     }
@@ -187,7 +188,7 @@ public class UsageProfileService {
             predicateUsage.predicateIri = bindingSet.getValue("p").stringValue();
             predicateUsage.subjectCount = longValueOf(bindingSet, "n");
             predicateUsageByPredicateIri.put(predicateUsage.predicateIri, predicateUsage);
-            namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(predicateUsage.predicateIri));
+            namespacesSeen.add(IriNames.namespaceWithSeparatorOf(predicateUsage.predicateIri));
         }
         if (predicateUsageByPredicateIri.isEmpty()) return List.of();
 
@@ -216,7 +217,7 @@ public class UsageProfileService {
             PredicateUsage predicateUsage = predicateUsageByPredicateIri.get(bindingSet.getValue("p").stringValue());
             if (predicateUsage == null) continue;
             String objectTypeIri = bindingSet.getValue("ot").stringValue();
-            namespacesSeen.add(NamespacePrefixes.namespaceWithSeparatorOf(objectTypeIri));
+            namespacesSeen.add(IriNames.namespaceWithSeparatorOf(objectTypeIri));
             String valueKind = "→ " + NamespacePrefixes.toCurieOrBracketedIri(objectTypeIri, namespacePrefixes.standardAndConfigured());
             if (!predicateUsage.valueKinds.contains(valueKind) && predicateUsage.valueKinds.stream().filter(existingKind -> existingKind.startsWith("→")).count() < 3) predicateUsage.valueKinds.add(valueKind);
         }
@@ -293,7 +294,7 @@ public class UsageProfileService {
         if (!predicateUsage.recurringValues.isEmpty()) {
             List<String> recurringValueTexts = new ArrayList<>();
             for (RecurringValue recurringValue : predicateUsage.recurringValues) {
-                recurringValueTexts.add(recurringValue.isIri ? "\"" + (recurringValue.entityName == null ? NamespacePrefixes.localNameOf(recurringValue.value) : recurringValue.entityName) + "\" <" + recurringValue.value + "> (" + recurringValue.occurrenceCount + ")"
+                recurringValueTexts.add(recurringValue.isIri ? "\"" + (recurringValue.entityName == null ? IriNames.localNameOf(recurringValue.value) : recurringValue.entityName) + "\" <" + recurringValue.value + "> (" + recurringValue.occurrenceCount + ")"
                         : "\"" + recurringValue.value + "\" (" + recurringValue.occurrenceCount + ")");
             }
             renderedText.append(": ").append(String.join(", ", recurringValueTexts));
@@ -318,7 +319,7 @@ public class UsageProfileService {
         } else {
             Set<String> searchWords = TextNormalizer.foldedContentWords(searchedText);
             for (String predicateIri : usageProfile.dataPredicateIris) {
-                Set<String> localNameWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(NamespacePrefixes.localNameOf(predicateIri)));
+                Set<String> localNameWords = TextNormalizer.foldedContentWords(TextNormalizer.splitLocalName(IriNames.localNameOf(predicateIri)));
                 for (String searchWord : searchWords) {
                     boolean isMatch = localNameWords.stream().anyMatch(localNameWord -> localNameWord.equals(searchWord) || (searchWord.length() > 4 && TextNormalizer.levenshteinSimilarity(localNameWord, searchWord) >= 0.8));
                     if (isMatch && !candidates.contains(predicateIri)) candidates.add(predicateIri);

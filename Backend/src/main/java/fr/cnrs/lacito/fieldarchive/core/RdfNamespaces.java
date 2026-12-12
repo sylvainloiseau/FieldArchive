@@ -1,5 +1,10 @@
 package fr.cnrs.lacito.fieldarchive.core;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** The namespaces the code names, and the standard prefixes every CURIE reader knows. */
 public final class RdfNamespaces {
     private RdfNamespaces() {}
 
@@ -8,4 +13,30 @@ public final class RdfNamespaces {
     // RiC-O
     public static final String RICO_NAMESPACE = "https://www.ica.org/standards/RiC/ontology#";
 
+    public static final String RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    public static final String RDFS_NAMESPACE = "http://www.w3.org/2000/01/rdf-schema#";
+    public static final String OWL_NAMESPACE = "http://www.w3.org/2002/07/owl#";
+    public static final String XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema#";
+    public static final String DCTERMS_NAMESPACE = "http://purl.org/dc/terms/";
+    public static final String SKOS_NAMESPACE = "http://www.w3.org/2004/02/skos/core#";
+    public static final String FOAF_NAMESPACE = "http://xmlns.com/foaf/0.1/";
+
+    /**
+     * The standard prefixes, known to every reader of CURIEs (entity endpoints, matching
+     * configuration, prompts); each reader adds its own (configured ontologies, data namespaces,
+     * the prefixes declared by a configuration file).
+     */
+    public static final Map<String, String> STANDARD_NAMESPACE_BY_PREFIX;
+    static {
+        Map<String, String> namespaceByPrefix = new LinkedHashMap<>();
+        namespaceByPrefix.put("rdf", RDF_NAMESPACE);
+        namespaceByPrefix.put("rdfs", RDFS_NAMESPACE);
+        namespaceByPrefix.put("owl", OWL_NAMESPACE);
+        namespaceByPrefix.put("xsd", XSD_NAMESPACE);
+        namespaceByPrefix.put("dcterms", DCTERMS_NAMESPACE);
+        namespaceByPrefix.put("skos", SKOS_NAMESPACE);
+        namespaceByPrefix.put("foaf", FOAF_NAMESPACE);
+        namespaceByPrefix.put("rico", RICO_NAMESPACE);
+        STANDARD_NAMESPACE_BY_PREFIX = Collections.unmodifiableMap(namespaceByPrefix);
+    }
 }

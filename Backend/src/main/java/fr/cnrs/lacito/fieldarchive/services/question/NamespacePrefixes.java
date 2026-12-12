@@ -18,12 +18,7 @@ public class NamespacePrefixes {
     private final Map<String, String> standardAndConfiguredNamespaceByPrefix = new LinkedHashMap<>(); // prefix -> namespace
 
     public NamespacePrefixes(OntologyService ontologyService) {
-        standardAndConfiguredNamespaceByPrefix.put("rico", RdfNamespaces.RICO_NAMESPACE);
-        standardAndConfiguredNamespaceByPrefix.put("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
-        standardAndConfiguredNamespaceByPrefix.put("rdfs", "http://www.w3.org/2000/01/rdf-schema#");
-        standardAndConfiguredNamespaceByPrefix.put("xsd", "http://www.w3.org/2001/XMLSchema#");
-        standardAndConfiguredNamespaceByPrefix.put("owl", "http://www.w3.org/2002/07/owl#");
-        standardAndConfiguredNamespaceByPrefix.put("dcterms", "http://purl.org/dc/terms/");
+        standardAndConfiguredNamespaceByPrefix.putAll(RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX);
         ontologyService.getOntologyParametersByNamespaceKey().forEach((namespaceKey, ontologyParameters) -> {
             Object configuredPrefix = ontologyParameters.get("name");
             if (configuredPrefix == null) return;
@@ -48,15 +43,7 @@ public class NamespacePrefixes {
         return Collections.unmodifiableMap(standardAndConfiguredNamespaceByPrefix);
     }
 
-    public static String namespaceWithSeparatorOf(String iri) {
-        int separatorIndex = Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/'));
-        return separatorIndex < 0 ? iri : iri.substring(0, separatorIndex + 1);
-    }
 
-    public static String localNameOf(String iri) {
-        int separatorIndex = Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/'));
-        return separatorIndex < 0 ? iri : iri.substring(separatorIndex + 1);
-    }
 
     /** Compact form when a prefix is known and the local name is simple, else {@code <iri>}. */
     public static String toCurieOrBracketedIri(String iri, Map<String, String> namespaceByPrefix) {
