@@ -12,7 +12,7 @@ FieldArchive is a desktop application for describing linguistic fieldwork archiv
 | `Frontend/` | Angular 19 standalone app (Angular Material + Tailwind), the whole UI |
 | `electron/` | Electron main process: spawns the backend JAR, loads the Angular build, file and folder dialogs |
 | `Backend/src/main/resources/ontologies/` | The OWL/RDFS files of the *DefinedOntologies* + `configuration.json` |
-| `samples/`, `Backend/data/`, `Doc/` | Sample RDF exports, scratch data, design notes |
+| `Backend/data/`, `Doc/` | Scratch data, design notes |
 
 ## Commands
 
@@ -167,7 +167,7 @@ Finds, reviews and remembers the IRIs of different data sources that denote the 
 - **Algorithm** (pure Java, no Spring): `profile/` (`EntityProfileLoader` reads one graph; `ValueResolver` turns values into `ComparableValue`s, a linked entity becoming its text or date; `TypeGroupResolver` decides the group under which two entities are compared), `candidate/` (`MatchingExclusions`, `BlockingIndex`, `CandidateGenerator`, `ProposalSelection`), `scoring/` (comparators, `PairScorer`: weighted mean of the comparable concepts, gated by `requiredConcepts` and `minimumComparedWeight`). `MatchingEngine` chains them; used by a run and by `MatchingPreviewService`.
 - **Links** (`data_matching.json`, `MatchingFileStore`): one record per pair of nodes `(dataSourceShortName, iri)` (`EntityNode`), statuses `PROPOSED`, `ACCEPTED`, `REJECTED`, `MANUAL`, `INFERRED`. `MatchClusters` (union-find over confirmed links + identical IRIs) enforces the invariants: at most one IRI per source in a cluster, no rejected pair inside a cluster (violations → 409). `MatchReconciler` maintains the `INFERRED` links after every change. A run only replaces the `PROPOSED` links of its pair.
 - `MatchingService` holds one lock for every change; it listens to `ProjectDataChangedEvent` (profile cache) and `ProjectOpenedEvent` (reconcile + rewrite the same-as graph). `IdenticalIriFinder` and `DataSourceDescriptorReader` read the store directly. Source pairs are `SourcePair` (`dataSourceShortNameA` / `B`, in canonical order).
-- Tests: `src/test/java/.../services/matching/` (unit + `MatchingServiceScenarioTest` on `src/test/resources/matching/fixture.trig`, converted from the notebook's CSVs by `Data Matching/csv2trig.py`).
+- Tests: `src/test/java/.../services/matching/` (unit + `MatchingServiceScenarioTest` on `src/test/resources/matching/fixture.trig`, converted once from the CSV files of the original data matching notebook, since removed from the repository).
 
 ## Frontend component relations
 
