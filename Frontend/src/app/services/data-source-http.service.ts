@@ -214,7 +214,6 @@ export class DataSourceHttpService {
       defaultImportBaseIri: dataSourceDto.defaultImportBaseIri,
       lastImport: dataSourceDto.lastImport,
       lastSyncedAt: dataSourceDto.lastSyncedAt ? new Date(dataSourceDto.lastSyncedAt) : undefined,
-      createdAt: dataSourceDto.createdAt ? new Date(dataSourceDto.createdAt) : undefined,
       tripleCount: dataSourceDto.tripleCount
     };
 

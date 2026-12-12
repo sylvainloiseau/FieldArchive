@@ -8,7 +8,6 @@ export interface DataSource {
   displayName: string;
   description: string;
   dataSourceKind: DataSourceKind;
-  createdAt?: Date;
   lastSyncedAt?: Date;
   /** The recorded path or URL that the importer reads (external sources). */
   sourceLocation?: string;

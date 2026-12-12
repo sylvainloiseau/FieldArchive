@@ -20,10 +20,6 @@ export class MatchingSettingsHttpService {
     return this.httpClient.get<MatchingConfigurationEnvelope>(this.matchingConfigurationApiUrl);
   }
 
-  getDefaultConfiguration(): Observable<MatchingConfigurationEnvelope> {
-    return this.httpClient.get<MatchingConfigurationEnvelope>(`${this.matchingConfigurationApiUrl}/default`);
-  }
-
   saveConfiguration(configuration: MatchingConfiguration): Observable<MatchingConfigurationEnvelope> {
     return this.httpClient.put<MatchingConfigurationEnvelope>(this.matchingConfigurationApiUrl, configuration);
   }

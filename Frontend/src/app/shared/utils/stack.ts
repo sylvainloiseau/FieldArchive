@@ -1,3 +1,4 @@
+/** A last-in first-out stack (the entity navigation history of the entity editor). */
 export class Stack<T> {
   private itemsFromBottomToTop: T[] = [];
 
@@ -11,28 +12,8 @@ export class Stack<T> {
     return this.itemsFromBottomToTop.pop();
   }
 
-  // View top element without removing
-  peek(): T | undefined {
-    return this.itemsFromBottomToTop[this.itemsFromBottomToTop.length - 1];
-  }
-
   // Check if empty
   isEmpty(): boolean {
     return this.itemsFromBottomToTop.length === 0;
-  }
-
-  // Get size
-  size(): number {
-    return this.itemsFromBottomToTop.length;
-  }
-
-  // Clear stack
-  clear(): void {
-    this.itemsFromBottomToTop = [];
-  }
-
-  // Optional: print/debug
-  toString(): string {
-    return this.itemsFromBottomToTop.toString();
   }
 }

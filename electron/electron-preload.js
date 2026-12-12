@@ -1,26 +1,9 @@
-// electron/preload.js
 // Preload script: exposes a safe API to the renderer (Angular)
 // through contextBridge (no direct access to Node.js from Angular)
 
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  getVersion: () => process.versions.electron,
-
-  send: (channel, data) => {
-    const allowedChannels = ['app-ready', 'open-file'];
-    if (allowedChannels.includes(channel)) {
-      ipcRenderer.send(channel, data);
-    }
-  },
-
-  receive: (channel, callback) => {
-    const allowedChannels = ['backend-status'];
-    if (allowedChannels.includes(channel)) {
-      ipcRenderer.on(channel, (event, ...args) => callback(...args));
-    }
-  },
-
   // File chooser; resolves to the absolute path, or null when cancelled.
   chooseFilePath: () => ipcRenderer.invoke('choose-file-path'),
 
