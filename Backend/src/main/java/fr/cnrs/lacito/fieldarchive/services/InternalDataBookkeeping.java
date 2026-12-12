@@ -14,14 +14,17 @@ import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.Set;
 
 /**
  * The triples the application maintains itself, whatever way the data was changed:
  * {@code dcterms:created} / {@code dcterms:modified} on entities of the internal graph, and
  * the internal data source's {@code dcterms:modified} in {@code METADATA_GRAPH_IRI}.
+ * the internal data source's and the open project's {@code dcterms:modified}.
  * Shared by {@link RdfEntityService} (UI edits) and {@link SparqlService} (SPARQL updates).
+ *
+ * <p>Every date the application writes is an {@code xsd:dateTime} in UTC ({@link #nowLiteral()}).
+ * An entity is <em>created</em> when it first gets statements in the internal graph, typed or not.</p>
  */
 @Component
 public class InternalDataBookkeeping {
@@ -32,17 +35,33 @@ public class InternalDataBookkeeping {
     public static final String DCTERMS_MODIFIED = "http://purl.org/dc/terms/modified";
 
     private IRI pCreated() { return VALUE_FACTORY.createIRI(DCTERMS_CREATED); }
+
+    /** Now, as the application writes every date: an {@code xsd:dateTime} in UTC. */
+    public static Literal nowLiteral() {
+        return dateTimeLiteral(Instant.now());
+    }
+
+    public static Literal dateTimeLiteral(Instant instant) {
+        return VALUE_FACTORY.createLiteral(instant.toString(), XSD.DATETIME);
+    }
     private IRI pModified() { return VALUE_FACTORY.createIRI(DCTERMS_MODIFIED); }
 
-    /** Refreshes the internal data source's modification date. */
+    /** Refreshes the modification date of the internal data source, and the same date for the open project. */
     public void refreshInternalDataSourceModifiedDate(RepositoryConnection connection) {
+        Literal now = nowLiteral();
         IRI metadataGraph = VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
         IRI internalDataSourceDescriptor = DataSourceService.internalDataSourceDescriptor(connection);
-        if (internalDataSourceDescriptor == null) return;
-
-        String now = OffsetDateTime.now().toString();
-        connection.remove(internalDataSourceDescriptor, pModified(), null, metadataGraph);
-        connection.add(internalDataSourceDescriptor, pModified(), VALUE_FACTORY.createLiteral(now), metadataGraph);
+        if (internalDataSourceDescriptor != null) {
+            connection.remove(internalDataSourceDescriptor, pModified(), null, metadataGraph);
+            connection.add(internalDataSourceDescriptor, pModified(), now, metadataGraph);
+        }
+        String openProjectName = ProjectContext.getOpenProjectName();
+        if (openProjectName != null) {
+            IRI projectIri = ProjectService.projectIri(openProjectName, VALUE_FACTORY);
+            IRI projectPropertyGraph = ProjectService.projectPropertyGraphCtx(openProjectName, VALUE_FACTORY);
+            connection.remove(projectIri, pModified(), null, projectPropertyGraph);
+            connection.add(projectIri, pModified(), now, projectPropertyGraph);
+        }
     }
 
     /**
@@ -57,15 +76,15 @@ public class InternalDataBookkeeping {
                             Set<Resource> changedSubjects, Set<Resource> subjectsInInternalGraphBeforeUpdate) {
         if (changedSubjects.isEmpty()) return;
 
-        Literal nowDateTime = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
+        Literal nowDateTime = nowLiteral();
         for (Resource changedSubject : changedSubjects) {
             if (!(changedSubject instanceof IRI changedEntity)) continue;
             boolean isStillInInternalGraph = connection.hasStatement(changedEntity, null, null, false, internalGraph);
             if (!isStillInInternalGraph) continue; // deleted: nothing to date
 
             if (!subjectsInInternalGraphBeforeUpdate.contains(changedEntity)) {
-                if (connection.hasStatement(changedEntity, RDF.TYPE, null, false, internalGraph)
-                        && !connection.hasStatement(changedEntity, pCreated(), null, false, internalGraph)) {
+                // new to the internal graph: created, typed or not
+                if (!connection.hasStatement(changedEntity, pCreated(), null, false, internalGraph)) {
                     connection.add(changedEntity, pCreated(), nowDateTime, internalGraph);
                 }
             } else {

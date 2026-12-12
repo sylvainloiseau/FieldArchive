@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import org.eclipse.rdf4j.model.Literal;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
@@ -30,9 +31,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Service
@@ -63,7 +61,7 @@ public class ProjectService {
     }
 
     /** The project as an RDF subject ({@code app:/projects#<name>}), described in its project property graph. */
-    private IRI projectIri(String projectName, ValueFactory valueFactory) {
+    static IRI projectIri(String projectName, ValueFactory valueFactory) {
         return valueFactory.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + projectName);
     }
 
@@ -72,7 +70,7 @@ public class ProjectService {
      * description, dates and IRI prefix. Not the metadata graph ({@code NamedGraphs.METADATA_GRAPH_IRI}),
      * which describes the data sources.
      */
-    public IRI projectPropertyGraphCtx(String projectName, ValueFactory valueFactory) {
+    public static IRI projectPropertyGraphCtx(String projectName, ValueFactory valueFactory) {
         return valueFactory.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + projectName + "/metadata");
     }
 
@@ -148,7 +146,7 @@ public class ProjectService {
             repository.init();
             ProjectContext.setOpenProject(repository, projectName);
 
-            writeProjectProperties(projectName, description, iriPrefix);
+            writeNewProjectProperties(projectName, description, iriPrefix);
             ricoOntologyGraphService.ensureRicoLoaded();
 
             // Named after the project at creation; later found by its kind, never by this name.
@@ -174,10 +172,8 @@ public class ProjectService {
         }
     }
 
-    /**
-     * Ouvre (ou crée) le repository RDF4J du projet et écrit les métadonnées du projet en RDF.
-     */
-    public ProjectDto openProject(String projectName, String description, String iriPrefix) {
+    /** Opens an existing project (closing the open one); its properties are not changed. */
+    public ProjectDto openProject(String projectName) {
         if (projectName == null || projectName.isBlank()) {
             throw new BadRequestException("The project name must not be empty.");
         }
@@ -195,8 +191,8 @@ public class ProjectService {
 
         try {
             recoverProjectPropertyGraphLostByRename(projectName);
-            // 3) Écrire (ou mettre à jour) les métadonnées RDF du projet
-            writeProjectProperties(projectName, description, iriPrefix );
+            // 3) The label, in case the directory was renamed
+            refreshProjectLabel(projectName);
 
             // 4) Charger automatiquement RiC-O dans le projet
             ricoOntologyGraphService.ensureRicoLoaded();
@@ -249,44 +245,46 @@ public class ProjectService {
         }
     }
 
-    private void writeProjectProperties(String projectName, String description, String iriPrefix) {
-        Repository repository = ProjectContext.getOpenProjectRepository();
-        try (RepositoryConnection connection = repository.getConnection()) {
+    /** The project property graph of a new project: type, label, dates, description and IRI prefix. */
+    private void writeNewProjectProperties(String projectName, String description, String iriPrefix) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             ValueFactory valueFactory = connection.getValueFactory();
-            IRI projectIri = projectIri(projectName,valueFactory);
-            IRI projectPropertyGraph = projectPropertyGraphCtx(projectName,valueFactory);
-
-            String nowDateTime = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
-            String todayDate = LocalDate.now().toString();
+            IRI projectIri = projectIri(projectName, valueFactory);
+            IRI projectPropertyGraph = projectPropertyGraphCtx(projectName, valueFactory);
+            Literal now = InternalDataBookkeeping.nowLiteral();
 
             connection.begin();
-
-            // Type + label
             connection.add(projectIri, RDF.TYPE, TYPE_PROJECT, projectPropertyGraph);
-            connection.remove(projectIri, RDFS.LABEL, null, projectPropertyGraph);
             connection.add(projectIri, RDFS.LABEL, valueFactory.createLiteral(projectName), projectPropertyGraph);
-
-            // created : si absent, on le met (on ne l’écrase pas)
-            boolean hasCreationDate = connection.hasStatement(projectIri, DCTERMS.CREATED, null, false, projectPropertyGraph);
-            if (!hasCreationDate) {
-                connection.add(projectIri, DCTERMS.CREATED, valueFactory.createLiteral(todayDate), projectPropertyGraph);
-            }
-
-            // modified : mis à jour à chaque open
-            connection.remove(projectIri, DCTERMS.MODIFIED, null, projectPropertyGraph);
-            connection.add(projectIri, DCTERMS.MODIFIED, valueFactory.createLiteral(nowDateTime), projectPropertyGraph);
-
-            // description : optionnel
+            connection.add(projectIri, DCTERMS.CREATED, now, projectPropertyGraph);
+            connection.add(projectIri, DCTERMS.MODIFIED, now, projectPropertyGraph);
             if (description != null) {
-                connection.remove(projectIri, DCTERMS.DESCRIPTION, null, projectPropertyGraph);
                 connection.add(projectIri, DCTERMS.DESCRIPTION, valueFactory.createLiteral(description), projectPropertyGraph);
             }
-
             if (iriPrefix != null) {
-                connection.remove(projectIri, pPrefix(), null, projectPropertyGraph);
                 connection.add(projectIri, pPrefix(), valueFactory.createLiteral(iriPrefix), projectPropertyGraph);
             }
+            connection.commit();
+        }
+    }
 
+    /**
+     * At open: the type and the label (the name, in case the directory was renamed by hand). Nothing
+     * else: opening a project is not a change, so its {@code dcterms:modified} stays.
+     */
+    private void refreshProjectLabel(String projectName) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            ValueFactory valueFactory = connection.getValueFactory();
+            IRI projectIri = projectIri(projectName, valueFactory);
+            IRI projectPropertyGraph = projectPropertyGraphCtx(projectName, valueFactory);
+            Literal label = valueFactory.createLiteral(projectName);
+            if (connection.hasStatement(projectIri, RDF.TYPE, TYPE_PROJECT, false, projectPropertyGraph)
+                    && connection.hasStatement(projectIri, RDFS.LABEL, label, false, projectPropertyGraph)) return;
+
+            connection.begin();
+            connection.add(projectIri, RDF.TYPE, TYPE_PROJECT, projectPropertyGraph);
+            connection.remove(projectIri, RDFS.LABEL, null, projectPropertyGraph);
+            connection.add(projectIri, RDFS.LABEL, label, projectPropertyGraph);
             connection.commit();
         }
     }
@@ -335,9 +333,8 @@ public class ProjectService {
                 connection.remove(newProjectIri, RDFS.LABEL, null, newProjectPropertyGraph);
                 connection.add(newProjectIri, RDFS.LABEL, valueFactory.createLiteral(newProjectName), newProjectPropertyGraph);
             }
-            String nowDateTime = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
             connection.remove(newProjectIri, DCTERMS.MODIFIED, null, newProjectPropertyGraph);
-            connection.add(newProjectIri, DCTERMS.MODIFIED, valueFactory.createLiteral(nowDateTime), newProjectPropertyGraph);
+            connection.add(newProjectIri, DCTERMS.MODIFIED, InternalDataBookkeeping.nowLiteral(), newProjectPropertyGraph);
             if (newDescription != null) {
                 connection.remove(newProjectIri, DCTERMS.DESCRIPTION, null, newProjectPropertyGraph);
                 connection.add(newProjectIri, DCTERMS.DESCRIPTION, valueFactory.createLiteral(newDescription), newProjectPropertyGraph);

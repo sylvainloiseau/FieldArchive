@@ -187,7 +187,7 @@ class ProjectServiceTest {
             repository.shutDown();
         }
 
-        ProjectDto opened = projectService.openProject("epsilon", null, null);
+        ProjectDto opened = projectService.openProject("epsilon");
 
         assertThat(opened.iriPrefix).isEqualTo("http://ex.org/alpha");
         assertThat(opened.createdAt).isEqualTo(created.createdAt);

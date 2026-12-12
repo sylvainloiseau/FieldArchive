@@ -27,8 +27,6 @@ import org.springframework.stereotype.Service;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.utils.TextNormalizer;
 
-import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.*;
 
 @Service
@@ -210,7 +208,7 @@ public class RdfEntityService {
             }
 
             IRI dctermsCreated = VALUE_FACTORY.createIRI("http://purl.org/dc/terms/created");
-            Literal createdAt = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
+            Literal createdAt = InternalDataBookkeeping.nowLiteral();
             connection.add(entity, dctermsCreated, createdAt, internalGraph);
 
             // properties
@@ -582,7 +580,7 @@ public class RdfEntityService {
 
             IRI dctermsModified = VALUE_FACTORY.createIRI("http://purl.org/dc/terms/modified");
             connection.remove(entity, dctermsModified, null, internalGraph);
-            Literal modifiedAt = VALUE_FACTORY.createLiteral(Instant.now().toString(), XSD.DATETIME);
+            Literal modifiedAt = InternalDataBookkeeping.nowLiteral();
             connection.add(entity, dctermsModified, modifiedAt, internalGraph);
 
             internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);

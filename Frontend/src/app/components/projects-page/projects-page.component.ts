@@ -450,10 +450,15 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       );
     }
 
+    // Dates are compared as instants: older projects store them with a time-zone offset, newer ones in UTC
+    const timeOf = (isoDate: string | null) => (isoDate ? Date.parse(isoDate) : NaN) || 0;
     result.sort((a, b) => {
-      const sortValueOfFirst = (this.projectSortField === 'name' ? a.name : this.projectSortField === 'created' ? a.createdAt : a.modifiedAt) ?? '';
-      const sortValueOfSecond = (this.projectSortField === 'name' ? b.name : this.projectSortField === 'created' ? b.createdAt : b.modifiedAt) ?? '';
-      return this.isProjectSortAscending ? sortValueOfFirst.localeCompare(sortValueOfSecond) : sortValueOfSecond.localeCompare(sortValueOfFirst);
+      const comparison = this.projectSortField === 'name'
+        ? (a.name ?? '').localeCompare(b.name ?? '')
+        : this.projectSortField === 'created'
+          ? timeOf(a.createdAt) - timeOf(b.createdAt)
+          : timeOf(a.modifiedAt) - timeOf(b.modifiedAt);
+      return this.isProjectSortAscending ? comparison : -comparison;
     });
 
     this.projectsMatchingSearchSorted = result;

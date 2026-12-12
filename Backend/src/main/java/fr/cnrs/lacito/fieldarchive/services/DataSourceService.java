@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import org.eclipse.rdf4j.model.Literal;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
@@ -35,7 +36,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.time.OffsetDateTime;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -228,12 +228,12 @@ public class DataSourceService {
             connection.add(dataSourceDescriptor, pSourceType(), VALUE_FACTORY.createLiteral(DataSourceKind.INTERNAL.storedValue()), metadataGraph);
             // Editable = true
             connection.add(dataSourceDescriptor, pEditable(), VALUE_FACTORY.createLiteral(true), metadataGraph);
-            String now = OffsetDateTime.now().toString();
+            Literal now = InternalDataBookkeeping.nowLiteral();
 
             // Date de création
-            connection.add(dataSourceDescriptor, DCTERMS.CREATED, VALUE_FACTORY.createLiteral(now), metadataGraph);
+            connection.add(dataSourceDescriptor, DCTERMS.CREATED, now, metadataGraph);
             // Dernière synchronisation
-            connection.add(dataSourceDescriptor, pLastSync(), VALUE_FACTORY.createLiteral(now), metadataGraph);
+            connection.add(dataSourceDescriptor, pLastSync(), now, metadataGraph);
 
             // Lien vers le graphe nommé de la source (où le contenu sera stocké)
             connection.add(dataSourceDescriptor, pGraph(), dataSourceGraph, metadataGraph);
@@ -512,9 +512,9 @@ public class DataSourceService {
                 connection.add(dataSourceDescriptor, pSourceLocation(), VALUE_FACTORY.createLiteral(sourceLocation), metadataGraph);
             }
 
-            String now = OffsetDateTime.now().toString();
-            connection.add(dataSourceDescriptor, DCTERMS.CREATED, VALUE_FACTORY.createLiteral(now), metadataGraph);
-            connection.add(dataSourceDescriptor, pLastSync(), VALUE_FACTORY.createLiteral(now), metadataGraph);
+            Literal now = InternalDataBookkeeping.nowLiteral();
+            connection.add(dataSourceDescriptor, DCTERMS.CREATED, now, metadataGraph);
+            connection.add(dataSourceDescriptor, pLastSync(), now, metadataGraph);
             connection.add(dataSourceDescriptor, pGraph(), dataSourceGraph, metadataGraph);
 
             connection.commit(); // the metadata first: the import below reads it
@@ -673,8 +673,10 @@ public class DataSourceService {
                 warnings = importWarningCollector.warnings();
             }
 
-            String importedAt = OffsetDateTime.now().toString();
-            replaceLiteralValue(connection, dataSourceDescriptor, pLastSync(), importedAt, metadataGraph);
+            Literal importedAtLiteral = InternalDataBookkeeping.nowLiteral();
+            String importedAt = importedAtLiteral.stringValue();
+            connection.remove(dataSourceDescriptor, pLastSync(), null, metadataGraph);
+            connection.add(dataSourceDescriptor, pLastSync(), importedAtLiteral, metadataGraph);
             if (sourceLocationToRecord != null) {
                 replaceLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), sourceLocationToRecord, metadataGraph);
             }

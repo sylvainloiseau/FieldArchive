@@ -1,7 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
-import fr.cnrs.lacito.fieldarchive.dtos.OpenOrCreateProjectRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.CreateProjectRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.OpenProjectRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.ProjectDto;
 import fr.cnrs.lacito.fieldarchive.dtos.UpdateProjectRequest;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
@@ -43,13 +44,13 @@ public class ProjectController {
 
     /** Creates a project and opens it. */
     @PostMapping
-    public ProjectDto createProject(@RequestBody OpenOrCreateProjectRequest request) {
+    public ProjectDto createProject(@RequestBody CreateProjectRequest request) {
         return projectService.createProject(request.projectName, request.description, request.iriPrefix);
     }
 
     @PostMapping("/open")
-    public ProjectDto openProject(@RequestBody OpenOrCreateProjectRequest request) {
-        return projectService.openProject(request.projectName, request.description, request.iriPrefix);
+    public ProjectDto openProject(@RequestBody OpenProjectRequest request) {
+        return projectService.openProject(request.projectName);
     }
 
     @PostMapping("/close")
