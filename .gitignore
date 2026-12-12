@@ -30,6 +30,6 @@ Backend/projects/
 Extra/Discussions/
 
 TODO.md
-.claude
-CLAUDE.md
+# Claude Code: personal settings only (CLAUDE.md and the design notes in .claude/ are versioned)
+.claude/settings.local.json
 

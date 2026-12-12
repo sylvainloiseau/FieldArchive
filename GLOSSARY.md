@@ -54,7 +54,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   (`<prefix>/<type>/<uuid>`), and so is the default *base IRI* of an external data source.
 - **Project property graph** — the named graph of a project that describes the project
   itself: its name (`rdfs:label`), description, creation and modification dates and *project
-  prefix*. Graph IRI: `http://cnrs.lacito/app#/projects#<name>/metadata`.
+  prefix*. Graph IRI: `http://cnrs.lacito/app#/projects#<name>/metadata`. The modification date
+  is that of the last change of the project's data or of its name or description; opening the
+  project does not change it.
 - **Metadata graph** — the named graph that describes the content of the project: the
   descriptor of each *data source* (short name, graph, kind, editability, path, *importer*,
   *importer options*, *base IRI*, last synchronisation, *last import*) and the declared
@@ -71,7 +73,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Project directory** — `projects/<name>/` in the *application configuration directory*:
   the triple store (`store/`), the *matching links* (`data_matching.json`), the *matching
   configuration* (`matching-configuration.json`, when it differs from the default) and the
-  *question history* (`natural_language_query_history.json`).
+  *question history* (`natural_language_query_history.json`). These three files are the
+  *backed-up project files* (code: `BackedUpProjectFile`): a backup carries them as they are.
 - **Backup** (code: `BackupService`) — a zip of a project, made and restored from the *Projects* page: the
   *internal data source*, both metadata graphs and the `owl:sameAs` graph of the data
   matching as TriG, plus the matching links and configuration and the question history.
@@ -201,10 +204,17 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   literals (text, dates…).
 
 - **RiC-O graph** — the named graph holding the RiC-O ontology file in every project
-  (`NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI`, `RicoOntologyGraphService`).
+  (`NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI`, `RicoOntologyGraphService`). The file is parsed once for
+  the whole application (`RicoOntologyModel`), and read from there by the RiC-O graph, the RiC-O
+  schema and the RiC-O digest.
 - **Namespace key / normalized namespace** — a namespace as written in `configuration.json` (with or
   without its trailing `#` / `/`), and the same without it, the form in which namespaces are compared
-  (`namespaceKey`, `normalizedNamespaceOf`).
+  (`namespaceKey`, `IriNames.normalizedNamespaceOf`, `IriNames.withoutTrailingSeparator`).
+- **Local name** — the part of an IRI after its separator: the last `#`, else the last `/`
+  (`IriNames.localNameOf`; `namespaceWithSeparatorOf` gives the rest).
+- **Standard prefixes** — `rdf`, `rdfs`, `owl`, `xsd`, `dcterms`, `skos`, `foaf`, `rico`: the
+  CURIE prefixes every reader knows (`RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX`); each reader
+  adds its own (the configured ontologies, the data's namespaces, a configuration file's prefixes).
 - **Property definition** (code: `OntologyPropertyDto`) — the definition of a property for one of its
   domains, read from an ontology file: kind, range types or datatype, cardinality.
 
@@ -257,7 +267,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   its types.
 - **Bookkeeping triples** — dates maintained by the application whatever the way of writing
   (editor, SPARQL update, question): `dcterms:created` and `dcterms:modified` on internal
-  entities, and the modification date of the internal data source.
+  entities, and the modification date of the internal data source and of the project. An
+  entity is *created* when it first gets statements in the internal graph, typed or not. Every
+  date the application writes is an `xsd:dateTime` in UTC (`InternalDataBookkeeping.nowLiteral()`).
 - **File link** — a property value holding the path of a local file (recording, image,
   PDF…), which can be previewed in the *File viewer*.
 - **Displayed entity** — the entity currently shown in the *entity editor*.
