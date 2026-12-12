@@ -84,7 +84,7 @@ public class QuestionHistoryService implements BackedUpProjectFile {
     // =========================
 
     private String requireOpenProjectName() {
-        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
         return ProjectContext.getOpenProjectName();
     }
 

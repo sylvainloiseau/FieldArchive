@@ -109,7 +109,7 @@ public class SparqlService {
     }
 
     private void requireProjectOpen() {
-        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
     }
 
     public List<Map<String, String>> runSparqlSelect(String sparql) {

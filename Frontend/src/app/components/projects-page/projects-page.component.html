@@ -54,7 +54,7 @@
 
       <div class="flex-1"></div>
 
-      <!-- Recherche -->
+      <!-- Search -->
       <div class="relative">
         <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0"/>
@@ -67,7 +67,7 @@
           class="pl-9 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-64">
       </div>
 
-      <!-- Tri -->
+      <!-- Sort -->
       <select
         [(ngModel)]="projectSortField"
         (change)="onProjectSortFieldChanged()"
@@ -77,11 +77,11 @@
         <option value="modified">Sort by modification</option>
       </select>
 
-      <!-- Ordre tri -->
+      <!-- Sort order -->
       <button
         (click)="toggleProjectSortOrder()"
         class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-        [title]="isProjectSortAscending ? 'Ordre croissant' : 'Ordre décroissant'">
+        [title]="isProjectSortAscending ? 'Ascending order' : 'Descending order'">
         <svg class="w-5 h-5 text-gray-600 transition-transform duration-200"
           [class.rotate-180]="!isProjectSortAscending"
           fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -89,11 +89,11 @@
         </svg>
       </button>
 
-      <!-- Rafraîchir -->
+      <!-- Refresh -->
       <button
         (click)="reloadProjectsAndActiveProject()"
         class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-        title="Rafraîchir la liste">
+        title="Refresh the list">
         <svg class="w-5 h-5 text-gray-600" [class.animate-spin]="isProjectRequestRunning"
           fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -138,7 +138,7 @@
                   [class.border-l-green-500]="activeProject?.name === project.name"
                   class="hover:bg-gray-50 cursor-pointer transition-colors group">
 
-                  <!-- Nom -->
+                  <!-- Name -->
                   <td class="px-6 py-4">
                     <div class="flex items-center gap-2">
                       <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-100 flex-shrink-0">
@@ -295,14 +295,14 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
         </svg>
-        <h3 class="mt-4 text-lg font-medium text-gray-900">Aucun projet</h3>
-        <p class="mt-2 text-sm text-gray-500">Créez votre premier projet RDF pour commencer</p>
+        <h3 class="mt-4 text-lg font-medium text-gray-900">No project</h3>
+        <p class="mt-2 text-sm text-gray-500">Create your first project to start</p>
         <button (click)="openNewProjectModal()"
           class="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
           </svg>
-          Nouveau Projet
+          New project
         </button>
       </div>
     }
@@ -314,7 +314,7 @@
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
         </svg>
-        <span class="ml-3 text-gray-500 text-sm">Chargement des projets...</span>
+        <span class="ml-3 text-gray-500 text-sm">Loading the projects...</span>
       </div>
     }
 
@@ -329,7 +329,7 @@
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════════════
-     MODAL : Créer un projet
+     MODAL: create a project
 ══════════════════════════════════════════════════════════════════════════ -->
 @if (isNewProjectModalShown) {
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-page-fade-in"
@@ -359,7 +359,7 @@
         <form [formGroup]="newProjectForm" (ngSubmit)="createProjectFromForm()">
           <div class="space-y-5">
 
-            <!-- Nom -->
+            <!-- Name -->
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-2">
                 Project's Name <span class="text-red-500">*</span>
@@ -367,7 +367,7 @@
               <input
                 type="text"
                 formControlName="projectName"
-                placeholder="ex: archive_2025"
+                placeholder="e.g. archive_2025"
                 class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition-all"
                 [class.border-red-300]="newProjectForm.get('projectName')?.invalid && newProjectForm.get('projectName')?.touched">
               <p class="mt-1 text-xs text-gray-400">Must contain only letters, numbers, dashes, and underscores.</p>
@@ -381,7 +381,7 @@
             <!-- Prefix -->
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-2">
-                Prefix for future entity’s IRI generation <span class="text-red-500">*</span>
+                Prefix for future entities' IRIs <span class="text-red-500">*</span>
                 <div>
                   <span class="text-xs text-gray-500">
                     If your project has a stable URL in a Language Archive, you can enter it here. Otherwise, you can leave the default IRI generation scheme.
@@ -443,7 +443,7 @@
 }
 
 <!-- ══════════════════════════════════════════════════════════════════════════
-     PANNEAU DÉTAIL (latéral)
+     DETAIL PANEL (side)
 ══════════════════════════════════════════════════════════════════════════ -->
 @if (projectEditedInDetailPanel) {
   <aside class="projects-page__detail-panel fixed right-0 top-0 h-full w-96 bg-white border-l border-gray-200 shadow-2xl z-40 overflow-y-auto animate-detail-panel-slide-in">
@@ -481,7 +481,7 @@
         }
       </div>
 
-      <!-- Nom -->
+      <!-- Name -->
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-2">Project name</label>
         <div class="relative w-full">
@@ -555,16 +555,16 @@
 
       </div>
 
-      <!-- Chemin disque -->
+      <!-- Path on disk -->
       <!-- <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">Chemin de stockage</label>
+        <label class="block text-sm font-medium text-gray-700 mb-2">Storage path</label>
         <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg">
           <span class="text-xs text-blue-700 font-mono">projects/{{ projectEditedInDetailPanel.name }}/store/</span>
         </div>
       </div> -->
 
 
-      <!-- Actions rapides -->
+      <!-- Quick actions -->
 
       <div class="pt-4 border-t border-gray-200 space-y-2">
         <button

@@ -61,7 +61,7 @@ public class RicoOntologyGraphService {
 
     private void requireProjectOpen() {
         if (!ProjectContext.isProjectOpen()) {
-            throw new BadRequestException("Aucun projet ouvert.");
+            throw new BadRequestException("No project is open.");
         }
     }
 

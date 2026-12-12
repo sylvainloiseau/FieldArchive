@@ -23,21 +23,20 @@ function killExistingBackendOnPort(port) {
   try {
     const pid = execSync(`lsof -ti :${port}`).toString().trim();
     if (pid) {
-      console.log(`[Electron] Port ${port} déjà utilisé par PID ${pid}, arrêt...`);
+      console.log(`[Electron] Port ${port} already used by PID ${pid}, stopping it...`);
       execSync(`kill -9 ${pid}`);
     }
   } catch (e) {
-    console.log(`[Electron] Aucun process existant sur le port ${port} (ou lsof indisponible).`);
+    console.log(`[Electron] No process on port ${port} (or lsof unavailable).`);
   }
 }
 // ─────────────────────────────────────────────
-// 1. Starting the backend Server SPRING BOOT
+// 1. START THE SPRING BOOT BACKEND
 // ─────────────────────────────────────────────
 
 async function startBackend() {
   await killExistingBackendOnPort(8080);
-  // __dirname = Projet-RDF-App_V1/electron/
-  // On remonte d'un niveau pour atteindre la racine du projet
+  // __dirname is <repository>/electron/: the repository root is one level up
   const projectRoot = path.join(__dirname, '..');
   const jarPath = app.isPackaged
     ? path.join(process.resourcesPath, 'Backend-0.0.1-SNAPSHOT.jar')
@@ -47,8 +46,8 @@ async function startBackend() {
   ? process.resourcesPath
   : path.join(projectRoot, 'Backend');
 
-  console.log('[Electron] Chemin JAR :', jarPath);
-  console.log('[Electron] Démarrage du backend Spring Boot...');
+  console.log('[Electron] JAR path:', jarPath);
+  console.log('[Electron] Starting the Spring Boot backend...');
 
   console.log('[Electron] Backend cwd :', backendCwd);
 
@@ -72,12 +71,12 @@ async function startBackend() {
   });
 
   backendProcess.on('close', (code) => {
-    console.log(`[Backend] Processus terminé avec le code : ${code}`);
+    console.log(`[Backend] Process exited with code ${code}`);
   });
 }
 
 // ─────────────────────────────────────────────
-// 2. ATTENDRE QUE LE BACKEND SOIT PRÊT
+// 2. WAIT FOR THE BACKEND TO BE READY
 // ─────────────────────────────────────────────
 
 function waitForBackend(url, maxRetries = 30, interval = 1000) {
@@ -86,9 +85,9 @@ function waitForBackend(url, maxRetries = 30, interval = 1000) {
 
     const check = () => {
       http.get(url, (res) => {
-        // Tout code < 500 signifie que Spring Boot répond (200, 404, etc.)
+        // Any status below 500 means that Spring Boot answers (200, 404, etc.)
         if (res.statusCode < 500) {
-          console.log(`[Electron] Backend prêt (HTTP ${res.statusCode})`);
+          console.log(`[Electron] Backend ready (HTTP ${res.statusCode})`);
           resolve();
         } else {
           retry();
@@ -98,9 +97,9 @@ function waitForBackend(url, maxRetries = 30, interval = 1000) {
 
     const retry = () => {
       attempts++;
-      console.log(`[Electron] Backend pas encore prêt, tentative ${attempts}/${maxRetries}...`);
+      console.log(`[Electron] Backend not ready yet, attempt ${attempts}/${maxRetries}...`);
       if (attempts >= maxRetries) {
-        reject(new Error(`Backend non disponible après ${maxRetries} tentatives`));
+        reject(new Error(`Backend unavailable after ${maxRetries} attempts`));
       } else {
         setTimeout(check, interval);
       }
@@ -111,7 +110,7 @@ function waitForBackend(url, maxRetries = 30, interval = 1000) {
 }
 
 // ─────────────────────────────────────────────
-// 3. CRÉATION DE LA FENÊTRE PRINCIPALE
+// 3. CREATE THE MAIN WINDOW
 // ─────────────────────────────────────────────
 
 function createWindow() {
@@ -124,7 +123,7 @@ function createWindow() {
     }
   });
 
-  // app.isPackaged = false en dev, true en production buildée
+  // app.isPackaged is false in development, true in a packaged build
   const isDev = !app.isPackaged;
 
   const indexPath = app.isPackaged
@@ -132,19 +131,19 @@ function createWindow() {
     : path.join(__dirname, 'dist', 'frontend', 'browser', 'index.html');
 
   if (isDev) {
-    // MODE DEV :  ng serve (port 4200)
-    console.log('[Electron] Mode développement — chargement depuis http://localhost:4200');
+    // DEVELOPMENT: ng serve (port 4200)
+    console.log('[Electron] Development mode: loading http://localhost:4200');
     mainWindow.loadURL('http://localhost:4200');
     //mainWindow.webContents.openDevTools();
   } else {
-    // MODE PROD : charger le build Angular statique
-    console.log('[Electron] Mode production — chargement depuis', indexPath);
+    // PRODUCTION: load the static Angular build
+    console.log('[Electron] Production mode: loading', indexPath);
     mainWindow.loadFile(indexPath);
 
     //mainWindow.webContents.openDevTools();
   }
 
-  // Ouvrir les liens externes dans le navigateur système
+  // Open external links in the system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
@@ -218,21 +217,21 @@ ipcMain.handle('save-file', async (event, data, suggestedName) => {
 });
 
 // ─────────────────────────────────────────────
-// 4. CYCLE DE VIE D'ELECTRON
+// 4. ELECTRON LIFECYCLE
 // ─────────────────────────────────────────────
 
 app.whenReady().then(async () => {
   try {
     await startBackend();
 
-    console.log('[Electron] Attente du démarrage du backend...');
+    console.log('[Electron] Waiting for the backend to start...');
     await waitForBackend('http://localhost:8080/data-sources');
 
     createWindow();
 
   } catch (err) {
-    console.error('[Electron] Erreur de démarrage :', err.message);
-    console.warn('[Electron] Ouverture de la fenêtre malgré l\'erreur backend...');
+    console.error('[Electron] Startup error:', err.message);
+    console.warn('[Electron] Opening the window despite the backend error...');
     createWindow();
   }
 });

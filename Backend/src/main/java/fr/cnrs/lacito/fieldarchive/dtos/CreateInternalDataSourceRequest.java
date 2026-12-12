@@ -9,7 +9,7 @@ import lombok.Setter;
 @AllArgsConstructor
 public class CreateInternalDataSourceRequest {
 
-    private String shortName;     // ex: "myproject_internal"
-    private String displayName;   // ex: "Source interne principale"
-    private String description;   // texte libre
+    private String shortName;     // e.g. "myproject_internal"
+    private String displayName;   // e.g. "Main internal source"
+    private String description;   // free text
 }

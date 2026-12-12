@@ -45,7 +45,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   isNewProjectModalShown = false;
   newProjectForm!: FormGroup;
 
-  // ── Recherche / Tri ────────────────────────────────────────────────────────
+  // ── Search / sort ──────────────────────────────────────────────────────────
   projectSearchText = '';
   projectSortField: 'name' | 'created' | 'modified' = 'modified';
   isProjectSortAscending   = false;
@@ -164,7 +164,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
-      document.body.appendChild(a); // certains navigateurs (Safari) exigent que l'élément soit dans le DOM
+      document.body.appendChild(a); // some browsers (Safari) require the element to be in the DOM
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
@@ -264,7 +264,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       .subscribe({ error: () => {} });
   }
 
-  // ── Actions projet ─────────────────────────────────────────────────────────
+  // ── Project actions ────────────────────────────────────────────────────────
 
   updateProject(): void {
     if (!this.projectEditedInDetailPanel || !this.projectAsLoadedInDetailPanel || this.isProjectRequestRunning) return;
@@ -404,7 +404,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     this.router.navigate(['/data-sources']);
   }
 
-  // ── Panneau détail ─────────────────────────────────────────────────────────
+  // ── Detail panel ───────────────────────────────────────────────────────────
 
   toggleProjectDetailPanel(project: ProjectDto): void {
     const isSame = this.projectEditedInDetailPanel?.name === project.name;
@@ -433,7 +433,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     );
   }
 
-  // ── Recherche / Tri ────────────────────────────────────────────────────────
+  // ── Search / sort ──────────────────────────────────────────────────────────
 
   onProjectSearchTextChanged():      void { this.currentProjectPageIndex = 0; this.filterAndSortProjects(); }
   onProjectSortFieldChanged():        void { this.currentProjectPageIndex = 0; this.filterAndSortProjects(); }

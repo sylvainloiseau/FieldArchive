@@ -20,7 +20,7 @@ export class DataSourceHttpService {
   }
 
   /**
-   * GET /data-sources - Liste toutes les sources
+   * GET /data-sources - Every data source
    */
   getAllDataSources(): Observable<DataSource[]> {
 
@@ -43,7 +43,7 @@ export class DataSourceHttpService {
   }
 
   /**
-   * POST /data-sources/internal - Crée une source interne (the backend answers it)
+   * POST /data-sources/internal - Creates an internal source (the backend answers it)
    */
   createInternalSource(dataSourceFormValue: DataSourceFormValue): Observable<DataSource> {
 
@@ -63,8 +63,8 @@ export class DataSourceHttpService {
   }
 
   /**
-  * POST /data-sources/external - Crée une source externe et l'importe : le fichier envoyé, sinon
-  * le chemin (un fichier RDF, ou le dossier lu par un plugin). Answers the import result, or null
+  * POST /data-sources/external - Creates an external source and imports it: the uploaded file, else
+  * the path (an RDF file, or the folder a plugin reads). Answers the import result, or null
   * when there was nothing to import.
   */
   createExternalSource(request: CreateExternalDataSourceRequest): Observable<ImportResult | null> {
@@ -106,7 +106,7 @@ export class DataSourceHttpService {
   }
 
   /**
-   * PUT /data-sources/{shortName} - Modifie les métadonnées (the backend answers the updated source)
+   * PUT /data-sources/{shortName} - Updates the descriptor (the backend answers the updated source)
    */
   updateDataSource(shortName: string, dataSourceChanges: Partial<DataSource>, importerSettings?: ImporterSettings): Observable<DataSource> {
 
@@ -127,7 +127,7 @@ export class DataSourceHttpService {
   }
 
   /**
-   * DELETE /data-sources/{shortName} - Supprime la source
+   * DELETE /data-sources/{shortName} - Deletes the source
    */
   deleteDataSource(shortName: string): Observable<void> {
 
@@ -140,7 +140,7 @@ export class DataSourceHttpService {
   }
 
   /**
-   * POST /data-sources/{shortName}/sync - Réimporte depuis le fichier
+   * POST /data-sources/{shortName}/sync - Re-imports from the file
    *
    * Without `uploadedRdfFile`, the backend re-reads the path it recorded for the source. With one,
    * it imports the uploaded bytes instead — which also works when no path is known, or
@@ -235,18 +235,18 @@ export class DataSourceHttpService {
 
   /** An Error carrying the backend's message (the `detail` of its Problem Details) and the HTTP status. */
   private toErrorWithBackendMessage(httpError: HttpErrorResponse): Observable<never> {
-    let errorMessage = 'Une erreur est survenue';
+    let errorMessage = 'An error occurred';
 
     if (httpError.error instanceof ErrorEvent) {
-      // Erreur côté client
-      errorMessage = `Erreur: ${httpError.error.message}`;
+      // Error on the client side
+      errorMessage = `Error: ${httpError.error.message}`;
     } else if (httpError.error && typeof httpError.error === 'object' && httpError.error.detail) {
       // ApiExceptionHandler answers Problem Details — its detail is the useful message,
       // and callers branch on it (e.g. to offer a file picker when no path is recorded).
       errorMessage = httpError.error.detail;
     } else {
-      // Erreur côté serveur
-      errorMessage = `Erreur ${httpError.status}: ${httpError.message}`;
+      // Error on the server side
+      errorMessage = `Error ${httpError.status}: ${httpError.message}`;
 
       if (httpError.error && typeof httpError.error === 'string') {
         errorMessage += ` - ${httpError.error}`;

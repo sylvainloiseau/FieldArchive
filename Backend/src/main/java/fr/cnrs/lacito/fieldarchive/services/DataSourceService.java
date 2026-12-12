@@ -54,7 +54,7 @@ public class DataSourceService {
 
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
-    // --- Helpers IRI ---
+    // --- IRI helpers ---
     private static IRI metadataGraphCtx() {
         return VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
     }
@@ -63,9 +63,9 @@ public class DataSourceService {
         return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE + "/datasource/" + shortName);
     }
 
-    /** Graphe nommé (contexte) où seront stockés les triplets "contenu" de la source */
+    /** The named graph (context) that holds the content statements of the source. */
     private static IRI dataSourceGraphCtx(String shortName) {
-        // identifiant simple et stable
+        // a simple and stable identifier
         return VALUE_FACTORY.createIRI("urn:datasource:" + shortName);
     }
 
@@ -102,7 +102,7 @@ public class DataSourceService {
         return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "graph");
     }
 
-    // --- nouveaux prédicats RDF pour les sources ---
+    // --- RDF predicates of the data source descriptors ---
     private static IRI pSourceType() {
         return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceType");
     }
@@ -153,7 +153,7 @@ public class DataSourceService {
 
     private void requireProjectOpen() {
         if (!ProjectContext.isProjectOpen()) {
-            throw new BadRequestException("Aucun projet ouvert.");
+            throw new BadRequestException("No project is open.");
         }
     }
 
@@ -177,67 +177,65 @@ public class DataSourceService {
     }
 
     // =========================================================
-    // CREATE (Source interne)
+    // CREATE (internal source)
     // =========================================================
     public void createInternalDataSource(CreateInternalDataSourceRequest request) {
-        // Vérifier qu’un projet est ouvert
+        // A project must be open
         requireProjectOpen();
 
-        // Vérifier que le shortName est valide
+        // The short name must be valid
         validateNewDataSourceShortName(request.getShortName());
 
-        // 3 Préparer les identifiants RDF
-        IRI metadataGraph = metadataGraphCtx();                         // graphe des métadonnées
-        IRI dataSourceDescriptor = dataSourceDescriptorIri(request.getShortName());              // URI de la source
-        IRI dataSourceGraph = dataSourceGraphCtx(request.getShortName());     // graphe nommé de la source
+        // The RDF identifiers
+        IRI metadataGraph = metadataGraphCtx();                         // the metadata graph
+        IRI dataSourceDescriptor = dataSourceDescriptorIri(request.getShortName());              // the source's descriptor
+        IRI dataSourceGraph = dataSourceGraphCtx(request.getShortName());     // the source's named graph
 
-        // 4 Ouvrir une connexion au repository du projet
+        // A connection to the project's repository
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
 
-            // Unicité: empêcher de recréer la même source
+            // Uniqueness: the same source cannot be created twice
             if (connection.hasStatement(dataSourceDescriptor, RDF.TYPE, null, false, metadataGraph)) {
-                throw new BadRequestException("DataSource existe déjà: " + request.getShortName());
+                throw new BadRequestException("A data source named \"" + request.getShortName() + "\" already exists.");
             }
             // A project has one internal data source: it is found by its kind, a second one would make that ambiguous.
             if (internalDataSourceDescriptor(connection) != null) {
                 throw new ConflictException("The project already has an internal data source.");
             }
-            // Démarrer une transaction RDF
+            // One RDF transaction
             connection.begin();
 
-            // Métadonnées (dans METADATA_GRAPH_IRI)
-            // ===== Métadonnées de la source =====
-            // Dire que c’est une source interne
+            // The source's descriptor, in METADATA_GRAPH_IRI: an internal source
             connection.add(dataSourceDescriptor, RDF.TYPE, typeInternalDataSource(), metadataGraph);
 
 
-            // shortName (identifiant fonctionnel)
+            // shortName (its identifier)
             connection.add(dataSourceDescriptor, pShortName(), VALUE_FACTORY.createLiteral(request.getShortName()), metadataGraph);
 
-            // Nom lisible
+            // Display name
             if (request.getDisplayName() != null && !request.getDisplayName().isBlank()) {
                 connection.add(dataSourceDescriptor, RDFS.LABEL, VALUE_FACTORY.createLiteral(request.getDisplayName()), metadataGraph);
             }
-            // Description (optionnelle)
+            // Description (optional)
             if (request.getDescription() != null && !request.getDescription().isBlank()) {
                 connection.add(dataSourceDescriptor, DCTERMS.DESCRIPTION, VALUE_FACTORY.createLiteral(request.getDescription()), metadataGraph);
             }
 
 
-            // Type de source = internal
+            // Source kind = internal
             connection.add(dataSourceDescriptor, pSourceType(), VALUE_FACTORY.createLiteral(DataSourceKind.INTERNAL.storedValue()), metadataGraph);
             // Editable = true
             connection.add(dataSourceDescriptor, pEditable(), VALUE_FACTORY.createLiteral(true), metadataGraph);
             Literal now = InternalDataBookkeeping.nowLiteral();
 
-            // Date de création
+            // Creation date
             connection.add(dataSourceDescriptor, DCTERMS.CREATED, now, metadataGraph);
-            // Dernière synchronisation
+            // Last synchronisation
             connection.add(dataSourceDescriptor, pLastSync(), now, metadataGraph);
 
-            // Lien vers le graphe nommé de la source (où le contenu sera stocké)
+            // Link to the source's named graph (where its content is stored)
             connection.add(dataSourceDescriptor, pGraph(), dataSourceGraph, metadataGraph);
-            // Valider la transaction
+            // Commit the transaction
             connection.commit();
         }
     }
@@ -254,7 +252,7 @@ public class DataSourceService {
         try (RepositoryConnection connection =
                      ProjectContext.getOpenProjectRepository().getConnection()) {
 
-            // récupérer TOUTES les ressources ayant un sourceType
+            // EVERY resource that has a sourceType
             try (var statements = connection.getStatements(
                     null,
                     pSourceType(),
@@ -284,7 +282,7 @@ public class DataSourceService {
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!connection.hasStatement(dataSourceDescriptor, pSourceType(), null, false, metadataGraph)) {
-                throw new NotFoundException("DataSource introuvable: " + shortName);
+                throw new NotFoundException("No data source named \"" + shortName + "\".");
             }
             return readDataSourceDto(connection, dataSourceDescriptor, metadataGraph);
         }
@@ -342,7 +340,7 @@ public class DataSourceService {
         dto.graphIri = readIriValue(connection, dataSourceDescriptor, pGraph(), metadataGraph);
         dto.tripleCount = dto.graphIri != null ? connection.size(VALUE_FACTORY.createIRI(dto.graphIri)) : 0;
 
-        // external-only (null for internal, c’est NORMAL)
+        // external sources only (null for the internal source, as expected)
         dto.storedImporterValue = readLiteralValue(connection, dataSourceDescriptor, pSourceTool(), metadataGraph);
         dto.sourceLocation = readLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), metadataGraph);
 
@@ -359,7 +357,7 @@ public class DataSourceService {
     }
 
     // =========================================================
-    // UPDATE (métadonnées seulement)
+    // UPDATE (descriptor only)
     // =========================================================
     public void updateDataSource(String shortName, UpdateDataSourceRequest request) {
         requireProjectOpen();
@@ -370,12 +368,12 @@ public class DataSourceService {
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!connection.hasStatement(dataSourceDescriptor, pSourceType(), null, false, metadataGraph)) {
-                throw new NotFoundException("DataSource introuvable: " + shortName);
+                throw new NotFoundException("No data source named \"" + shortName + "\".");
             }
 
             connection.begin();
 
-            // longName -> RDFS.LABEL
+            // displayName -> rdfs:label
             if (request.getDisplayName() != null) {
                 connection.remove(dataSourceDescriptor, RDFS.LABEL, null, metadataGraph);
                 if (!request.getDisplayName().isBlank()) {
@@ -418,7 +416,7 @@ public class DataSourceService {
     }
 
     // =========================================================
-    // DELETE (métadonnées + graphe contenu)
+    // DELETE (descriptor + content graph)
     // =========================================================
     public void deleteDataSource(String shortName) {
         requireProjectOpen();
@@ -432,10 +430,10 @@ public class DataSourceService {
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!connection.hasStatement(dataSourceDescriptor, pSourceType(), null, false, metadataGraph)) {
-                throw new NotFoundException("DataSource introuvable: " + shortName);
+                throw new NotFoundException("No data source named \"" + shortName + "\".");
             }
 
-            // retrouver le graphe associé
+            // the source's graph
             IRI dataSourceGraph;
             try (var graphStatements = connection.getStatements(dataSourceDescriptor, pGraph(), null, metadataGraph)) {
                 var graphObject = graphStatements.hasNext() ? graphStatements.next().getObject() : null;
@@ -588,14 +586,14 @@ public class DataSourceService {
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             if (!connection.hasStatement(dataSourceDescriptor, pSourceType(), null, false, metadataGraph)) {
-                throw new NotFoundException("Source introuvable : " + shortName);
+                throw new NotFoundException("No data source named \"" + shortName + "\".");
             }
             if (DataSourceKind.fromStoredValue(readLiteralValue(connection, dataSourceDescriptor, pSourceType(), metadataGraph)) != DataSourceKind.EXTERNAL) {
-                throw new BadRequestException("La synchronisation est réservée aux sources externes");
+                throw new BadRequestException("Only external data sources can be synchronised.");
             }
             String dataSourceGraphIri = readIriValue(connection, dataSourceDescriptor, pGraph(), metadataGraph);
             if (dataSourceGraphIri == null) {
-                throw new BadRequestException("Graphe manquant pour la source : " + shortName);
+                throw new BadRequestException("The data source \"" + shortName + "\" has no graph.");
             }
             IRI dataSourceGraph = VALUE_FACTORY.createIRI(dataSourceGraphIri);
 

@@ -115,11 +115,11 @@ public class BackupService {
         }
     }
 
-    /* Restaure un projet depuis un backup (.zip contenant un .trig avec
-        * les graphes InternalDataSource + métadonnées projet/datasource).
-        * Le nom du projet est déduit du chemin interne du zip
-        * (dossier parent de project-backup.trig), pas du nom de fichier uploadé.
-    */
+    /**
+     * Restores a project from a backup (a zip holding a .trig with the internal data source graph and
+     * both metadata graphs). The project's name is taken from the path inside the zip (the directory
+     * of project-backup.trig), not from the name of the uploaded file.
+     */
     public ImportResultDto restoreBackupZip(InputStream backupZipStream) {
         byte[] trigBytes = null;
         Map<String, BackedUpProjectFile> backedUpProjectFileByFileName = new LinkedHashMap<>();
@@ -132,7 +132,7 @@ public class BackupService {
             // Read every entry: the natural-language query history may come after the .trig
             while ((entry = zipEntries.getNextEntry()) != null) {
                 if (entry.getName().endsWith("project-backup.trig")) {
-                    // ex: "archive2025/project-backup.trig" → "archive2025"
+                    // e.g. "archive2025/project-backup.trig" → "archive2025"
                     String entryPath = entry.getName();
                     int lastSlashIndex = entryPath.lastIndexOf('/');
                     if (lastSlashIndex <= 0) {
@@ -173,10 +173,10 @@ public class BackupService {
 
             try (InputStream trigStream = new ByteArrayInputStream(trigBytes)) {
                 RDFParser parser = Rio.createParser(RDFFormat.TRIG);
-                parser.getParserConfig().set(BasicParserSettings.VERIFY_URI_SYNTAX, false); // ✅ tolère les IRIs non strictement conformes (double '#')
+                parser.getParserConfig().set(BasicParserSettings.VERIFY_URI_SYNTAX, false); // tolerates IRIs that are not strictly valid (double '#')
                 parser.getParserConfig().set(BasicParserSettings.VERIFY_RELATIVE_URIS, false);
 
-                RDFInserter inserter = new RDFInserter(connection); // pas de enforceContext() : conserve les graphes tels qu'écrits dans le .trig
+                RDFInserter inserter = new RDFInserter(connection); // no enforceContext(): keeps the graphs as written in the .trig
                 parser.setRDFHandler(inserter);
                 parser.parse(trigStream, "");
             }
@@ -186,8 +186,8 @@ public class BackupService {
             throw new ImportException("Failed to extract backup project's content: " + e.getMessage());
         }
 
-        // 3) Recharger l'ontologie RICO — absente du backup, l'app en a besoin.
-        //    ensureRicoLoaded() est idempotent : il ne réécrit rien si déjà présent.
+        // 3) Reload RiC-O: it is not in the backup, and the application needs it.
+        //    ensureRicoLoaded() is idempotent: it rewrites nothing already there.
         ricoOntologyGraphService.ensureRicoLoaded();
 
         // 4) The files next to the store (question history, data matching), when the backup has them

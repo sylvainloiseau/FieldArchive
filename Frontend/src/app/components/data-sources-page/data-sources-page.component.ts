@@ -55,13 +55,13 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   dataSourceForm: FormGroup;
   private destroy$ = new Subject<void>();
 
-  //Props pour les filtres
+  // Filters
   isFilterMenuShown = false;
   internalOrExternalFilter: 'ALL' | 'INTERNAL' | 'EXTERNAL' = 'ALL';
   importerLabelFilter: string = 'ALL';
   dataSourceSearchText: string = '';
 
-  //props pour les stats
+  // Statistics
   isExportMenuShown = false;
   rdfFileForNewExternalSource: File | null = null;
 
@@ -94,7 +94,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     private matDialog: MatDialog,
     public router:Router
   ) {
-    // Création du formulaire
+    // The form
     this.dataSourceForm = this.formBuilder.group({
       shortName: ['', [
         Validators.required, 
@@ -389,7 +389,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
         this.hasInternalDataSource = sources.some(dataSource => dataSource.sourceType === 'INTERNAL');
         },
         error: (error) => {
-          this.showSnackbar('Erreur lors du chargement des sources', 'error');
+          this.showSnackbar('Could not load the data sources', 'error');
           console.error('Error:', error);
         }
       });
@@ -402,7 +402,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     this.dataSourceInDetailPanel = null;
     this.resetImporterPartOfForm();
  
-    // Détermine le type par défaut selon la contrainte
+    // The default kind, given the constraint
     if (this.hasInternalDataSource) {
       this.dataSourceForm.reset({ sourceType: 'EXTERNAL', importerId: RDF_FILE_IMPORTER });
     } else {
@@ -458,13 +458,13 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   }
  
   submitDataSourceForm(): void {
-    // Marque tous les champs comme "touchés" pour afficher les erreurs
+    // Mark every field as "touched" to show the errors
     this.dataSourceForm.markAllAsTouched();
  
     if (this.dataSourceForm.valid) {
       const formValue = this.dataSourceForm.value;
       
-      // Vérification contrainte INTERNAL
+      // The INTERNAL constraint
       if (formValue.sourceType === 'INTERNAL' && this.hasInternalDataSource && !this.isEditingExistingDataSource) {
         this.showSnackbar('An internal data source already exists.', 'error');
         return;
@@ -480,7 +480,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
         this.createDataSourceFromForm(formValue);
       }
     } else {
-      // Message d'erreur détaillé
+      // Detailed error message
       const errors: string[] = [];
       
       if (this.dataSourceForm.get('shortName')?.invalid) {
@@ -774,7 +774,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   dataSourcesPassingFilters(): DataSource[] {
     let filtered = [...this.dataSources];
     
-    // Filtre par type
+    // Filter by kind
     if (this.internalOrExternalFilter !== 'ALL') {
       filtered = filtered.filter(s => s.sourceType === this.internalOrExternalFilter);
     }
@@ -802,7 +802,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       .map(s => s.importerLabel as string))];
   }
 
-  // ===== MÉTHODES POUR BOUTON EXPORT =====
+  // ===== EXPORT BUTTON =====
   downloadFilteredDataSourcesAsJson(): void {
     const data = this.dataSourcesPassingFilters();
     const json = JSON.stringify(data, null, 2);
@@ -821,7 +821,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   downloadFilteredDataSourcesAsCsv(): void {
     const data = this.dataSourcesPassingFilters();
     
-    // En-têtes CSV
+    // CSV headers
     const headers = ['Short Name', 'Name', 'Type', 'Tool', 'Editable', 'Graph IRI'];
     
     // Lignes CSV
@@ -839,7 +839,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     const csvCell = (value: unknown) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
     const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     
-    // Téléchargement
+    // Download
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');

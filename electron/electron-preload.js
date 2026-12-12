@@ -1,6 +1,6 @@
 // electron/preload.js
-// Script de préchargement — expose une API sécurisée au renderer (Angular)
-// Utilise contextBridge pour la sécurité (pas d'accès direct à Node.js depuis Angular)
+// Preload script: exposes a safe API to the renderer (Angular)
+// through contextBridge (no direct access to Node.js from Angular)
 
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
