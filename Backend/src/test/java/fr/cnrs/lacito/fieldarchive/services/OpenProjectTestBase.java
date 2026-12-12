@@ -33,9 +33,9 @@ abstract class OpenProjectTestBase {
         ImporterRegistry registry = new ImporterRegistry(Files.createDirectories(dataDirectory.resolve("bundled")),
                 Files.createDirectories(dataDirectory.resolve("user-plugins")));
         dataSourceService = new DataSourceService(null, registry, events::add);
-        projectService = new ProjectService(new RicoOntologyGraphService(), dataSourceService, applicationConfigurationDirectory, events::add);
+        projectService = new ProjectService(new RicoOntologyGraphService(new RicoOntologyModel()), dataSourceService, applicationConfigurationDirectory, events::add);
         internalDataBookkeeping = new InternalDataBookkeeping();
-        entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(),
+        entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(new RicoOntologyModel()),
                 internalDataBookkeeping, events::add);
         projectService.createProject("alpha", null, "http://ex.org/alpha");
     }

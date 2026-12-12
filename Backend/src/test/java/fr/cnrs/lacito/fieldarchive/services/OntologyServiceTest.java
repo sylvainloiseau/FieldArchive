@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** The property definitions of the defined ontologies (bug 1 of backend-naming.md §10). */
 class OntologyServiceTest {
 
-    static final OntologyService ONTOLOGY_SERVICE = new OntologyService();
+    static final OntologyService ONTOLOGY_SERVICE = new OntologyService(new RicoOntologyModel());
 
     @Test
     void aFoafPropertyHasItsDefinition() {

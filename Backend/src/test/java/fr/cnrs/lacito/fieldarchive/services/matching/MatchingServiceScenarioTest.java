@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import fr.cnrs.lacito.fieldarchive.services.RicoOntologyModel;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
@@ -50,7 +51,7 @@ class MatchingServiceScenarioTest {
 
     @BeforeAll
     static void loadOntologies() {
-        ontologyService = new OntologyService();
+        ontologyService = new OntologyService(new RicoOntologyModel());
     }
 
     @BeforeEach

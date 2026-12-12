@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
+import org.eclipse.rdf4j.model.Namespace;
+import org.eclipse.rdf4j.model.Model;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
@@ -17,12 +19,8 @@ import org.eclipse.rdf4j.query.TupleQuery;
 import org.eclipse.rdf4j.query.TupleQueryResult;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.RepositoryResult;
-import org.eclipse.rdf4j.rio.RDFFormat;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,7 +28,12 @@ import java.util.List;
 public class RicoOntologyGraphService {
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
     private static final String RICO_LABEL = "RIC-O";
-    private static final String RICO_RESOURCE_PATH = "ontologies/rico.rdf";
+
+    private final RicoOntologyModel ricoOntologyModel;
+
+    public RicoOntologyGraphService(RicoOntologyModel ricoOntologyModel) {
+        this.ricoOntologyModel = ricoOntologyModel;
+    }
 
     private IRI metadataGraphCtx() {
         return VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
@@ -98,17 +101,14 @@ public class RicoOntologyGraphService {
 
 
     private void loadRicoGraphFromClasspath(RepositoryConnection connection, IRI ricoOntologyGraph) {
-        ClassPathResource resource = new ClassPathResource(RICO_RESOURCE_PATH);
-        if (!resource.exists()) {
-            throw new RuntimeException("Fichier ontologique introuvable dans resources : " + RICO_RESOURCE_PATH);
-        }
-
+        Model ricoModel = ricoOntologyModel.model();
         connection.clear(ricoOntologyGraph);
-
-        try (InputStream inputStream = resource.getInputStream()) {
-            connection.add(inputStream, "https://www.ica.org/standards/RiC/ontology", RDFFormat.RDFXML, ricoOntologyGraph);
-        } catch (IOException e) {
-            throw new RuntimeException("Impossible de lire le fichier RiC-O : " + RICO_RESOURCE_PATH, e);
+        connection.add(ricoModel, ricoOntologyGraph);
+        // as an add from the file did: the file's prefixes, unless the store already defines them
+        for (Namespace ricoFileNamespace : ricoModel.getNamespaces()) {
+            if (connection.getNamespace(ricoFileNamespace.getPrefix()) == null) {
+                connection.setNamespace(ricoFileNamespace.getPrefix(), ricoFileNamespace.getName());
+            }
         }
     }
 

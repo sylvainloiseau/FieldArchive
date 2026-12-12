@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.question;
 
+import fr.cnrs.lacito.fieldarchive.services.RicoOntologyModel;
 import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.utils.TextNormalizer;
@@ -9,14 +10,10 @@ import org.eclipse.rdf4j.model.vocabulary.OWL;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.model.vocabulary.SKOS;
-import org.eclipse.rdf4j.rio.RDFFormat;
-import org.eclipse.rdf4j.rio.Rio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
-import java.io.InputStream;
 import java.util.*;
 
 /**
@@ -31,11 +28,13 @@ public class RicoDigestService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RicoDigestService.class);
 
-    private static final String RICO_FILE = "ontologies/rico.rdf";
+    private final RicoOntologyModel ricoOntologyModel;
     private final boolean areScopeNotesIncluded;
     private volatile RicoDigest cachedDigest;
 
-    public RicoDigestService(@org.springframework.beans.factory.annotation.Value("${fieldarchive.nlquery.rico-scope-notes:true}") boolean areScopeNotesIncluded) {
+    public RicoDigestService(RicoOntologyModel ricoOntologyModel,
+                             @org.springframework.beans.factory.annotation.Value("${fieldarchive.nlquery.rico-scope-notes:true}") boolean areScopeNotesIncluded) {
+        this.ricoOntologyModel = ricoOntologyModel;
         this.areScopeNotesIncluded = areScopeNotesIncluded;
     }
 
@@ -155,10 +154,10 @@ public class RicoDigestService {
 
     private RicoDigest buildDigest() {
         Model model;
-        try (InputStream ricoStream = new ClassPathResource(RICO_FILE).getInputStream()) {
-            model = Rio.parse(ricoStream, "", RDFFormat.RDFXML);
-        } catch (Exception e) {
-            System.err.println("WARNING: cannot read " + RICO_FILE + " for the RiC-O digest: " + e.getMessage());
+        try {
+            model = ricoOntologyModel.model();
+        } catch (IllegalStateException e) {
+            LOGGER.warn("No RiC-O digest: {}", e.getMessage());
             RicoDigest empty = new RicoDigest();
             empty.text = "(RiC-O digest unavailable)";
             return empty;

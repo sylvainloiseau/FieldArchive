@@ -92,7 +92,10 @@ public class OntologyService {
     }
 
 
-    public OntologyService() {
+    private final RicoOntologyModel ricoOntologyModel;
+
+    public OntologyService(RicoOntologyModel ricoOntologyModel) {
+        this.ricoOntologyModel = ricoOntologyModel;
         loadOntologiesParameters();
         preloadOntologySchemas();
         indexPropertyDefinitions();
@@ -300,11 +303,17 @@ public class OntologyService {
             String ontologyFile = (String) ontologyParameters.get("file");
             if (ontologyFile == null || ontologyFile.isBlank()) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            Model ontologyModel = parseOntologyModel(ontologyFile, uncachedNamespaceKey).orElse(null);
+            Model ontologyModel = isRicoNamespaceKey(uncachedNamespaceKey)
+                    ? ricoOntologyModel.model() // parsed once for the whole application
+                    : parseOntologyModel(ontologyFile, uncachedNamespaceKey).orElse(null);
             if (ontologyModel == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
             return OntologySchemaExtractor.extractOntologySchema(ontologyModel, IriNames.withoutTrailingSeparator(uncachedNamespaceKey));
         });
+    }
+
+    private static boolean isRicoNamespaceKey(String namespaceKey) {
+        return IriNames.withoutTrailingSeparator(namespaceKey).equals(RicoOntologyModel.RICO_BASE_IRI);
     }
 
     private Map<String, Set<String>> directSubclassIrisBySuperclassIri; // superclass URI -> direct subclass URIs
