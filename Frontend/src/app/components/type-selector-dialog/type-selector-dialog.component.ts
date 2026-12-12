@@ -30,6 +30,8 @@ export interface TypeSelectorDialogData {
    * TypeNavigator (entity list), or among a property's range ("Create" in the entity editor).
    */
   typeIriOfNewEntity?: string;
+  /** The short name of the internal data source, given to the new type chips (null or absent: unknown). */
+  internalDataSourceShortName?: string | null;
 }
 
 @Component({
@@ -109,7 +111,7 @@ export class TypeSelectorDialogComponent implements OnInit {
       // without INTERNAL, the entity editor's saveDisplayedEntityToInternalSource()
       // (which keeps only the internal types) would silently drop the new type
       dataSourceKind: 'INTERNAL',
-      dataSourceShortName: 'internal',
+      dataSourceShortName: this.typeSelectorDialogData.internalDataSourceShortName ?? null,
       // same rule as the entity editor's own chips (buildTypeChips)
       ontologyNamespace: ontologyNamespaceOfType(typeIri, this.typeSelectorDialogData.ontologyCatalog)
     };
@@ -164,9 +166,7 @@ export class TypeSelectorDialogComponent implements OnInit {
   createEntityAndClose() {
     const newEntityPayload = {
       types: this.chosenTypeChips.map(typeChip => ({
-        iri: typeChip.iri,
-        dataSourceKind: 'INTERNAL',
-        dataSourceShortName: 'internal'
+        iri: typeChip.iri
       })),
       properties: [{
         predicateIri: "https://www.ica.org/standards/RiC/ontology#name",

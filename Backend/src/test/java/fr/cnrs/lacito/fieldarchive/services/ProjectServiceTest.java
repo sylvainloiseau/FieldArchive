@@ -122,6 +122,21 @@ class ProjectServiceTest {
     }
 
     @Test
+    void aProjectWhoseStoreCannotBeReadIsListedAsUnreadable() throws Exception {
+        projectService.createProject("alpha", null, "http://ex.org/alpha");
+        Path brokenStore = Files.createDirectories(dataDirectory.resolve("projects").resolve("broken").resolve("store"));
+        Files.writeString(brokenStore.resolve("triples.prop"), "triple-indexes=not an index\n");
+
+        ProjectDto broken = projectService.listProjects().stream()
+                .filter(project -> project.name.equals("broken")).findFirst().orElseThrow();
+
+        assertThat(broken.isUnreadable).isTrue();
+        assertThat(broken.iriPrefix).isNull();
+        assertThat(projectService.listProjects()).filteredOn(project -> project.name.equals("alpha"))
+                .singleElement().satisfies(alpha -> assertThat(alpha.isUnreadable).isFalse());
+    }
+
+    @Test
     void renamingAProjectThatIsNotOpenKeepsTheOpenOne() throws Exception {
         projectService.createProject("alpha", null, "http://ex.org/alpha");
         projectService.createProject("beta", null, "http://ex.org/beta");

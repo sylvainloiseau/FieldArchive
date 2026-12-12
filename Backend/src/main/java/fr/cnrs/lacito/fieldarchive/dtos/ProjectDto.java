@@ -10,6 +10,8 @@ public class ProjectDto {
     /** ISO datetime. */
     public String modifiedAt;
     public boolean isOpen;
-    /** The prefix of the IRIs minted for the project's new entities. */
+    /** The prefix of the IRIs minted for the project's new entities; null when the store is unreadable. */
     public String iriPrefix;
+    /** True when the project's store could not be read (the project is listed, but cannot be opened). */
+    public boolean isUnreadable;
 }

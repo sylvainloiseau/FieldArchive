@@ -419,6 +419,7 @@ public class RdfEntityService {
 
             boolean isInternal = isInternalEntity(connection, entity);
             IRI internalGraph = internalGraph();
+            String internalDataSourceShortName = dataSourceService.internalDataSourceShortName();
 
             EntityDto entityDto = new EntityDto();
             entityDto.iri = entity.stringValue();
@@ -446,7 +447,7 @@ public class RdfEntityService {
                     boolean isFromInternalGraph = graph != null && graph.equals(internalGraph);
                     DataSourceKind dataSourceKind = DataSourceKind.fromIsInternal(isFromInternalGraph);
                     String dataSourceShortName = isFromInternalGraph
-                            ? "internal"
+                            ? internalDataSourceShortName
                             : (graph instanceof IRI ? dataSourceShortNameByGraph.computeIfAbsent(
                             graph, graphOfStatement -> dataSourceService.dataSourceShortNameOfGraph((IRI) graphOfStatement))
                             : null);

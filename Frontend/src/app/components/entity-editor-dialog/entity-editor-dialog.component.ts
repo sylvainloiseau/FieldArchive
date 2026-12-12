@@ -22,6 +22,7 @@ import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 
 import { TypeChip, ontologyNamespaceOfType } from '../../models/type-chip.model';
+import { DataSourceHttpService } from '../../services/data-source-http.service';
 
 /** What EntityEditorDialogService passes to the entity editor. */
 export interface EntityEditorDialogData {
@@ -98,6 +99,9 @@ export class EntityEditorDialogComponent implements OnInit {
   private changeDetectorRef = inject(ChangeDetectorRef);
   private matDialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
+  private dataSourceHttpService = inject(DataSourceHttpService);
+  /** The short name of the internal data source, given to the values and types added here (loaded at open). */
+  internalDataSourceShortName: string | null = null;
 
   /** Range candidates of the object properties' drop-downs, keyed by their sorted range IRIs (see rangeCandidatesCacheKey). */
   private rangeCandidatesByCacheKey = new Map<string, RangeCandidates>();
@@ -198,7 +202,8 @@ export class EntityEditorDialogComponent implements OnInit {
       width: '600px',
       data: {
         typeChipsToEdit: currentTypeChips,
-        ontologyCatalog: this.ontologyCatalog
+        ontologyCatalog: this.ontologyCatalog,
+        internalDataSourceShortName: this.internalDataSourceShortName
       } as TypeSelectorDialogData
     });
     typeSelectorDialogRef.afterClosed().subscribe((editedTypeChips: TypeChip[] | undefined) => {
@@ -252,7 +257,7 @@ export class EntityEditorDialogComponent implements OnInit {
       datatype: null,
       languageTag: null,
       dataSourceKind: 'INTERNAL',
-      dataSourceShortName: 'internal'
+      dataSourceShortName: this.internalDataSourceShortName
     };
 
     // The predicate may already be in the entity (then it is the object on screen)
@@ -356,7 +361,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     width: '600px',
     data: {
       typeIriOfNewEntity: rangeTypeIri,
-      ontologyCatalog: this.ontologyCatalog
+      ontologyCatalog: this.ontologyCatalog,
+      internalDataSourceShortName: this.internalDataSourceShortName
     } as TypeSelectorDialogData
   }).afterClosed().subscribe((createdEntity: any) => {
     // the dialog closes with the created entity (RdfEntityDto) on success
@@ -702,7 +708,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
             linkedEntityName: '',
             dataSourceKind: 'INTERNAL',
             isBeingEdited: true,
-            dataSourceShortName: 'internal'
+            dataSourceShortName: this.internalDataSourceShortName
           }],
           propertyDefinition: {
             iri: this.RICO_NAME_PROPERTY_IRI,
@@ -782,6 +788,10 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   ngOnInit(): void {
     console.log("Dialog data:", this.dialogData);
+    this.dataSourceHttpService.getInternalDataSourceShortName().subscribe({
+      next: internalDataSourceShortName => this.internalDataSourceShortName = internalDataSourceShortName,
+      error: () => this.internalDataSourceShortName = null
+    });
     if (this.initialEntityIri) {
       this.entityHttpService
         .getEntity(this.initialEntityIri)
@@ -998,7 +1008,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         this.addEmptyValueForChosenProperty({
           ...chosenPropertyDefinition,
           dataSourceKind: 'INTERNAL',
-          dataSourceShortName: 'internal'
+          dataSourceShortName: this.internalDataSourceShortName
         });
       }
     });
@@ -1026,7 +1036,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           languageTag: null,
           linkedEntityName: '',
           dataSourceKind: 'INTERNAL',
-          dataSourceShortName: 'internal'
+          dataSourceShortName: this.internalDataSourceShortName
         }];
       } else {
         existingPropertyOfEntity.values.push({
@@ -1035,7 +1045,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           languageTag: null,
           linkedEntityName: '',
           dataSourceKind: 'INTERNAL',
-          dataSourceShortName: 'internal'
+          dataSourceShortName: this.internalDataSourceShortName
         });
       }
     } else {
@@ -1059,7 +1069,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           linkedEntityName: '',
           dataSourceKind: 'INTERNAL',
           isBeingEdited : true,
-          dataSourceShortName: 'internal'
+          dataSourceShortName: this.internalDataSourceShortName
         }]
       });
     }

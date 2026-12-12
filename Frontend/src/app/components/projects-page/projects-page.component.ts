@@ -354,7 +354,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     if (!project.name || this.isProjectRequestRunning) return;
     this.isProjectRequestRunning = true;
 
-    this.projectHttpService.openProject({ projectName: project.name, iriPrefix: project.iriPrefix })
+    this.projectHttpService.openProject({ projectName: project.name! })
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isProjectRequestRunning = false)))
       .subscribe({
         next:  () => this.router.navigate(['/entities']),

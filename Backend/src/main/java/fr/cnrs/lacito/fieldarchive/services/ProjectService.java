@@ -296,8 +296,8 @@ public class ProjectService {
      * and its project property graph (moved to the graph and subject of the new name). Entity IRIs,
      * the internal data source (found by its kind) and the data matching files are untouched.
      * The project that was open stays open (under its new name if it is the renamed one).
+     * Answers the project as written.
      */
-    /** Renames a project and sets its description; answers the project as written. */
     public ProjectDto updateProject(String currentProjectName, String newProjectName, String newDescription) throws IOException {
         if (currentProjectName == null || currentProjectName.isBlank()) {
             throw new BadRequestException("The project name must not be empty.");
@@ -508,11 +508,12 @@ public class ProjectService {
                     closedProjectRepository.init();
                     readProjectProperties(closedProjectRepository, projectName, project);
                 } catch (Exception e) {
-                    // Store illisible : on met des valeurs par défaut
+                    // Unreadable store: listed with the directory's date, and marked
                     project.description = null;
                     project.createdAt = null;
                     project.modifiedAt = java.time.Instant.ofEpochMilli(projectDirectory.lastModified()).toString();
-                    project.iriPrefix = "NOT_FOUND";
+                    project.iriPrefix = null;
+                    project.isUnreadable = true;
 
                 } finally {
                     closedProjectRepository.shutDown();

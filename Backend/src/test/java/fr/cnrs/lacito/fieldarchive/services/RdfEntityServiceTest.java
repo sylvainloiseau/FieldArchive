@@ -95,4 +95,12 @@ class RdfEntityServiceTest {
 
         assertThat(propertyOf(replaced, RDFS_LABEL)).isNull();
     }
+
+    @Test
+    void internalValuesAndTypesCarryTheShortNameOfTheInternalSource() {
+        EntityDto created = createPersonNamed("Ada");
+
+        assertThat(propertyOf(created, RDFS_LABEL).values).extracting(value -> value.dataSourceShortName).containsOnly("alpha_internal");
+        assertThat(created.types).extracting(type -> type.dataSourceShortName).containsOnly("alpha_internal");
+    }
 }
