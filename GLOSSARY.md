@@ -510,3 +510,45 @@ or a concept name. Methods: `get…` for one thing that must exist, `find…` fo
 `list…` for a collection, `…Of(x)` for a derived value, `to…` for a conversion, `require…` /
 `validate…` for checks that throw, `on<Event>` for event listeners; an overload only for the same
 operation on two representations of the same input.
+
+### Frontend
+
+The frontend outside the components follows the same principle (plan: `.claude/plans/frontend-naming.md`).
+The component rules are the table at the top of this section. The variable rules are the *Backend*
+table above, plus the rules below.
+
+Files:
+
+| What | Where |
+|---|---|
+| Interfaces and string-literal unions describing data (no functions, no constants) | `src/app/models/<concept>.model.ts` |
+| Pure functions and their constant tables | `src/app/shared/utils/<topic>.ts`, mirroring the backend helper when there is one (`core/IriNames` → `iri-names.ts`) |
+| Components shared by several pages | `src/app/shared/ui/` |
+| Services | `src/app/services/<area>-http.service.ts` (HTTP calls only) or `<concept>.service.ts` |
+
+Models:
+
+| Kind | Rule | Examples |
+|---|---|---|
+| Shape received from or sent to the backend | the backend DTO's name without `Dto`, with exactly its field names | `EntitySummary`, `MatchLink` |
+| Request body | the backend `…Request` name | `CreateProjectRequest` |
+| Closed list | a string-literal union with the name and the values of the Java enum | `DataSourceKind`, `SparqlOperation` |
+| Nested object of a DTO | its own interface, named like the backend nested DTO | `PluginDirectories` |
+| Frontend-only shape (mapped DTO, form value, method argument) | named after the glossary concept and what it adds, never after a backend DTO or request | `DataSource`, `DataSourceFormValue` |
+
+Services:
+
+| What | Name |
+|---|---|
+| Base URL | `<area>ApiUrl` |
+| Injected Angular services | after their class: `httpClient`, `matDialog`, `snackBar` |
+| `GET` / `GET` that may answer nothing / `GET` that also publishes into a subject | `get…` / `find…` / `reload…` |
+| `POST` creating / `PUT` / `DELETE` | `create…` (plus what else it does: `…AndImport`) / `update…` or `replace…` / `delete…` |
+| Action endpoint | the glossary verb: `run…`, `sync…`, `rescan…`, `cancel…`, `restore…`, `import…`, `export…` |
+| Subjects | private `<value>Subject`, public `<value>$`; an event subject says what happened (`linksChanged$`) |
+
+Values: a `Date` parsed from an ISO string keeps the string's `…At` name (`lastSyncedAt`); a dry-run
+flag is `isDryRun` (the query parameter stays `dryRun`); constant tables are `UPPER_SNAKE_CASE`, maps
+`<VALUE>_BY_<KEY>` (`HELP_TEXT_BY_COMPARATOR_NAME`); a text shown to the user ends with `…Label` or
+`…TooltipText`. When a variable used in a shorthand property (`{ action, note }`) is renamed, the key
+is written out (`{ action: linkAction, note }`), so that the JSON key and the query parameter do not change.
