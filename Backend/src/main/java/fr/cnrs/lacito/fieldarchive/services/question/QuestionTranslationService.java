@@ -120,7 +120,7 @@ public class QuestionTranslationService {
     }
 
     public QuestionProposalDto translateQuestion(QuestionTranslationRequest request) {
-        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
         if (request == null || request.question == null || request.question.isBlank()) throw new BadRequestException("The question is empty.");
         Agent agent = agentById.get(request.agentId);
         if (agent == null) throw new BadRequestException("Unknown agent: " + request.agentId);

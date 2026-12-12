@@ -65,7 +65,7 @@ public final class OntologySchemaExtractor {
         model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects().forEach(subject -> {
             if (subject instanceof IRI iri) propertyKinds.put(iri, PropertyKind.DATA_PROPERTY);
         });
-        // rdf:Property "brut" (ex. FOAF) : le genre sera déduit du range
+        // bare rdf:Property (e.g. FOAF): the kind is inferred from the range
         model.filter(null, RDF.TYPE, RDF.PROPERTY).subjects().forEach(subject -> {
             if (subject instanceof IRI iri) propertyKinds.putIfAbsent(iri, PropertyKind.UNKNOWN);
         });

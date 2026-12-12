@@ -87,29 +87,29 @@ public class RdfEntityService {
     }
 
     private void requireProjectOpen() {
-        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("Aucun projet ouvert.");
+        if (!ProjectContext.isProjectOpen()) throw new BadRequestException("No project is open.");
     }
 
     private String expandCurieToIri(String iriOrCurie) {
         if (iriOrCurie == null || iriOrCurie.isBlank()) {
-            throw new BadRequestException("IRI/CURIE vide.");
+            throw new BadRequestException("The IRI or CURIE is empty.");
         }
         String trimmed = iriOrCurie.trim();
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("urn:")) return trimmed;
 
         int colonIndex = trimmed.indexOf(':');
-        if (colonIndex <= 0) throw new BadRequestException("CURIE invalide: " + trimmed);
+        if (colonIndex <= 0) throw new BadRequestException("Invalid CURIE: " + trimmed);
 
         String curiePrefix = trimmed.substring(0, colonIndex);
         String localName = trimmed.substring(colonIndex + 1);
         String namespace = NAMESPACE_BY_CURIE_PREFIX.get(curiePrefix);
-        if (namespace == null) throw new BadRequestException("Prefix inconnu: " + curiePrefix);
+        if (namespace == null) throw new BadRequestException("Unknown prefix: " + curiePrefix);
 
         return namespace + localName;
     }
 
     private boolean isInternalEntity(RepositoryConnection connection, IRI entity) {
-        // Si l'entité a au moins un triplet dans le graphe interne, on la considère interne/éditable
+        // An entity with at least one statement in the internal graph is internal (editable)
         IRI internalGraph = internalGraph();
 
         try (var statements = connection.getStatements(entity, null, null, internalGraph)) {
@@ -256,17 +256,17 @@ public class RdfEntityService {
         if (value == null) return;
 
         if (valueKind == ValueKind.IRI) {
-            if (value.value == null || value.value.isBlank()) throw new BadRequestException("value obligatoire pour valueKind=IRI.");
+            if (value.value == null || value.value.isBlank()) throw new BadRequestException("A value is required for valueKind=IRI.");
             IRI objectIri = VALUE_FACTORY.createIRI(expandCurieToIri(value.value));
             connection.add(entity, predicate, objectIri, graph);
             return;
         }
 
         if (valueKind != ValueKind.LITERAL) {
-            throw new BadRequestException("valueKind invalide: " + valueKind);
+            throw new BadRequestException("Invalid valueKind: " + valueKind);
         }
 
-        if (value.value == null) throw new BadRequestException("value obligatoire pour valueKind=LITERAL.");
+        if (value.value == null) throw new BadRequestException("A value is required for valueKind=LITERAL.");
 
         Literal literal;
         if (value.languageTag != null && !value.languageTag.isBlank()) {
@@ -605,7 +605,7 @@ public class RdfEntityService {
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
 
-            // 1 Vérifier existence
+            // 1. The entity must exist
             boolean entityHasStatements;
             try (var statements = connection.getStatements(entity, null, null)) {
                 entityHasStatements = statements.hasNext();
@@ -614,23 +614,21 @@ public class RdfEntityService {
                 throw new NotFoundException("Entity not found: " + entityIri);
             }
 
-            // 2 Vérifier éditable
+            // 2. and be editable
             if (!isInternalEntity(connection, entity)) {
                 throw new BadRequestException(
-                        "Deletion of entity is not allowed : Entity is from an external DataSource"
+                        "The entity cannot be deleted: it comes from an external data source."
                 );
             }
             IRI internalGraph = internalGraph();
             connection.begin();
-            // 3 Supprimer UNIQUEMENT dans la source interne
-            //Supprimer tous les triplets où l'entité est SUJET
-            //    ex: Jean Dupont → rico:name → "Jean"
+            // 3. Delete in the internal source ONLY:
+            //    every statement whose SUBJECT is the entity, e.g. Jean Dupont → rico:name → "Jean"
             connection.remove(entity, null, null, internalGraph);
-            //Supprimer tous les trilplets où l'entité est objet
-            //    ex: Photo-001 → rico:creator → Jean Dupont  ← on supprime ça aussi
+            //    and every statement whose object is the entity, e.g. Photo-001 → rico:creator → Jean Dupont
             connection.remove((Resource) null, null, entity, internalGraph);
 
-            // 4 Mettre à jour lastSync
+            // 4. The modification dates
             internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);
 
             connection.commit();

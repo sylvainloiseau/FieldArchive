@@ -181,10 +181,10 @@ public class ProjectService {
             throw new NotFoundException("No project named \"" + projectName + "\".");
         }
 
-        // 1) Fermer un projet déjà ouvert
+        // 1) Close the open project, if any
         ProjectContext.closeOpenProject();
 
-        // 2) Ouvrir le store
+        // 2) Open the store
         Repository repository = createProjectStoreRepository(projectName);
         repository.init();
         ProjectContext.setOpenProject(repository, projectName);
@@ -194,7 +194,7 @@ public class ProjectService {
             // 3) The label, in case the directory was renamed
             refreshProjectLabel(projectName);
 
-            // 4) Charger automatiquement RiC-O dans le projet
+            // 4) Load RiC-O into the project
             ricoOntologyGraphService.ensureRicoLoaded();
             applicationEventPublisher.publishEvent(new ProjectOpenedEvent(projectName));
 
@@ -432,7 +432,7 @@ public class ProjectService {
         openProject.isOpen = ProjectContext.isProjectOpen();
 
         if (!openProject.isOpen) {
-            return openProject; // open=false et tout le reste null
+            return openProject; // isOpen false, every other field null
         }
 
         String projectName = ProjectContext.getOpenProjectName();
@@ -469,7 +469,7 @@ public class ProjectService {
     }
 
     /**
-     * Liste détaillée : retourne nom + date de modification + si ouvert actuellement
+     * Every project: name, dates, description, prefix, and whether it is the open one.
      */
     public List<ProjectDto> listProjects() {
         File projectsDirectory = applicationConfigurationDirectory.projectsDirectory().toFile();
@@ -492,12 +492,12 @@ public class ProjectService {
             project.name = projectName;
             project.isOpen = projectName.equals(ProjectContext.getOpenProjectName());
 
-            // ── Si c'est le projet actuellement ouvert, on lit depuis le repo actif
+            // ── The open project: read from its open repository
             if (projectName.equals(ProjectContext.getOpenProjectName())) {
                 project.isOpen = true;
                 readProjectProperties(ProjectContext.getOpenProjectRepository(), projectName, project);
             } else {
-                // ── Sinon on ouvre le NativeStore temporairement en lecture seule
+                // ── Otherwise, open its NativeStore for the time of the read
                 File storeDirectory = new File(projectDirectory, "store");
                 NativeStore nativeStore = new NativeStore(storeDirectory);
                 Repository closedProjectRepository = new SailRepository(nativeStore);
@@ -524,7 +524,7 @@ public class ProjectService {
         return result;
     }
 
-    // ── Lecture des métadonnées RDF dans un repo (ouvert ou temporaire) ─────────
+    // ── Reads the project properties from a repository (open or temporary) ─────────
     private void readProjectProperties(Repository repository, String projectName, ProjectDto project) {
         try (RepositoryConnection connection = repository.getConnection()) {
             ValueFactory valueFactory = connection.getValueFactory();
@@ -539,7 +539,7 @@ public class ProjectService {
         }
     }
 
-    // ── Utilitaire : lit la valeur d'un triple comme String (null si absent) ────
+    // ── The object of the first matching statement as a string (null when none) ────
     private String readFirstObjectAsString(RepositoryConnection connection, IRI subject, IRI predicate, IRI projectPropertyGraph) {
         try (var result = connection.getStatements(subject, predicate, null, projectPropertyGraph)) {
             if (result.hasNext()) {

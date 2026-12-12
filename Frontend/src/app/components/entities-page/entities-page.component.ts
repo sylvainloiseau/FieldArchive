@@ -154,7 +154,7 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   }
 
   onEntityOpenRequested(entitySummary: EntitySummary) {
-    this.entitySummaryToOpen = { ...entitySummary }; // nouvelle ref
+    this.entitySummaryToOpen = { ...entitySummary }; // a new reference
     this.openEntityEditorDialogForEntitySummary();
     this.changeDetectorRef.markForCheck();
   }

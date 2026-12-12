@@ -97,10 +97,10 @@ export class ProjectHttpService {
 
   private showErrorAndRethrow(httpError: HttpErrorResponse, fallbackMessage: string): Observable<never> {
     const errorMessage = httpError.status === 0
-      ? 'Impossible to reach the server.'
+      ? 'Cannot reach the server.'
       : backendErrorMessageOf(httpError, fallbackMessage);
 
-    this.snackBar.open(errorMessage, 'Fermer', {
+    this.snackBar.open(errorMessage, 'Close', {
       duration: 5000, panelClass: ['snackbar-error']
     });
     return throwError(() => new Error(errorMessage));

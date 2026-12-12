@@ -7,15 +7,15 @@
 // linker-signed ad-hoc signature the prebuilt binary shipped with, and nothing signs it
 // back ("skipped macOS application code signing"). Downloading the .dmg sets the
 // com.apple.quarantine attribute, and Gatekeeper rejects a quarantined bundle with no
-// usable signature as « FieldArchive » est endommagé et ne peut pas être ouvert — which
-// right-click → Ouvrir cannot bypass.
+// usable signature as "FieldArchive" is damaged and can't be opened — which
+// right-click → Open cannot bypass.
 //
 // An ad-hoc signature clears that *damaged* rejection, but it does not make the app
-// *trusted*: a quarantined download then hits the notarization gate instead, « Apple n'a
-// pas pu confirmer que "FieldArchive" ne contenait pas de logiciel malveillant… ». Users
+// *trusted*: a quarantined download then hits the notarization gate instead, "Apple could
+// not verify that 'FieldArchive' is free of malware…". Users
 // clear that one themselves, once, either through System Settings → Privacy & Security →
-// Ouvrir quand même / Open Anyway, or with `xattr -dr com.apple.quarantine`. Note that
-// right-click → Ouvrir no longer bypasses Gatekeeper since macOS 15 (Sequoia), where Apple
+// Open Anyway, or with `xattr -dr com.apple.quarantine`. Note that
+// right-click → Open no longer bypasses Gatekeeper since macOS 15 (Sequoia), where Apple
 // removed the Control-click override. Removing the prompt entirely — i.e. actually
 // notarizing — requires a paid Developer ID certificate. See the "First launch on macOS"
 // section of README.md for the user-facing instructions.

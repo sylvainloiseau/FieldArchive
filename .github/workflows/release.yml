@@ -99,7 +99,7 @@ jobs:
             - **System Settings** (all recent macOS, including 15 Sequoia): drag
               `FieldArchive.app` to `/Applications`, double-click it, dismiss the warning,
               then open **System Settings → Privacy & Security**, and at the bottom of the
-              **Security** section click **Ouvrir quand même / Open Anyway** and confirm with
+              **Security** section click **Open Anyway** and confirm with
               Touch ID or your password. On Sequoia, a second double-click and confirmation
               may be needed.
             - **Terminal** (one command), after copying the app to `/Applications`:
