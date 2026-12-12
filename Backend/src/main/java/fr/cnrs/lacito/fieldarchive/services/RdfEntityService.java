@@ -563,11 +563,6 @@ public class RdfEntityService {
 
                     IRI predicate = VALUE_FACTORY.createIRI(expandCurieToIri(property.predicateIri));
                     connection.remove(entity, predicate, null, internalGraph);
-
-                    if(property.values.isEmpty()){
-                        connection.remove(entity, predicate, null, internalGraph);
-                    }
-
                     if (property.values != null && !property.values.isEmpty()) {
                         addPropertyValues(connection, entity, property);
                     }

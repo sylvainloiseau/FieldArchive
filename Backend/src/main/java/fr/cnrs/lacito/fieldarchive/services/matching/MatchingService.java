@@ -469,10 +469,10 @@ public class MatchingService {
             throw new BadRequestException("Two entities (data source and IRI) are required.");
         }
         Map<String, IRI> graphIriByDataSourceShortName = graphIriByDataSourceShortNameOf(dataSourceDescriptorReader.listDataSourceDescriptors());
-        for (EntityNodeDto requestedNode : List.of(request.entityA, request.entityB)) {
-            IRI dataSourceGraph = graphIriByDataSourceShortName.get(requestedNode.dataSourceShortName);
-            if (dataSourceGraph == null) throw new BadRequestException("Unknown data source: " + requestedNode.dataSourceShortName);
-            try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            for (EntityNodeDto requestedNode : List.of(request.entityA, request.entityB)) {
+                IRI dataSourceGraph = graphIriByDataSourceShortName.get(requestedNode.dataSourceShortName);
+                if (dataSourceGraph == null) throw new BadRequestException("Unknown data source: " + requestedNode.dataSourceShortName);
                 if (!connection.hasStatement(VALUE_FACTORY.createIRI(requestedNode.iri), null, null, false, dataSourceGraph)) {
                     throw new BadRequestException(requestedNode.iri + " has no statement in the data source " + requestedNode.dataSourceShortName + ".");
                 }

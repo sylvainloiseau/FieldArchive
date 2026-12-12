@@ -269,7 +269,7 @@ public class QuestionTranslationService {
     }
 
     /** Mints the IRIs of new entities and builds the answer. */
-    private QuestionProposalDto toProposalWithMintedIris(AgentAnswer agentAnswer, SparqlGuard.CheckedSparql checkedSparql, QuestionProposalDto proposal) {
+    QuestionProposalDto toProposalWithMintedIris(AgentAnswer agentAnswer, SparqlGuard.CheckedSparql checkedSparql, QuestionProposalDto proposal) {
         proposal.proposalKind = agentAnswer.queryType == null ? null : ProposalKind.valueOf(agentAnswer.queryType);
         proposal.explanation = agentAnswer.explanation;
 
@@ -305,7 +305,7 @@ public class QuestionTranslationService {
         String targetEntityIri = agentAnswer.targetEntityIri == null ? "" : agentAnswer.targetEntityIri.trim();
         if (mintedIriByPlaceholder.containsKey(targetEntityIri)) targetEntityIri = mintedIriByPlaceholder.get(targetEntityIri);
         if ("UPDATE".equals(agentAnswer.queryType)) {
-            boolean isTargetWrittenByUpdate = checkedSparql.writtenSubjectIris.contains(agentAnswer.targetEntityIri) || mintedIriByPlaceholder.containsValue(targetEntityIri);
+            boolean isTargetWrittenByUpdate = checkedSparql.writtenSubjectIris.contains(targetEntityIri) || mintedIriByPlaceholder.containsValue(targetEntityIri);
             if (!isTargetWrittenByUpdate) {
                 // the target must be something the update actually writes
                 targetEntityIri = !proposal.createdEntityIris.isEmpty() ? proposal.createdEntityIris.get(0)
