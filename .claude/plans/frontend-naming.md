@@ -5,6 +5,16 @@ Goal: give every name in `Frontend/src/` **outside the components** the treatmen
 and to the backend. Each name should say what it holds or does, use the vocabulary of
 `GLOSSARY.md`, and mean one thing only. **Pure renaming: no behaviour change.**
 
+**Status (2026-12-12): applied** on branch `frontend-naming`: §4, §5, §8 (except the SSR files),
+the documentation (§10 step 5). Not applied, waiting for a decision: §6 (contract phase, needs the
+backend), §7 (typing), and the deletion of the SSR files and dependencies of §8. Deviations:
+- steps 2 and 3 of §10 are one commit (the data source model and its service change together);
+- `displayNameOfEntityNode` (was `nodeName`) is used by 7 components, not 5: `data-matching-page` and
+  `matching-preview-panel` call the function directly;
+- `matching-preview-panel` no longer imports `MatchingHttpService` (it only used its static method);
+- verified: `ng build` (same two warnings as before), `ng test`, the type check of `tsconfig.app.json`
+  (which also covers the SSR files), `node --check` of the Electron files, the old-name grep of §10.
+
 Scope:
 - `src/app/models/*`, `src/app/services/*`, `src/app/shared/**`, `src/app/app.*`, `src/main*.ts`,
   `src/server.ts`, `src/types/electron.d.ts`, `src/styles.css`;

@@ -75,7 +75,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   configuration* (`matching-configuration.json`, when it differs from the default) and the
   *question history* (`natural_language_query_history.json`). These three files are the
   *backed-up project files* (code: `BackedUpProjectFile`): a backup carries them as they are.
-- **Backup** (code: `BackupService`) — a zip of a project, made and restored from the *Projects* page: the
+- **Backup** (code: `BackupService`, `ProjectHttpService.exportProjectBackupZip` / `restoreProjectBackupZip`) — a zip of a project, made and restored from the *Projects* page: the
   *internal data source*, both metadata graphs and the `owl:sameAs` graph of the data
   matching as TriG, plus the matching links and configuration and the question history.
   External data sources and RiC-O are not in a backup: after a restore, the external sources
@@ -85,6 +85,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 
 - **Open project** (code: `ProjectContext`) — the single project whose store is open; every
   service works on it, and a request without one is refused (`requireOpenProjectName`).
+- **Active project** (code: `ProjectHttpService.activeProject$`, `reloadActiveProject()`) — the *open
+  project* as the frontend knows it, published to every page; `null` when none is open.
 
 ## Data sources
 
@@ -118,6 +120,10 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   `app:sourceType` "internal" / "external". Not a *type*.
 - **Internal graph / data source graph** — the named graph of the internal data source, of one data
   source (`urn:datasource:<shortName>`); in the code `internalGraph`, `dataSourceGraphCtx(shortName)`.
+- **Published data sources** (code: `DataSourceHttpService.dataSources$`, `reloadDataSources()`) — the
+  list of data sources the *Datasources* page shows, published again after every change.
+- **External data source to create** (code: `ExternalDataSourceToCreate`) — what the Datasources form
+  gives to create an external source: the form value, the file to upload, the *importer settings*.
 
 ## Importers
 
@@ -171,6 +177,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   class loader (`ImporterPluginScanner.loadPluginUnit`).
 - **Import parameters** (code: `ImportParameters`) — what one (re-)import uses: importer, importer
   options, base IRI, path or uploaded file; each one left out means "as recorded for the source".
+- **Importer settings** (code: `ImporterSettings`) — the importer, its options and base IRI chosen in
+  the form, sent on creation and on sync.
 
 ## Ontologies
 
@@ -209,11 +217,13 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   schema and the RiC-O digest.
 - **Namespace key / normalized namespace** — a namespace as written in `configuration.json` (with or
   without its trailing `#` / `/`), and the same without it, the form in which namespaces are compared
-  (`namespaceKey`, `IriNames.normalizedNamespaceOf`, `IriNames.withoutTrailingSeparator`).
+  (`namespaceKey`, `IriNames.normalizedNamespaceOf`, `IriNames.withoutTrailingSeparator`; frontend
+  `withoutTrailingSeparator`, `RICO_NORMALIZED_NAMESPACE` in `shared/utils/iri-names.ts`).
 - **Local name** — the part of an IRI after its separator: the last `#`, else the last `/`
-  (`IriNames.localNameOf`; `namespaceWithSeparatorOf` gives the rest).
+  (`IriNames.localNameOf`; `namespaceWithSeparatorOf` gives the rest; frontend `localNameOfIri`).
 - **Standard prefixes** — `rdf`, `rdfs`, `owl`, `xsd`, `dcterms`, `skos`, `foaf`, `rico`: the
-  CURIE prefixes every reader knows (`RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX`); each reader
+  CURIE prefixes every reader knows (`RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX`, and its frontend copy
+  `STANDARD_NAMESPACE_BY_PREFIX` in `shared/utils/curies.ts`); each reader
   adds its own (the configured ontologies, the data's namespaces, a configuration file's prefixes).
 - **Property definition** (code: `OntologyPropertyDto`) — the definition of a property for one of its
   domains, read from an ontology file: kind, range types or datatype, cardinality.
@@ -341,7 +351,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   pair of entities has to be compared).
 - **Comparator** — how two values of a concept are compared: exact, string, name, text,
   date, number, linked entity (compared through its name or date), or automatic
-  (chosen from the kind of values).
+  (chosen from the kind of values). Their help texts: `HELP_TEXT_BY_COMPARATOR_NAME`.
 
 - **Same-as graph** (code: `NamedGraphs.SAME_AS_GRAPH_IRI`, `SameAsGraphWriter`) — the named graph of
   the `owl:sameAs` triples derived from the matching links; rewritten after every change.
@@ -362,6 +372,23 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   (`MatchClusters.shortestPath`, `MatchReconciler`).
 - **Compiled matching configuration** (code: `CompiledMatchingConfiguration`) — the matching
   configuration with CURIEs expanded and defaults applied, used by the algorithm.
+- **Matching overview** (code: `MatchingOverview`) — what the *Data matching* page shows: the data
+  sources, the source pairs with their counts and staleness, the conflicts, the state of the configuration.
+- **Stale reason** (code: `StaleReason`, `LABEL_BY_STALE_REASON`) — why a source pair needs a new run:
+  never run, data changed, settings changed, decisions revoked.
+- **Link action** (code: `LinkAction`, `MatchingActionsService.applyLinkAction`) — ACCEPT, REJECT or UNDO
+  applied to one or several match links.
+- **Link change / dry run / side effects** (code: `LinkChangeResult`, `isDryRun`,
+  `dryRunThenConfirmThenApply`) — any change of the links (link action, manual link, removal of the
+  orphaned links). It is first asked as a *dry run*, which answers what would change without changing
+  anything; its *side effects* (inferred links added or removed, warnings) are confirmed by the user
+  before the change is applied, and the snackbar offers to undo it.
+- **Link filter** (code: `MatchLinkQuery`) — the filters of the review panel (statuses, type group,
+  minimum score, search text, superseded, orphaned) and the page of links asked for.
+- **Matchable entity** (code: `MatchableEntity`) — an entity offered by the manual match dialog, with the
+  nodes it is already matched with.
+- **Display name of an entity node** (code: `displayNameOfEntityNode`) — the name recorded in a link
+  for an entity node, else its IRI.
 
 ## Questions in natural language
 
@@ -400,6 +427,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   searched by `search_ontology`.
 - **History example** — a *question history* entry given to an agent as a worked example
   (`selectExampleEntries`).
+- **Remembered agent** (code: `NlQueryService.lastUsedAgentId()`) — the last agent used in the question
+  dialog, kept in the browser's `localStorage`.
 
 ## Pages
 
@@ -428,6 +457,14 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   export.
 - **File viewer** (`/files`, also a dialog) — previews a local image, video, audio file or
   PDF; choosing a file only works in the desktop application.
+- **Electron bridge** (code: `window.electronAPI`, `src/types/electron.d.ts`,
+  `electron/electron-preload.js`) — the functions the desktop shell gives to the pages: file and
+  directory choosers, the save dialog, showing a directory in the file manager, the path of a dropped
+  file. Absent in a plain browser, where these features are disabled.
+- **Saved file type** (code: `SavedFileType`) — the label and extensions given to the save dialog, so
+  that an export keeps its extension.
+- **Backend error message** (code: `shared/utils/backend-error-message.ts`) — the text shown for a failed
+  call: the `detail` of the backend's Problem Details, else a fallback.
 
 ## Dialogs
 
