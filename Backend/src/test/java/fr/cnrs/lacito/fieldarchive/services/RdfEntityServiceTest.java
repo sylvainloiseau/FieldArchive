@@ -1,6 +1,5 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
-import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.CreateEntityRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.EntityDto;
@@ -9,52 +8,18 @@ import fr.cnrs.lacito.fieldarchive.dtos.EntityPropertyValueDto;
 import fr.cnrs.lacito.fieldarchive.dtos.EntityTypeDto;
 import fr.cnrs.lacito.fieldarchive.dtos.ReplaceInternalPartOfEntityRequest;
 import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
-import fr.cnrs.lacito.fieldarchive.services.importer.ImporterRegistry;
-import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Writes and reads of entities in the internal data source. */
-class RdfEntityServiceTest {
+class RdfEntityServiceTest extends OpenProjectTestBase {
 
     static final String RICO_PERSON = RdfNamespaces.RICO_NAMESPACE + "Person";
     static final String RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
-
-    @TempDir Path dataDirectory;
-
-    ProjectService projectService;
-    DataSourceService dataSourceService;
-    RdfEntityService entityService;
-    final List<Object> events = new ArrayList<>();
-
-    @BeforeEach
-    void setUp() throws Exception {
-        Path projects = Files.createDirectories(dataDirectory.resolve("projects"));
-        ApplicationConfigurationDirectory applicationConfigurationDirectory = new ApplicationConfigurationDirectory() {
-            @Override public Path projectsDirectory() { return projects; }
-        };
-        ImporterRegistry registry = new ImporterRegistry(Files.createDirectories(dataDirectory.resolve("bundled")),
-                Files.createDirectories(dataDirectory.resolve("user-plugins")));
-        dataSourceService = new DataSourceService(null, registry, events::add);
-        projectService = new ProjectService(new RicoOntologyGraphService(), dataSourceService, applicationConfigurationDirectory, events::add);
-        entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(),
-                new InternalDataBookkeeping(), events::add);
-        projectService.createProject("alpha", null, "http://ex.org/alpha");
-    }
-
-    @AfterEach
-    void tearDown() {
-        ProjectContext.closeOpenProject();
-    }
 
     static EntityPropertyDto literalProperty(String predicateIri, String value) {
         EntityPropertyValueDto propertyValue = new EntityPropertyValueDto();

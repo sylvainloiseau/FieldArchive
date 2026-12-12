@@ -157,13 +157,22 @@ public class DataSourceService {
         }
     }
 
+    /** Letters, digits, '_' and '-': the rule of project names. */
+    private static final java.util.regex.Pattern NEW_DATA_SOURCE_SHORT_NAME_PATTERN = java.util.regex.Pattern.compile("[A-Za-z0-9_-]+");
+
+    /** A short name given to look an existing data source up: only required (older sources may have other characters). */
     private void validateDataSourceShortName(String shortName) {
         if (shortName == null || shortName.isBlank()) {
-            throw new BadRequestException("shortName obligatoire (ex: internal).");
+            throw new BadRequestException("The data source short name must not be empty.");
         }
-        // option : vous pouvez imposer un pattern (sans espaces, etc.)
-        if (shortName.contains(" ")) {
-            throw new BadRequestException("shortName ne doit pas contenir d'espaces.");
+    }
+
+    /** The short name of a data source being created: it goes into the IRIs of its graph and descriptor. */
+    private void validateNewDataSourceShortName(String shortName) {
+        validateDataSourceShortName(shortName);
+        if (!NEW_DATA_SOURCE_SHORT_NAME_PATTERN.matcher(shortName).matches()) {
+            throw new BadRequestException("Invalid data source short name \"" + shortName
+                    + "\": use only letters, digits, '_' and '-'.");
         }
     }
 
@@ -175,7 +184,7 @@ public class DataSourceService {
         requireProjectOpen();
 
         // Vérifier que le shortName est valide
-        validateDataSourceShortName(request.getShortName());
+        validateNewDataSourceShortName(request.getShortName());
 
         // 3 Préparer les identifiants RDF
         IRI metadataGraph = metadataGraphCtx();                         // graphe des métadonnées
@@ -188,6 +197,10 @@ public class DataSourceService {
             // Unicité: empêcher de recréer la même source
             if (connection.hasStatement(dataSourceDescriptor, RDF.TYPE, null, false, metadataGraph)) {
                 throw new BadRequestException("DataSource existe déjà: " + request.getShortName());
+            }
+            // A project has one internal data source: it is found by its kind, a second one would make that ambiguous.
+            if (internalDataSourceDescriptor(connection) != null) {
+                throw new ConflictException("The project already has an internal data source.");
             }
             // Démarrer une transaction RDF
             connection.begin();
@@ -460,7 +473,7 @@ public class DataSourceService {
     public ImportResultDto createExternalDataSource(CreateExternalDataSourceRequest request, MultipartFile uploadedRdfFile) {
 
         requireProjectOpen();
-        validateDataSourceShortName(request.getShortName());
+        validateNewDataSourceShortName(request.getShortName());
 
         IRI metadataGraph = metadataGraphCtx();
         IRI dataSourceDescriptor = dataSourceDescriptorIri(request.getShortName());
