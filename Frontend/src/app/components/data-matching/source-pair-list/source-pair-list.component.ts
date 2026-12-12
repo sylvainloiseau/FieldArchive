@@ -23,11 +23,11 @@ import { SourcePairOverview, STALE_REASON_LABELS } from '../../../models/matchin
         </div>
         <div class="flex flex-wrap gap-2 text-xs mt-0.5">
           <span *ngIf="!sourcePair.lastRun && !hasAnyLink(sourcePair)" class="text-gray-400">never run</span>
-          <span *ngIf="sourcePair.linkCountByStatus['toReview']" class="text-blue-700" matTooltip="To review">▲ {{ sourcePair.linkCountByStatus['toReview'] }}</span>
+          <span *ngIf="sourcePair.toReviewLinkCount" class="text-blue-700" matTooltip="To review">▲ {{ sourcePair.toReviewLinkCount }}</span>
           <span *ngIf="confirmedLinkCount(sourcePair)" class="text-emerald-700" matTooltip="Accepted or manual">✓ {{ confirmedLinkCount(sourcePair) }}</span>
           <span *ngIf="sourcePair.linkCountByStatus['INFERRED']" class="text-sky-700" matTooltip="Inferred">≡ {{ sourcePair.linkCountByStatus['INFERRED'] }}</span>
           <span *ngIf="sourcePair.linkCountByStatus['REJECTED']" class="text-red-600" matTooltip="Rejected">✗ {{ sourcePair.linkCountByStatus['REJECTED'] }}</span>
-          <span *ngIf="sourcePair.linkCountByStatus['orphaned']" class="text-gray-500" matTooltip="Links to entities that no longer exist">⚠ {{ sourcePair.linkCountByStatus['orphaned'] }}</span>
+          <span *ngIf="sourcePair.orphanedLinkCount" class="text-gray-500" matTooltip="Links to entities that no longer exist">⚠ {{ sourcePair.orphanedLinkCount }}</span>
         </div>
       </button>
       <p *ngIf="!sourcePairs.length" class="text-sm text-gray-500 italic p-2">At least two data sources are needed.</p>

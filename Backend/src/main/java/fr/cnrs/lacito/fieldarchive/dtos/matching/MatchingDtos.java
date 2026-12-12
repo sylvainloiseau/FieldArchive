@@ -37,8 +37,14 @@ public final class MatchingDtos {
         public String sourcePairKey;
         public String dataSourceShortNameA;
         public String dataSourceShortNameB;
-        /** PROPOSED, ACCEPTED, REJECTED, MANUAL, INFERRED, toReview, superseded, orphaned → count */
-        public Map<String, Integer> linkCountByStatus = new LinkedHashMap<>();
+        /** The links of the pair by status (every status present, 0 when none). */
+        public Map<MatchStatus, Integer> linkCountByStatus = new LinkedHashMap<>();
+        /** The PROPOSED links still to review (not superseded). */
+        public int toReviewLinkCount;
+        /** The PROPOSED links superseded by a confirmed link of one of their entities. */
+        public int supersededLinkCount;
+        /** The links one of whose entities no longer exists in its data source. */
+        public int orphanedLinkCount;
         public MatchingRunSummaryDto lastRun;
         public boolean isStale;
         /** neverRun | dataChanged | configurationChanged | decisionsRevoked */

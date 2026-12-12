@@ -169,17 +169,15 @@ public class MatchingService {
                 sourcePairOverview.sourcePairKey = sourcePair.sourcePairKey();
                 sourcePairOverview.dataSourceShortNameA = sourcePair.dataSourceShortNameA();
                 sourcePairOverview.dataSourceShortNameB = sourcePair.dataSourceShortNameB();
-                for (MatchStatus matchStatus : MatchStatus.values()) sourcePairOverview.linkCountByStatus.put(matchStatus.name(), 0);
-                sourcePairOverview.linkCountByStatus.put("toReview", 0);
-                sourcePairOverview.linkCountByStatus.put("superseded", 0);
-                sourcePairOverview.linkCountByStatus.put("orphaned", 0);
+                for (MatchStatus matchStatus : MatchStatus.values()) sourcePairOverview.linkCountByStatus.put(matchStatus, 0);
                 for (MatchLink link : matchingFile.links) {
                     if (!MatchingFileStore.sourcePairOf(link).equals(sourcePair)) continue;
-                    sourcePairOverview.linkCountByStatus.merge(link.status.name(), 1, Integer::sum);
+                    sourcePairOverview.linkCountByStatus.merge(link.status, 1, Integer::sum);
                     MatchLinkDto linkDto = matchLinkDtoFactory.toMatchLinkDto(link);
-                    if (linkDto.isOrphanA || linkDto.isOrphanB) sourcePairOverview.linkCountByStatus.merge("orphaned", 1, Integer::sum);
+                    if (linkDto.isOrphanA || linkDto.isOrphanB) sourcePairOverview.orphanedLinkCount++;
                     if (link.status == MatchStatus.PROPOSED) {
-                        sourcePairOverview.linkCountByStatus.merge(linkDto.isSuperseded ? "superseded" : "toReview", 1, Integer::sum);
+                        if (linkDto.isSuperseded) sourcePairOverview.supersededLinkCount++;
+                        else sourcePairOverview.toReviewLinkCount++;
                     }
                 }
                 sourcePairOverview.lastRun = matchingFile.runs.get(sourcePair.sourcePairKey());

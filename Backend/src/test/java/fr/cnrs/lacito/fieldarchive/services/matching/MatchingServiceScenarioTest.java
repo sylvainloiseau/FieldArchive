@@ -171,6 +171,23 @@ class MatchingServiceScenarioTest {
     }
 
     @Test
+    void theOverviewCountsTheLinksByStatusAndToReview() {
+        run("gramps", "tropy");
+        act(proposal("gramps", "tropy", "P002|item2"), LinkAction.ACCEPT);
+        var sourcePairOverview = service.getMatchingOverview().sourcePairs.stream()
+                .filter(overview -> overview.dataSourceShortNameA.equals("gramps") && overview.dataSourceShortNameB.equals("tropy"))
+                .findFirst().orElseThrow();
+        int proposedLinkCount = links("gramps", "tropy", MatchStatus.PROPOSED).size();
+
+        assertThat(sourcePairOverview.linkCountByStatus).containsOnlyKeys(MatchStatus.values());
+        assertThat(sourcePairOverview.linkCountByStatus.get(MatchStatus.ACCEPTED)).isGreaterThanOrEqualTo(1);
+        assertThat(sourcePairOverview.toReviewLinkCount + sourcePairOverview.supersededLinkCount)
+                .isEqualTo(sourcePairOverview.linkCountByStatus.get(MatchStatus.PROPOSED));
+        assertThat(sourcePairOverview.toReviewLinkCount).isLessThanOrEqualTo(proposedLinkCount);
+        assertThat(sourcePairOverview.orphanedLinkCount).isZero();
+    }
+
+    @Test
     void rejectedPairsAreNotProposedAgain() {
         run("gramps", "tropy");
         act(proposal("gramps", "tropy", "PL002|item4"), LinkAction.REJECT);

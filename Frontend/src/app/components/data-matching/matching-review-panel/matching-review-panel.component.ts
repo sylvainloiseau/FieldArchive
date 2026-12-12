@@ -45,9 +45,9 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
             ⚠ To rerun: {{ staleReasonsText }}
           </p>
         </div>
-        <button mat-stroked-button *ngIf="sourcePair.linkCountByStatus['orphaned']" (click)="removeOrphanedLinksOfSourcePair()"
+        <button mat-stroked-button *ngIf="sourcePair.orphanedLinkCount" (click)="removeOrphanedLinksOfSourcePair()"
                 matTooltip="Links whose entity no longer exists in its source">
-          Remove {{ sourcePair.linkCountByStatus['orphaned'] }} orphaned
+          Remove {{ sourcePair.orphanedLinkCount }} orphaned
         </button>
         <button mat-flat-button color="primary" [disabled]="isRunning" (click)="runSourcePair()">▶ Run matching</button>
       </div>
@@ -260,11 +260,10 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   linkCountOfReviewTab(reviewTab: ReviewTab): number | null {
-    const linkCountByStatus = this.sourcePair.linkCountByStatus;
     switch (reviewTab) {
-      case 'toReview': return linkCountByStatus['toReview'] ?? 0;
+      case 'toReview': return this.sourcePair.toReviewLinkCount;
       case 'all': return null;
-      default: return linkCountByStatus[reviewTab] ?? 0;
+      default: return this.sourcePair.linkCountByStatus[reviewTab] ?? 0;
     }
   }
 

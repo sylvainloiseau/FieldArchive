@@ -103,7 +103,14 @@ export interface SourcePairOverview {
   sourcePairKey: string;
   dataSourceShortNameA: string;
   dataSourceShortNameB: string;
-  linkCountByStatus: Record<string, number>;
+  /** The links of the pair by status (every status present). */
+  linkCountByStatus: Record<MatchStatus, number>;
+  /** PROPOSED links still to review (not superseded). */
+  toReviewLinkCount: number;
+  /** PROPOSED links superseded by a confirmed link of one of their entities. */
+  supersededLinkCount: number;
+  /** Links one of whose entities no longer exists in its data source. */
+  orphanedLinkCount: number;
   lastRun: MatchingRunSummary | null;
   isStale: boolean;
   staleReasons: StaleReason[];
