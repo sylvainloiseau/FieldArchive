@@ -104,6 +104,24 @@ class ProjectServiceTest {
     }
 
     @Test
+    void aTurtleImportCountsTheStatementsItRead() {
+        projectService.createProject("alpha", null, "http://ex.org/alpha");
+        addToInternalSource("http://ex.org/alpha/Person/1", "Ada");
+        String turtle = """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                <http://ex.org/alpha/Person/2> rdfs:label "Grace" .
+                <http://ex.org/alpha/Person/3> rdfs:label "Alan" .
+                <http://ex.org/alpha/Person/4> rdfs:label "Barbara" .
+                """;
+
+        var importResult = internalDataSourceTurtleService.importTurtleIntoInternalDataSource(
+                new java.io.ByteArrayInputStream(turtle.getBytes(StandardCharsets.UTF_8)), "http://ex.org/alpha");
+
+        assertThat(importResult.importedTripleCount).isEqualTo(3);
+        assertThat(exportedInternalSource()).contains("Ada", "Grace");
+    }
+
+    @Test
     void renamingAProjectThatIsNotOpenKeepsTheOpenOne() throws Exception {
         projectService.createProject("alpha", null, "http://ex.org/alpha");
         projectService.createProject("beta", null, "http://ex.org/beta");

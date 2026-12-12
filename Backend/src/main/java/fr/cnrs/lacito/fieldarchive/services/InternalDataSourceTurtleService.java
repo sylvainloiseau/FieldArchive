@@ -6,6 +6,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.ImportResultDto;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ImportException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
+import fr.cnrs.lacito.fieldarchive.services.importer.SourceGraphInserter;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -13,7 +14,6 @@ import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.RepositoryResult;
-import org.eclipse.rdf4j.repository.util.RDFInserter;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.RDFParseException;
 import org.eclipse.rdf4j.rio.RDFParser;
@@ -101,8 +101,7 @@ public class InternalDataSourceTurtleService {
         try (RepositoryConnection connection = repository.getConnection()) {
             connection.begin();
 
-            RDFInserter graphInserter = new RDFInserter(connection);
-            graphInserter.enforceContext(targetGraph);
+            SourceGraphInserter graphInserter = new SourceGraphInserter(connection, targetGraph);
 
             RDFParser parser = Rio.createParser(RDFFormat.TURTLE);
             parser.setRDFHandler(graphInserter);
@@ -113,9 +112,7 @@ public class InternalDataSourceTurtleService {
 
             connection.commit();
             applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
-            // The size of the whole target graph after the import, not the number of statements imported.
-            long targetGraphSizeAfterImport = connection.size(targetGraph);
-            ImportResultDto result = ImportResultDto.successful(targetGraphSizeAfterImport);
+            ImportResultDto result = ImportResultDto.successful(graphInserter.insertedStatementCount());
             result.targetGraphIri = targetGraph.stringValue();
             return result;
         } catch (RDFParseException e) {

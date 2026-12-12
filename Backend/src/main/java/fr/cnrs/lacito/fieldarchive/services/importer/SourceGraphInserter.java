@@ -7,7 +7,8 @@ import org.eclipse.rdf4j.repository.util.RDFInserter;
 import org.eclipse.rdf4j.rio.helpers.RDFHandlerWrapper;
 
 /**
- * The handler every importer writes into: statements go straight into {@code dataSourceGraph} on
+ * The handler every import writes into (the importers of external sources, and the Turtle import
+ * into the internal source): statements go straight into {@code dataSourceGraph} on
  * {@code connection} (whatever context the importer gives them), inside the transaction the caller
  * opened, and are counted. Namespaces are added to the store when their prefix is not defined
  * yet ({@link RDFInserter}'s behaviour).
