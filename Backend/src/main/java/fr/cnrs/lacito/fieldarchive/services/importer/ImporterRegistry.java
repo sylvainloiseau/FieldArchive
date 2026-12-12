@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.importer;
 
+import fr.cnrs.lacito.fieldarchive.utils.ApplicationConfigurationDirectory;
 import fr.cnrs.lacito.fieldarchive.dtos.ImporterResolutionStatus;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginDirectory;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImporterPluginScanner.PluginScanResult;
@@ -34,7 +35,7 @@ public class ImporterRegistry {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ImporterRegistry.class);
 
-    public static final String PLUGIN_DIRECTORY_NAME = "ricImporterPlugins";
+    public static final String PLUGIN_DIRECTORY_NAME = ApplicationConfigurationDirectory.PLUGIN_DIRECTORY_NAME;
 
     /** Old {@code app:sourceTool} value meaning "an RDF file", from the former form. */
     private static final String LEGACY_RDF_FILE_VALUE = "other";
@@ -63,9 +64,10 @@ public class ImporterRegistry {
 
     @Autowired
     public ImporterRegistry(@Value("${fieldarchive.importers.bundled-dir:}") String bundledPluginDirectoryProperty,
-                            @Value("${fieldarchive.importers.user-dir:}") String userPluginDirectoryProperty) {
+                            @Value("${fieldarchive.importers.user-dir:}") String userPluginDirectoryProperty,
+                            ApplicationConfigurationDirectory applicationConfigurationDirectory) {
         this(bundledPluginDirectoryProperty.isBlank() ? defaultBundledPluginDirectory() : Path.of(bundledPluginDirectoryProperty),
-                userPluginDirectoryProperty.isBlank() ? defaultUserPluginDirectory() : Path.of(userPluginDirectoryProperty));
+                userPluginDirectoryProperty.isBlank() ? applicationConfigurationDirectory.userPluginDirectory() : Path.of(userPluginDirectoryProperty));
     }
 
     public ImporterRegistry(Path bundledPluginDirectory, Path userPluginDirectory) {
@@ -79,12 +81,6 @@ public class ImporterRegistry {
             }
         }
         rescan();
-    }
-
-    /** {@code $FIELD_ARCHIVE_DATA/ricImporterPlugins}, or null without FIELD_ARCHIVE_DATA. */
-    static Path defaultUserPluginDirectory() {
-        String applicationConfigurationDirectory = System.getenv("FIELD_ARCHIVE_DATA");
-        return applicationConfigurationDirectory == null || applicationConfigurationDirectory.isBlank() ? null : Path.of(applicationConfigurationDirectory, PLUGIN_DIRECTORY_NAME);
     }
 
     /**

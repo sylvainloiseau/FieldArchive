@@ -29,7 +29,7 @@ public final class ImporterDtos {
 
     /**
      * @param bundledPluginDirectory null when no bundled directory was found
-     * @param userPluginDirectory    null without FIELD_ARCHIVE_DATA
+     * @param userPluginDirectory    $FIELD_ARCHIVE_DATA/ricImporterPlugins (null only for a registry built without one, in tests)
      */
     public record PluginDirectoriesDto(String bundledPluginDirectory, String userPluginDirectory) {
     }
