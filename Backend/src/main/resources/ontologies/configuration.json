@@ -79,7 +79,7 @@
       ],
       "mainProperties": {
         "Activity": [
-          "https://www.ica.org/standards/RiC/ontology#hasOrHadParticipant",
+          "https://www.ica.org/standards/RiC/ontology#isOrWasPerformedBy",
           "https://www.ica.org/standards/RiC/ontology#hasBeginningDate",
           "https://www.ica.org/standards/RiC/ontology#hasEndDate"
         ],
