@@ -1,4 +1,4 @@
-# Generated from 'Data Matching/{external,internal}_datasource.csv' (+ the hand-written source 'archive').
+# Generated once from the CSV files of the original data matching notebook (+ the hand-written source 'archive').
 <urn:datasource:tropy> {
   <http://tropy.local/item1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://www.ica.org/standards/RiC/ontology#Person> .
   <http://tropy.local/item1> <https://www.ica.org/standards/RiC/ontology#name> "Paul" .
