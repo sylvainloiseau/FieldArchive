@@ -148,7 +148,7 @@
               @for (candidateEntity of proposal.candidateEntities; track candidateEntity.iri) {
                 <button (click)="clarifyWithCandidateEntity(candidateEntity)" class="text-left px-3 py-2 rounded-lg border border-gray-200 hover:border-indigo-400 hover:bg-indigo-50">
                   <div class="flex items-center gap-2">
-                    <span class="text-sm font-medium text-gray-900">{{ candidateEntity.label }}</span>
+                    <span class="text-sm font-medium text-gray-900">{{ candidateEntity.displayName }}</span>
                     <span class="text-[10px] px-1.5 py-0.5 rounded"
                           [class]="candidateEntity.dataSourceKind === 'INTERNAL' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'">
                       {{ candidateEntity.dataSourceKind === 'INTERNAL' ? 'internal' : (candidateEntity.dataSourceShortName || 'external') }}

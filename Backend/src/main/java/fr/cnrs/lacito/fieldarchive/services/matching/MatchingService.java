@@ -144,7 +144,7 @@ public class MatchingService {
                 DataSourceSummaryDto dataSourceSummary = new DataSourceSummaryDto();
                 dataSourceSummary.shortName = dataSourceDescriptor.shortName();
                 dataSourceSummary.displayName = dataSourceDescriptor.displayName();
-                dataSourceSummary.kind = DataSourceKind.fromStoredValue(dataSourceDescriptor.storedKind());
+                dataSourceSummary.dataSourceKind = DataSourceKind.fromStoredValue(dataSourceDescriptor.storedKind());
                 dataSourceSummary.entityCount = countTypedEntities(connection, dataSourceDescriptor.graphIri());
                 overview.dataSources.add(dataSourceSummary);
             }
@@ -286,7 +286,7 @@ public class MatchingService {
     private static void refreshNodeSnapshot(EntityNodeDto node, EntityProfiles profilesOfNodeSource) {
         EntityProfile profile = profilesOfNodeSource.profileOf(node.iri);
         if (profile == null) return;
-        node.label = profile.name();
+        node.displayName = profile.name();
         node.typeIris = new ArrayList<>(profile.typeIris());
     }
 
@@ -349,7 +349,7 @@ public class MatchingService {
         }
         linkDtos.sort(Comparator
                 .comparing((MatchLinkDto linkDto) -> linkDto.score == null ? -1.0 : linkDto.score, Comparator.reverseOrder())
-                .thenComparing(linkDto -> linkDto.entityA.label == null ? linkDto.entityA.iri : linkDto.entityA.label)
+                .thenComparing(linkDto -> linkDto.entityA.displayName == null ? linkDto.entityA.iri : linkDto.entityA.displayName)
                 .thenComparing(linkDto -> linkDto.entityB.iri));
         MatchLinkPageDto linkPage = new MatchLinkPageDto();
         linkPage.totalCount = linkDtos.size();
@@ -360,7 +360,7 @@ public class MatchingService {
     }
 
     private static boolean linkMatchesSearchText(MatchLink link, String foldedSearchText) {
-        for (String searchedText : new String[]{link.entityA.label, link.entityB.label, link.entityA.iri, link.entityB.iri}) {
+        for (String searchedText : new String[]{link.entityA.displayName, link.entityB.displayName, link.entityA.iri, link.entityB.iri}) {
             if (searchedText != null && TextNormalizer.fold(searchedText).contains(foldedSearchText)) return true;
         }
         return false;
@@ -607,7 +607,7 @@ public class MatchingService {
             RdfLinkedValueLookup linkedValueLookup = new RdfLinkedValueLookup(connection, graphIriByDataSourceShortName.values());
             for (MatchLink link : links) {
                 for (EntityNodeDto nodeSnapshot : List.of(link.entityA, link.entityB)) {
-                    if (nodeSnapshot.label == null) nodeSnapshot.label = linkedValueLookup.textOf(nodeSnapshot.iri).orElse(null);
+                    if (nodeSnapshot.displayName == null) nodeSnapshot.displayName = linkedValueLookup.textOf(nodeSnapshot.iri).orElse(null);
                     if ((nodeSnapshot.typeIris == null || nodeSnapshot.typeIris.isEmpty()) && graphIriByDataSourceShortName.containsKey(nodeSnapshot.dataSourceShortName)) {
                         nodeSnapshot.typeIris = new ArrayList<>();
                         try (RepositoryResult<Statement> typeStatements = connection.getStatements(VALUE_FACTORY.createIRI(nodeSnapshot.iri),
@@ -758,7 +758,7 @@ public class MatchingService {
                     matchableEntities.add(matchableEntity);
                 }
             }
-            matchableEntities.sort(Comparator.comparing((MatchableEntityDto matchableEntity) -> matchableEntity.node.label == null ? "￿" : TextNormalizer.fold(matchableEntity.node.label))
+            matchableEntities.sort(Comparator.comparing((MatchableEntityDto matchableEntity) -> matchableEntity.node.displayName == null ? "￿" : TextNormalizer.fold(matchableEntity.node.displayName))
                     .thenComparing(matchableEntity -> matchableEntity.node.iri));
             return matchableEntities.size() > limit ? new ArrayList<>(matchableEntities.subList(0, limit)) : matchableEntities;
         } finally {
@@ -879,18 +879,18 @@ public class MatchingService {
 
     private static String nodeDisplayName(Map<EntityNode, EntityNodeDto> nodeSnapshotByNode, EntityNode node) {
         EntityNodeDto nodeSnapshot = nodeSnapshotByNode.get(node);
-        return node.dataSourceShortName() + ":" + (nodeSnapshot != null && nodeSnapshot.label != null ? nodeSnapshot.label : node.iri());
+        return node.dataSourceShortName() + ":" + (nodeSnapshot != null && nodeSnapshot.displayName != null ? nodeSnapshot.displayName : node.iri());
     }
 
     private static String describeLink(MatchLink link) {
-        return (link.entityA.label != null ? link.entityA.label : link.entityA.iri) + " / " + (link.entityB.label != null ? link.entityB.label : link.entityB.iri);
+        return (link.entityA.displayName != null ? link.entityA.displayName : link.entityA.iri) + " / " + (link.entityB.displayName != null ? link.entityB.displayName : link.entityB.iri);
     }
 
     private static Map<EntityNode, EntityNodeDto> nodeSnapshotByNodeOf(MatchingFile matchingFile) {
         Map<EntityNode, EntityNodeDto> nodeSnapshotByNode = new HashMap<>();
         for (MatchLink link : matchingFile.links) {
-            nodeSnapshotByNode.merge(EntityNode.of(link.entityA), link.entityA, (snapshotX, snapshotY) -> snapshotX.label != null ? snapshotX : snapshotY);
-            nodeSnapshotByNode.merge(EntityNode.of(link.entityB), link.entityB, (snapshotX, snapshotY) -> snapshotX.label != null ? snapshotX : snapshotY);
+            nodeSnapshotByNode.merge(EntityNode.of(link.entityA), link.entityA, (snapshotX, snapshotY) -> snapshotX.displayName != null ? snapshotX : snapshotY);
+            nodeSnapshotByNode.merge(EntityNode.of(link.entityB), link.entityB, (snapshotX, snapshotY) -> snapshotX.displayName != null ? snapshotX : snapshotY);
         }
         return nodeSnapshotByNode;
     }

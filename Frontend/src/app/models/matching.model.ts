@@ -14,7 +14,8 @@ export type PairComparisonOutcome = 'PROPOSABLE' | 'INSUFFICIENT_EVIDENCE' | 'BE
 export interface EntityNode {
   dataSourceShortName: string;
   iri: string;
-  label?: string | null;
+  /** The display name recorded in the link. */
+  displayName?: string | null;
   typeIris?: string[];
 }
 
@@ -110,7 +111,7 @@ export interface MatchingRunSummary {
 export interface DataSourceSummary {
   shortName: string;
   displayName: string;
-  kind: DataSourceKind;
+  dataSourceKind: DataSourceKind;
   entityCount: number;
 }
 
@@ -273,7 +274,8 @@ export interface PredicateCandidate {
   curie: string;
   label: string | null;
   isDefined: boolean;
-  kind: string;
+  /** The most frequent kind of value: "iri", "literal:<datatype curie>", or "unknown". */
+  mostFrequentValueKind: string;
   usageCountByDataSourceShortName: Record<string, number>;
   sampleValues: string[];
   averageLength: number | null;

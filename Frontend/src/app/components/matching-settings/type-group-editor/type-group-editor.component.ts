@@ -163,7 +163,7 @@ const COMPARATOR_OPTIONS: Record<ComparatorName, { name: string; label: string; 
           <div *ngFor="let predicateCandidate of suggestedPredicates" class="flex items-center gap-2 px-2 py-1 text-sm">
             <div class="flex-1 min-w-0">
               <span class="font-medium">{{ predicateCandidate.curie }}</span>
-              <span class="text-xs text-gray-500 ml-1">{{ predicateCandidate.kind }} · {{ usageTextOfPredicate(predicateCandidate) }}</span>
+              <span class="text-xs text-gray-500 ml-1">{{ predicateCandidate.mostFrequentValueKind }} · {{ usageTextOfPredicate(predicateCandidate) }}</span>
               <div class="text-xs text-gray-400 truncate">{{ predicateCandidate.sampleValues.join(' · ') }}</div>
             </div>
             <span class="text-xs text-gray-500">{{ predicateCandidate.suggestedComparator }}</span>
@@ -301,7 +301,7 @@ export class TypeGroupEditorComponent implements OnInit, OnChanges, OnDestroy {
 
   comparatorWarningOf(concept: MatchingConcept): string | null {
     const predicateKinds = concept.predicates
-      .map(predicateIri => this.predicateCandidates.find(predicateCandidate => predicateCandidate.iri === predicateIri)?.kind)
+      .map(predicateIri => this.predicateCandidates.find(predicateCandidate => predicateCandidate.iri === predicateIri)?.mostFrequentValueKind)
       .filter((predicateKind): predicateKind is string => !!predicateKind && predicateKind !== 'unknown');
     if (!predicateKinds.length) return null;
     const areAllIris = predicateKinds.every(predicateKind => predicateKind === 'iri');

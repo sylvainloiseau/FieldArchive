@@ -30,7 +30,7 @@ export interface QuestionContext {
 /** An entity the agent offers when it asks which entity the question is about. */
 export interface CandidateEntity {
   iri: string;
-  label: string;
+  displayName: string;
   typeIris: string[];
   dataSourceKind: DataSourceKind;
   dataSourceShortName: string | null;

@@ -23,5 +23,5 @@ export const LABEL_BY_STALE_REASON: Record<StaleReason, string> = {
 /** The display name of an entity node: the name recorded in the link, else its IRI. */
 export function displayNameOfEntityNode(entityNode: EntityNode | null | undefined): string {
   if (!entityNode) return '';
-  return entityNode.label || entityNode.iri;
+  return entityNode.displayName || entityNode.iri;
 }

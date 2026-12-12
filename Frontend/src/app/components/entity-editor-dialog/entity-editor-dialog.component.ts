@@ -23,6 +23,7 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 
 import { TypeChip } from '../../models/type-chip.model';
 import { EntityProperty } from '../../models/entity.model';
+import { EntitySummary } from '../../models/entity-summary.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
@@ -38,14 +39,14 @@ export interface EntityEditorDialogData {
 interface RangeCandidateGroup {
   typeIri: string;
   typeLabel: string;
-  candidateEntities: any[];
+  candidateEntities: EntitySummary[];
 }
 
 /** The entities offered by the drop-down of an object property, loaded once per set of ranges. */
 interface RangeCandidates {
   isLoading: boolean;
   candidateGroupsByType: RangeCandidateGroup[];
-  allCandidateEntities: any[];
+  allCandidateEntities: EntitySummary[];
 }
 
 /**
@@ -218,7 +219,7 @@ export class EntityEditorDialogComponent implements OnInit {
   }
 
 
-  trackRangeCandidateByIri(index: number, rangeCandidate: { iri: string; label: string }): string {
+  trackRangeCandidateByIri(index: number, rangeCandidate: EntitySummary): string {
     return rangeCandidate.iri;
   }
 
@@ -246,7 +247,7 @@ export class EntityEditorDialogComponent implements OnInit {
     (selectChangeEvent.target as HTMLSelectElement).value = '';
     if (!chosenRangeCandidate) return;
 
-    this.addLinkedEntityValue(objectProperty, chosenRangeCandidate.iri, chosenRangeCandidate.label);
+    this.addLinkedEntityValue(objectProperty, chosenRangeCandidate.iri, chosenRangeCandidate.displayName);
     this.saveDisplayedEntityToInternalSource();
   }
 
@@ -1139,7 +1140,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
    * (`matchedTypeIris`, set by the backend), sorted alphabetically by type label. An entity
    * asserted with several matching types appears once per matching group.
    */
-  private groupRangeCandidatesByMatchedType(candidateEntities: any[]): RangeCandidateGroup[] {
+  private groupRangeCandidatesByMatchedType(candidateEntities: EntitySummary[]): RangeCandidateGroup[] {
     const candidateGroupsByTypeIri = new Map<string, RangeCandidateGroup>();
 
     for (const candidateEntity of candidateEntities) {

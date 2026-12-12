@@ -199,7 +199,7 @@ export class DataSourceHttpService {
       } as DataSource;
     }
 
-    const dataSourceKind = (dataSourceDto.kind || 'INTERNAL').toString().toUpperCase() as DataSourceKind;
+    const dataSourceKind = (dataSourceDto.dataSourceKind || 'INTERNAL').toString().toUpperCase() as DataSourceKind;
 
     const dataSource: DataSource = {
       shortName: dataSourceDto.shortName || '',

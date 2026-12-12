@@ -113,10 +113,10 @@ public class AgentTools {
         for (CandidateEntityDto candidateEntity : candidateEntities) {
             List<String> typeCuries = new ArrayList<>();
             for (String candidateTypeIri : candidateEntity.typeIris) typeCuries.add(NamespacePrefixes.toCurieOrBracketedIri(candidateTypeIri, namespaceByPrefix));
-            toolOutput.append('<').append(candidateEntity.iri).append(">  \"").append(candidateEntity.label).append("\"  types: ").append(String.join(", ", typeCuries))
+            toolOutput.append('<').append(candidateEntity.iri).append(">  \"").append(candidateEntity.displayName).append("\"  types: ").append(String.join(", ", typeCuries))
                     .append("  source: ").append(candidateEntity.dataSourceKind == DataSourceKind.INTERNAL ? "internal (editable)"
                             : "external" + (candidateEntity.dataSourceShortName != null ? " (" + candidateEntity.dataSourceShortName + ", read-only)" : " (read-only)"))
-                    .append("  score: ").append(candidateEntity.labelMatchScore).append('\n');
+                    .append("  score: ").append(candidateEntity.nameMatchScore).append('\n');
         }
         String trace = "search_entities(" + quoteShortened(text) + (typeIri != null ? ", " + NamespacePrefixes.toCurieOrBracketedIri(typeIri, namespaceByPrefix) : "") + ") → "
                 + candidateEntities.size() + (candidateEntities.size() == 1 ? " match" : " matches");

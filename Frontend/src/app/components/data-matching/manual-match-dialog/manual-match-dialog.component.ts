@@ -188,7 +188,7 @@ export class ManualMatchDialogComponent implements OnInit, OnDestroy {
   private newManualMatchSide(dataSourceShortName: string, otherDataSourceShortName: string,
                              prefilledEntityNode: EntityNode | null): ManualMatchSide {
     return {
-      dataSourceShortName, otherDataSourceShortName, searchText: prefilledEntityNode?.label ?? '', matchableEntities: [],
+      dataSourceShortName, otherDataSourceShortName, searchText: prefilledEntityNode?.displayName ?? '', matchableEntities: [],
       selectedEntityNode: prefilledEntityNode, isLoading: false, searchTextChanged$: new Subject<void>()
     };
   }

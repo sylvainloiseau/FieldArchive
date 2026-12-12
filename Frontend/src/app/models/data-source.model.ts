@@ -6,7 +6,7 @@ export interface DataSourceDto {
   shortName: string;
   displayName: string;
   description: string;
-  kind: DataSourceKind;
+  dataSourceKind: DataSourceKind;
   isEditable: boolean;
   graphIri: string;
   /** The raw recorded importer value (app:sourceTool), shown when no plugin has it. */

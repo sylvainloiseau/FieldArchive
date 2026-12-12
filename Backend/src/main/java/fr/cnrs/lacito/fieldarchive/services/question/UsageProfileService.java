@@ -116,7 +116,7 @@ public class UsageProfileService {
         Map<String, String> dataSourceLabelByGraphIri = new LinkedHashMap<>();
         for (DataSourceDto dataSource : dataSourceService.listDataSources()) {
             if (dataSource.graphIri == null) continue;
-            dataSourceLabelByGraphIri.put(dataSource.graphIri, dataSource.kind == DataSourceKind.INTERNAL ? "internal" : dataSource.shortName);
+            dataSourceLabelByGraphIri.put(dataSource.graphIri, dataSource.dataSourceKind == DataSourceKind.INTERNAL ? "internal" : dataSource.shortName);
         }
         return dataSourceLabelByGraphIri;
     }

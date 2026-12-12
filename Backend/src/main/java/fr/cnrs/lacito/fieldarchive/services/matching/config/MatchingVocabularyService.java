@@ -211,7 +211,7 @@ public class MatchingVocabularyService {
         }
         for (PredicateCandidateDto predicateCandidate : predicateCandidates.values()) {
             Map<String, Integer> countByValueKind = countByValueKindByPredicateIri.getOrDefault(predicateCandidate.iri, Map.of());
-            predicateCandidate.kind = countByValueKind.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("unknown");
+            predicateCandidate.mostFrequentValueKind = countByValueKind.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("unknown");
             long[] totalLengthAndLiteralCount = totalLengthAndLiteralCountByPredicateIri.get(predicateCandidate.iri);
             predicateCandidate.averageLength = totalLengthAndLiteralCount != null && totalLengthAndLiteralCount[1] > 0 ? (double) totalLengthAndLiteralCount[0] / totalLengthAndLiteralCount[1] : null;
         }
@@ -225,7 +225,7 @@ public class MatchingVocabularyService {
                 if (propertyDefinition.getIri() == null || propertyDefinition.getDomainIri() == null || !domainTypeIris.contains(propertyDefinition.getDomainIri())) continue;
                 PredicateCandidateDto predicateCandidate = predicateCandidates.computeIfAbsent(propertyDefinition.getIri(), absentPredicateIri -> {
                     PredicateCandidateDto newPredicateCandidate = newPredicateCandidate(absentPredicateIri, namespaceByPrefix);
-                    newPredicateCandidate.kind = propertyDefinition.getKind() == PropertyKind.OBJECT_PROPERTY ? "iri"
+                    newPredicateCandidate.mostFrequentValueKind = propertyDefinition.getKind() == PropertyKind.OBJECT_PROPERTY ? "iri"
                             : propertyDefinition.getDatatypeIri() != null ? "literal:" + MatchingConfigurationWriter.compactToCurie(propertyDefinition.getDatatypeIri(), namespaceByPrefix)
                             : "unknown";
                     return newPredicateCandidate;
@@ -249,7 +249,7 @@ public class MatchingVocabularyService {
     }
 
     static String suggestComparatorFor(PredicateCandidateDto predicateCandidate) {
-        String kind = predicateCandidate.kind == null ? "unknown" : predicateCandidate.kind;
+        String kind = predicateCandidate.mostFrequentValueKind == null ? "unknown" : predicateCandidate.mostFrequentValueKind;
         if (kind.equals("iri")) return ComparatorKind.LINKED_ENTITY.jsonName();
         if (kind.startsWith("literal:")) {
             String datatype = MatchingConfigurationLoader.expandCurie(kind.substring("literal:".length()), Map.of());

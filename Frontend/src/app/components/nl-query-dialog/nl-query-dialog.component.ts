@@ -219,7 +219,7 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
 
   clarifyWithCandidateEntity(candidateEntity: CandidateEntity): void {
     this.clarifications = [...this.clarifications,
-      { kind: 'ENTITY', entityIri: candidateEntity.iri, statement: `"${candidateEntity.label}" is the entity <${candidateEntity.iri}>.` }];
+      { kind: 'ENTITY', entityIri: candidateEntity.iri, statement: `"${candidateEntity.displayName}" is the entity <${candidateEntity.iri}>.` }];
     this.translateQuestion();
   }
 

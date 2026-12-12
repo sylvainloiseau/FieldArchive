@@ -5,7 +5,8 @@ import java.util.List;
 /** One row of the entity list: what {@code GET /entities} answers for each entity. */
 public class EntitySummaryDto {
     public String iri;
-    public String label;
+    /** The entity's display name (RdfEntityService.displayNameOf). */
+    public String displayName;
     /** INTERNAL when the entity has statements in the internal data source, else EXTERNAL. */
     public DataSourceKind dataSourceKind;
     public boolean isEditable;

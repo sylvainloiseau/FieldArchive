@@ -35,7 +35,7 @@ export interface EntityProperty {
 /** Another IRI denoting the same entity, from the same-as graph of the data matching. */
 export interface SameAs {
   iri: string;
-  label: string | null;
+  displayName: string | null;
   dataSourceShortNames: string[];
 }
 

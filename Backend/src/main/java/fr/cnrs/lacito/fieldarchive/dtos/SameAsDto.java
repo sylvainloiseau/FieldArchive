@@ -6,7 +6,8 @@ import java.util.List;
 /** An IRI declared the same entity by the data matching ({@code owl:sameAs} graph). */
 public class SameAsDto {
     public String iri;
-    public String label;
+    /** Its display name. */
+    public String displayName;
     /** Data sources in which that IRI has statements. */
     public List<String> dataSourceShortNames = new ArrayList<>();
 }

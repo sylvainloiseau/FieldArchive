@@ -99,7 +99,7 @@ public final class MatchReconciler {
 
     private static EntityNodeDto copyNodeSnapshot(EntityNodeDto nodeSnapshot) {
         EntityNodeDto nodeSnapshotCopy = new EntityNodeDto(nodeSnapshot.dataSourceShortName, nodeSnapshot.iri);
-        nodeSnapshotCopy.label = nodeSnapshot.label;
+        nodeSnapshotCopy.displayName = nodeSnapshot.displayName;
         nodeSnapshotCopy.typeIris = new ArrayList<>(nodeSnapshot.typeIris != null ? nodeSnapshot.typeIris : List.of());
         return nodeSnapshotCopy;
     }

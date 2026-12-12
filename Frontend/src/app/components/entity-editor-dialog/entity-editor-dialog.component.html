@@ -46,7 +46,7 @@
       [matTooltip]="sameAsEntity.iri"
       class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-gray-200 hover:bg-blue-50 transition-colors"
     >
-      <span class="text-blue-700">{{ sameAsEntity.label || sameAsEntity.iri }}</span>
+      <span class="text-blue-700">{{ sameAsEntity.displayName || sameAsEntity.iri }}</span>
       <app-source-badge *ngFor="let sameAsDataSourceShortName of sameAsEntity.dataSourceShortNames" dataSourceKind="EXTERNAL" [dataSourceShortName]="sameAsDataSourceShortName"></app-source-badge>
     </button>
   </div>
@@ -186,7 +186,7 @@
             <option value="" selected disabled>Add a value…</option>
             <option *ngIf="rangeCandidatesOf(property)?.isLoading" value="" disabled>Loading…</option>
             <optgroup *ngFor="let rangeCandidateGroup of rangeCandidatesOf(property)?.candidateGroupsByType ?? []" [label]="rangeCandidateGroup.typeLabel">
-              <option *ngFor="let rangeCandidate of rangeCandidateGroup.candidateEntities; trackBy: trackRangeCandidateByIri" [value]="rangeCandidate.iri">{{ rangeCandidate.label }}</option>
+              <option *ngFor="let rangeCandidate of rangeCandidateGroup.candidateEntities; trackBy: trackRangeCandidateByIri" [value]="rangeCandidate.iri">{{ rangeCandidate.displayName }}</option>
             </optgroup>
           </select>
           <button
