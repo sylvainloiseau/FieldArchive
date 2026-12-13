@@ -202,10 +202,20 @@ public class OntologyService {
                     otherDefinedTypes,
                     ontologySchemaDto.getPropertyDefinitions(),
                     superclassIrisByClassIri != null ? superclassIrisByClassIri : Map.of(),
-                    configuredValuesOrNullWhenAbsent(ontologyParameters, "hiddenPropertyLocalNames")));
+                    configuredValuesOrNullWhenAbsent(ontologyParameters, "hiddenPropertyLocalNames"),
+                    datatypeChoiceByPropertyLocalNameOrNullWhenAbsent(ontologyParameters)));
         });
 
         return ontologyCatalog;
+    }
+
+    /** The {@code datatypeHints} section (property local name → datatype choice); null when absent. */
+    private static Map<String, String> datatypeChoiceByPropertyLocalNameOrNullWhenAbsent(Map<String, Object> ontologyParameters) {
+        if (!(ontologyParameters.get("datatypeHints") instanceof Map<?, ?> rawHints)) return null;
+        Map<String, String> datatypeChoiceByPropertyLocalName = new java.util.LinkedHashMap<>();
+        rawHints.forEach((propertyLocalName, datatypeChoice) ->
+                datatypeChoiceByPropertyLocalName.put(String.valueOf(propertyLocalName), String.valueOf(datatypeChoice)));
+        return datatypeChoiceByPropertyLocalName;
     }
 
     /** The values of a configuration list; null when the ontology's configuration has no such section. */

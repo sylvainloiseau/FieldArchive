@@ -17,6 +17,9 @@ import java.util.Map;
  * @param propertyDefinitions one per (property, domain) pair
  * @param superclassIrisByClassIri the direct named superclasses of each class
  * @param hiddenPropertyLocalNames properties never offered by the property selector
+ * @param datatypeChoiceByPropertyLocalName the configured datatype hints ({@code datatypeHints}): the datatype
+ *                            choice of the entity editor ("date", "edtfDate", "integer"…) offered first for the
+ *                            new values of a property whose range does not fix a datatype; null when absent
  */
 public record OntologyCatalogEntryDto(
         String name,
@@ -29,5 +32,6 @@ public record OntologyCatalogEntryDto(
         List<OntologyTypeDto> otherDefinedTypes,
         List<OntologyPropertyDto> propertyDefinitions,
         Map<String, List<String>> superclassIrisByClassIri,
-        List<String> hiddenPropertyLocalNames
+        List<String> hiddenPropertyLocalNames,
+        Map<String, String> datatypeChoiceByPropertyLocalName
 ) {}

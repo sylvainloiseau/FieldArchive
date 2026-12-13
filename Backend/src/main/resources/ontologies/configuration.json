@@ -96,6 +96,21 @@
           "https://www.ica.org/standards/RiC/ontology#isAssociatedWithDate"
         ]
       },
+      "datatypeHints": {
+        "beginningDate": "date",
+        "birthDate": "date",
+        "creationDate": "date",
+        "date": "date",
+        "deathDate": "date",
+        "destructionDate": "date",
+        "endDate": "date",
+        "lastModificationDate": "date",
+        "modificationDate": "date",
+        "publicationDate": "date",
+        "usedFromDate": "date",
+        "usedToDate": "date",
+        "normalizedDateValue": "edtfDate"
+      },
       "hiddenPropertyLocalNames": [
         "isOrWasParticipantIn",
         "isCreatorOf",
