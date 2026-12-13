@@ -6,9 +6,11 @@ export interface DataSourceDto {
   shortName: string;
   displayName: string;
   description: string;
-  dataSourceKind: DataSourceKind;
+  /** null when the stored app:sourceType is unknown (a damaged descriptor). */
+  dataSourceKind: DataSourceKind | null;
   isEditable: boolean;
-  graphIri: string;
+  /** null when the descriptor has no app:graph (a damaged descriptor). */
+  graphIri: string | null;
   /** The raw recorded importer value (app:sourceTool), shown when no plugin has it. */
   storedImporterValue: string | null;
   sourceLocation: string | null;
@@ -29,13 +31,14 @@ export interface DataSource {
   shortName: string;
   displayName: string;
   description: string;
-  dataSourceKind: DataSourceKind;
+  /** As the backend sends it: null for a damaged descriptor, never taken as the internal source. */
+  dataSourceKind: DataSourceKind | null;
   lastSyncedAt?: Date;
   /** The recorded path or URL that the importer reads (external sources). */
   sourceLocation?: string | null;
   /** Display label of the importer: the plugin name, "RDF file", or the stored value without plugin. */
   importerLabel?: string;
-  graphIri?: string; // the data source graph (e.g. urn:datasource:shortName)
+  graphIri?: string | null; // the data source graph (e.g. urn:datasource:shortName); null for a damaged descriptor
   isEditable?: boolean;
   tripleCount?: number; // Number of RDF triples in the source's named graph
   // External sources: how they are imported

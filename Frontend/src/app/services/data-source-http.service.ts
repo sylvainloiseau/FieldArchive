@@ -7,7 +7,6 @@ import {
   ExternalDataSourceToCreate, ImporterSettings, UpdateDataSourceRequest
 } from '../models/data-source.model';
 import { ImportResult, RDF_FILE_IMPORTER_ID } from '../models/importer.model';
-import { DataSourceKind } from '../models/entity.model';
 
 @Injectable({
   providedIn: 'root'
@@ -189,30 +188,20 @@ export class DataSourceHttpService {
     return dataSourceDtos.map(dataSourceDto => this.toDataSource(dataSourceDto));
   }
 
+  /** Copies the backend's values as sent: kind, graph and editability are never guessed. */
   private toDataSource(dataSourceDto: DataSourceDto): DataSource {
-
-    if (!dataSourceDto) {
-      console.error('❌ Source is null or undefined');
-      return {
-        shortName: '', displayName: '', description: '',
-        dataSourceKind: 'INTERNAL', graphIri: '', isEditable: false
-      } as DataSource;
-    }
-
-    const dataSourceKind = (dataSourceDto.dataSourceKind || 'INTERNAL').toString().toUpperCase() as DataSourceKind;
-
     const dataSource: DataSource = {
-      shortName: dataSourceDto.shortName || '',
-      displayName: dataSourceDto.displayName || dataSourceDto.shortName || '',
-      description: dataSourceDto.description || '',
-      dataSourceKind: dataSourceKind,
-      graphIri: dataSourceDto.graphIri || `urn:datasource:${dataSourceDto.shortName}`,
-      isEditable: dataSourceDto.isEditable !== false,
+      shortName: dataSourceDto.shortName,
+      displayName: dataSourceDto.displayName ?? dataSourceDto.shortName,
+      description: dataSourceDto.description ?? '',
+      dataSourceKind: dataSourceDto.dataSourceKind,
+      graphIri: dataSourceDto.graphIri,
+      isEditable: dataSourceDto.isEditable,
       sourceLocation: dataSourceDto.sourceLocation,
       importerLabel: this.importerLabelOf(dataSourceDto),
       importerId: dataSourceDto.importerId,
       importerStatus: dataSourceDto.importerStatus,
-      importerOptions: dataSourceDto.importerOptions || {},
+      importerOptions: dataSourceDto.importerOptions ?? {},
       importBaseIri: dataSourceDto.importBaseIri,
       defaultImportBaseIri: dataSourceDto.defaultImportBaseIri,
       lastImport: dataSourceDto.lastImport,

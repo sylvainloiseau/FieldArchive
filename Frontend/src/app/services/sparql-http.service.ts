@@ -19,7 +19,6 @@ export class SparqlHttpService {
 
   /** `questionContext` is set only for SPARQL that comes from a question in natural language: the run is then recorded in the history. */
   runSparqlSelect(sparqlQuery: string, questionContext?: QuestionContext | null): Observable<SparqlSelectResultRow[]> {
-    console.log("QUERY : ", { sparqlQuery });
     const sparqlRunRequest: SparqlRunRequest = questionContext ? { sparql: sparqlQuery, questionContext } : { sparql: sparqlQuery };
     return this.httpClient.post<SparqlSelectResultRow[]>(`${this.sparqlApiUrl}/select`, sparqlRunRequest);
   }

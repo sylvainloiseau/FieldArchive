@@ -710,7 +710,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   }
  
  
-  copyToClipboard(text: string | undefined): void {
+  copyToClipboard(text: string | null | undefined): void {
     if (!text) return;
     
     navigator.clipboard.writeText(text).then(() => {

@@ -42,6 +42,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 import org.springframework.web.multipart.MultipartFile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -52,6 +54,7 @@ import java.util.Map;
 @Service
 public class DataSourceService {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(DataSourceService.class);
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
     // --- IRI helpers ---
@@ -339,6 +342,11 @@ public class DataSourceService {
         // graph IRI
         dto.graphIri = readIriValue(connection, dataSourceDescriptor, pGraph(), metadataGraph);
         dto.tripleCount = dto.graphIri != null ? connection.size(VALUE_FACTORY.createIRI(dto.graphIri)) : 0;
+
+        // a damaged descriptor is answered as it is (the frontend guesses nothing), but logged
+        if (dto.dataSourceKind == null || dto.graphIri == null) {
+            LOGGER.warn("Data source descriptor {} has no known kind (app:sourceType) or no graph (app:graph)", dataSourceDescriptor);
+        }
 
         // external sources only (null for the internal source, as expected)
         dto.storedImporterValue = readLiteralValue(connection, dataSourceDescriptor, pSourceTool(), metadataGraph);

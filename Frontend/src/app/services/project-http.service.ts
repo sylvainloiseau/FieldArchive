@@ -29,18 +29,22 @@ export class ProjectHttpService {
     );
   }
 
-  /** GET /projects/current, then publishes it as the active project (null when none is open). */
-  reloadActiveProject(): Observable<Project> {
+  /**
+   * GET /projects/current, then publishes it as the active project. Answers null when no project
+   * is open (the backend then answers a project without name).
+   */
+  reloadActiveProject(): Observable<Project | null> {
     return this.httpClient.get<Project>(`${this.projectsApiUrl}/current`).pipe(
-      tap(currentProject => {
-        this.activeProjectSubject.next(currentProject.name ? currentProject : null);
+      map(currentProject => currentProject.name ? currentProject : null),
+      tap(activeProject => {
+        this.activeProjectSubject.next(activeProject);
       }),
       catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while retrieving the project'))
     );
   }
 
   /** POST /projects/open, then reloads the active project. */
-  openProject(openProjectRequest: OpenProjectRequest): Observable<Project> {
+  openProject(openProjectRequest: OpenProjectRequest): Observable<Project | null> {
     return this.httpClient.post<Project>(`${this.projectsApiUrl}/open`, openProjectRequest).pipe(
       switchMap(() => this.reloadActiveProject()),
       tap(() => {
@@ -53,7 +57,7 @@ export class ProjectHttpService {
   }
 
   /** POST /projects (the new project is opened), then reloads the active project. */
-  createProject(createProjectRequest: CreateProjectRequest): Observable<Project> {
+  createProject(createProjectRequest: CreateProjectRequest): Observable<Project | null> {
     return this.httpClient.post<Project>(this.projectsApiUrl, createProjectRequest).pipe(
       switchMap(() => this.reloadActiveProject()),
       tap(() => {
