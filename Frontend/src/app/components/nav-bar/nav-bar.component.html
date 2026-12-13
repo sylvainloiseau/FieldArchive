@@ -5,11 +5,7 @@
     <!-- Left: logo + active project -->
     <div class="flex items-center gap-4 shrink-0">
       <div routerLink="/projects" class="flex items-center justify-center w-10 h-10 bg-white/20 backdrop-blur-sm rounded-xl hover:bg-white/30 transition-all duration-300 cursor-pointer">
-        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2L2 7l10 5 10-5-10-5z"></path>
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2 17l10 5 10-5"></path>
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2 12l10 5 10-5"></path>
-        </svg>
+        <img src="app-icon.svg" alt="FieldArchive" class="w-6 h-6" width="24" height="24">
       </div>
 
       @if (project?.name) {
