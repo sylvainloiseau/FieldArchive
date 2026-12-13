@@ -108,10 +108,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isProjectRequestRunning = false;
-        const detail = err.error?.lineNumber
-          ? `Line ${err.error.lineNumber}, column ${err.error.columnNumber}: ${err.error.message}`
-          : err.error?.detail ?? 'Import failed.';
-        this.showSnackbar(detail, 'error');
+        // the detail of a parse error ends with "[line N, column M]" (RDF4J's RDFParseException)
+        this.showSnackbar(err.error?.detail ?? 'Import failed.', 'error');
       }
     });
   }
