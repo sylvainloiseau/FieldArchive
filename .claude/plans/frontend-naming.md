@@ -577,6 +577,17 @@ Found during the audit and not fixed by the renaming (it changes no behaviour). 
 user sees is marked *(visible)*; the others are behaviour-neutral in normal use. The suggested
 commits are at the end (§11.5).
 
+**Status (2026-12-13): applied** on branch `frontend-fixes` (one commit per visible fix). Deviations:
+- item 16: RDF4J's `RDFParseException` message already ends with `[line N, column M]` (checked with
+  RDF4J 5.2.2), so the dead branch was deleted; nothing visible changed;
+- items 4 and 5: the `catchError` is on the HTTP call itself, before the reload of the active
+  project, so that a failed reload does not give a second snackbar;
+- item 7: the "rules skipped due to selector errors" warning went from 132 to 66; the styles bundle
+  from 104.89 kB to 59.39 kB;
+- item 9: the fallback ends with `(HTTP <status>)`; `toErrorWithBackendMessage` keeps its `status`;
+- item 14: the bridge type is `ChosenFileType`; `saveDialogFiltersOf` became `fileDialogFiltersOf`,
+  shared by both dialogs.
+
 ### 11.1 Correctness
 
 1. **Open. `DataSourceHttpService.toDataSource` invents values.** §7 typed the DTO, but the fallbacks
