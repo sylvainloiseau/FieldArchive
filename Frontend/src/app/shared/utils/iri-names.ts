@@ -15,3 +15,17 @@ export function localNameOfIri(iri: string | null | undefined): string {
   if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
   return iri;
 }
+
+/** The namespace of an IRI with its separator (`http://x/a#`), as the backend's IriNames.namespaceWithSeparatorOf; "" when it has none. */
+export function namespaceWithSeparatorOf(iri: string): string {
+  const separatorIndex = iri.includes('#') ? iri.lastIndexOf('#') : iri.lastIndexOf('/');
+  return iri.substring(0, separatorIndex + 1);
+}
+
+/**
+ * True when the IRI's own namespace is the given namespace key (with or without its trailing
+ * separator). Stricter than a prefix test: `…/ontologyExtension#X` is not in `…/ontology`.
+ */
+export function isIriInNamespace(iri: string, namespaceKey: string): boolean {
+  return withoutTrailingSeparator(namespaceWithSeparatorOf(iri)) === withoutTrailingSeparator(namespaceKey);
+}

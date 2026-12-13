@@ -25,7 +25,7 @@ import { TypeChip } from '../../models/type-chip.model';
 import { EntityProperty } from '../../models/entity.model';
 import { EntitySummary } from '../../models/entity-summary.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
-import { localNameOfIri } from '../../shared/utils/iri-names';
+import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
 /** What EntityEditorDialogService passes to the entity editor. */
@@ -438,7 +438,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
    */
   private isRicoNameProperty(predicateIriOrLocalName: string, ontologyNamespace: string): boolean {
     return predicateIriOrLocalName === this.RICO_NAME_PROPERTY_IRI
-      || (predicateIriOrLocalName === 'name' && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace));
+      || (predicateIriOrLocalName === 'name' && isIriInNamespace(this.RICO_NAME_PROPERTY_IRI, ontologyNamespace));
   }
 
   /**
@@ -449,7 +449,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     const typeIrisAndSuperclasses = this.typeIrisWithAllSuperclasses(this.typeChips.map(typeChip => typeChip.iri), ontologyCatalog);
     const typeLocalNames = new Set<string>();
     for (const typeIri of typeIrisAndSuperclasses) {
-      if (typeIri.startsWith(ontologyNamespace)) typeLocalNames.add(localNameOfIri(typeIri));
+      if (isIriInNamespace(typeIri, ontologyNamespace)) typeLocalNames.add(localNameOfIri(typeIri));
     }
     return typeLocalNames;
   }
@@ -627,7 +627,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     for (const entityProperty of entityProperties) {
 
       for(const ontologyNamespace of Object.keys(ontologyCatalog)){
-        if (entityProperty.predicateIri.startsWith(ontologyNamespace)){
+        if (isIriInNamespace(entityProperty.predicateIri, ontologyNamespace)){
           entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
           this.ontologyTabContentByNamespace[ontologyNamespace].otherPropertiesOfDisplayedEntity.push(entityProperty);
         }
@@ -682,7 +682,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       // Wherever the display lists put it, the entity's own rico:name is the one to show:
       // never create a second, empty rico:name next to an existing one (on save, the
       // empty one would overwrite the real name).
-      if (!ricoNameProperty && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace)) {
+      if (!ricoNameProperty && isIriInNamespace(this.RICO_NAME_PROPERTY_IRI, ontologyNamespace)) {
         ricoNameProperty = (this.displayedEntity?.properties || []).find(
           (entityProperty: any) => entityProperty?.predicateIri === this.RICO_NAME_PROPERTY_IRI
         ) || null;
@@ -690,7 +690,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
       // The entity carries no rico:name triple (creation always sets one, but
       // imported entities may lack it) — render an empty, editable field.
-      if (!ricoNameProperty && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace)) {
+      if (!ricoNameProperty && isIriInNamespace(this.RICO_NAME_PROPERTY_IRI, ontologyNamespace)) {
         const ricoNamePropertyDefinition = propertyDefinitionsOfOntology.find(
           (definition: any) => definition.iri === this.RICO_NAME_PROPERTY_IRI
         ) || {};
@@ -970,7 +970,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   /** The properties offered by "Add property" depend on the entity's type in that ontology. */
   displayedEntityHasTypeInOntology(ontologyNamespace: string): boolean {
-    return !!ontologyNamespace && this.typeChips.some(typeChip => typeChip.iri?.startsWith(ontologyNamespace));
+    return !!ontologyNamespace && this.typeChips.some(typeChip => !!typeChip.iri && isIriInNamespace(typeChip.iri, ontologyNamespace));
   }
 
   openPropertySelectorDialogToAddProperty(): void {
