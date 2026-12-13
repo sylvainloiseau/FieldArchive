@@ -242,7 +242,7 @@
         [isEditing]="!!propertyValue.isBeingEdited"
         (literalChange)="applyLiteralChange(propertyValue, $event)"
         (editingFinished)="finishLiteralValueEditingAndSave(propertyValue, property)"
-        (editingCancelled)="propertyValue.isBeingEdited = false"
+        (editingCancelled)="cancelLiteralValueEditing(propertyValue)"
       ></app-literal-value-input>
 
       <button

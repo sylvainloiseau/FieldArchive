@@ -21,7 +21,7 @@
       [value]="value ?? ''"
       (change)="onTextTyped($any($event.target).value)"
       (keydown.enter)="finishEditing()"
-      (keydown.escape)="editingCancelled.emit()"
+      (keydown.escape)="cancelEditing($event)"
     >
       <option value="" disabled>Choose…</option>
       <option value="true">true (yes)</option>
@@ -37,7 +37,7 @@
         [value]="value ?? ''"
         (input)="onTextTyped($any($event.target).value)"
         (keydown.enter)="finishEditing()"
-        (keydown.escape)="editingCancelled.emit()"
+        (keydown.escape)="cancelEditing($event)"
         [attr.inputmode]="choice.id === 'integer' ? 'numeric' : choice.id === 'decimal' ? 'decimal' : null"
         [placeholder]="choice.id === 'text' || choice.id === 'languageText' ? 'Enter a value' : 'e.g. ' + choice.example"
         [attr.aria-invalid]="!!problem"
@@ -54,7 +54,7 @@
       [value]="languageTag ?? ''"
       (input)="onLanguageTagTyped($any($event.target).value)"
       (keydown.enter)="finishEditing()"
-      (keydown.escape)="editingCancelled.emit()"
+      (keydown.escape)="cancelEditing($event)"
       placeholder="fr"
       matTooltip="Language tag (BCP 47): fr, en, fr-CA…"
       aria-label="Language tag"
@@ -70,7 +70,7 @@
       [value]="otherDatatypeTypedText ?? otherDatatypeText"
       (input)="onOtherDatatypeTyped($any($event.target).value)"
       (keydown.enter)="finishEditing()"
-      (keydown.escape)="editingCancelled.emit()"
+      (keydown.escape)="cancelEditing($event)"
       placeholder="xsd:gYear or an IRI"
       aria-label="Datatype IRI or CURIE"
     />

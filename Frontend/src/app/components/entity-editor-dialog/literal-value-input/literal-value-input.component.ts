@@ -40,7 +40,7 @@ export class LiteralValueInputComponent implements OnChanges {
   @Output() literalChange = new EventEmitter<LiteralChange>();
   /** Enter, when the value can be saved. */
   @Output() editingFinished = new EventEmitter<void>();
-  /** Escape. */
+  /** Escape (the editor restores the saved value). */
   @Output() editingCancelled = new EventEmitter<void>();
 
   readonly literalDatatypeChoices = LITERAL_DATATYPE_CHOICES;
@@ -185,6 +185,13 @@ export class LiteralValueInputComponent implements OnChanges {
 
   useEdtf(): void {
     this.sendChange((this.value ?? '').trim(), EDTF_DATATYPE_IRI, null);
+  }
+
+  /** Escape: cancels this value's edit only; the editor dialog, which also closes on Escape, does not see it. */
+  cancelEditing(keyboardEvent: Event): void {
+    keyboardEvent.preventDefault();
+    keyboardEvent.stopPropagation();
+    this.editingCancelled.emit();
   }
 
   finishEditing(): void {

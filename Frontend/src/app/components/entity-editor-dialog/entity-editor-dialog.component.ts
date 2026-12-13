@@ -1,4 +1,5 @@
 import { Component, OnInit, Inject, inject, ChangeDetectorRef } from '@angular/core';
+import { filter } from 'rxjs/operators';
 import { CommonModule, KeyValue } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {MatTabsModule} from '@angular/material/tabs';
@@ -126,11 +127,18 @@ export class EntityEditorDialogComponent implements OnInit {
   ) {
     this.ontologyCatalog = dialogData.ontologyCatalog;
     this.initialEntityIri = dialogData.initialEntityIri;
+    // Escape and a click outside go through closeEntityEditor() too, so that pending edits are saved first
+    this.entityEditorDialogRef.disableClose = true;
+    this.entityEditorDialogRef.backdropClick().subscribe(() => this.closeEntityEditor());
+    this.entityEditorDialogRef.keydownEvents()
+      .pipe(filter(keyboardEvent => keyboardEvent.key === 'Escape' && !keyboardEvent.defaultPrevented))
+      .subscribe(() => this.closeEntityEditor());
   }
 
   // Save the edited value of a literal property; a blank value is removed rather than saved
   finishLiteralValueEditingAndSave(literalValue: any, propertyOfValue?: any): void {
     literalValue.isBeingEdited = false;
+    delete literalValue.savedLiteral;
     if (propertyOfValue && this.isBlankValue(literalValue.value)) {
       propertyOfValue.values = propertyOfValue.values.filter((value: any) => value !== literalValue);
     }
@@ -142,8 +150,91 @@ export class EntityEditorDialogComponent implements OnInit {
     if (literalValue.isBeingEdited) {
       this.finishLiteralValueEditingAndSave(literalValue, propertyOfValue);
     } else {
+      // what Escape, or discarding the change on leaving, restores
+      literalValue.savedLiteral = { value: literalValue.value, datatype: literalValue.datatype ?? null, languageTag: literalValue.languageTag ?? null };
       literalValue.isBeingEdited = true;
     }
+  }
+
+  /** Escape in a value: back to its saved text, datatype and language tag (a new value is emptied). */
+  cancelLiteralValueEditing(literalValue: any): void {
+    if (literalValue.savedLiteral) {
+      literalValue.value = literalValue.savedLiteral.value;
+      literalValue.datatype = literalValue.savedLiteral.datatype;
+      literalValue.languageTag = literalValue.savedLiteral.languageTag;
+    } else {
+      literalValue.value = '';
+    }
+    delete literalValue.savedLiteral;
+    literalValue.isBeingEdited = false;
+  }
+
+  /** The literal values still in edit mode whose text, datatype or language tag differs from what is saved. */
+  private changedLiteralValuesBeingEdited(): { literalValue: any; propertyOfValue: any }[] {
+    const changedLiteralValues: { literalValue: any; propertyOfValue: any }[] = [];
+    for (const entityProperty of (this.displayedEntity?.properties ?? [])) {
+      if (entityProperty?.valueKind !== 'LITERAL') continue;
+      for (const literalValue of (entityProperty.values ?? [])) {
+        if (!literalValue?.isBeingEdited || literalValue.dataSourceKind === 'EXTERNAL') continue;
+        const savedLiteral = literalValue.savedLiteral;
+        const isChanged = savedLiteral
+          ? savedLiteral.value !== literalValue.value || savedLiteral.datatype !== (literalValue.datatype ?? null)
+            || savedLiteral.languageTag !== (literalValue.languageTag ?? null)
+          : !this.isBlankValue(literalValue.value);
+        if (isChanged) changedLiteralValues.push({ literalValue, propertyOfValue: entityProperty });
+      }
+    }
+    return changedLiteralValues;
+  }
+
+  /**
+   * Before the displayed entity is left (the editor closed, another entity shown): saves the literal values still in
+   * edit mode, as their ✓ would, then calls `continueLeaving`, once the backend has accepted them (on a failure the
+   * editor stays, with the backend's reason). A value that cannot be saved as it is (it does not fit its datatype)
+   * is first shown in a confirmation: cancel keeps the editor open on it; confirm discards its change and saves the others.
+   */
+  private savePendingLiteralEditsThen(continueLeaving: () => void): void {
+    const changedLiteralValues = this.changedLiteralValuesBeingEdited();
+    const unsavableLiteralValues = changedLiteralValues.filter(changed => this.literalProblemOf(changed.literalValue) !== null);
+    const savableLiteralValues = changedLiteralValues.filter(changed => !unsavableLiteralValues.includes(changed));
+
+    const saveSavableValuesThenContinue = () => {
+      if (savableLiteralValues.length === 0) {
+        continueLeaving();
+        return;
+      }
+      for (const { literalValue, propertyOfValue } of savableLiteralValues) {
+        literalValue.isBeingEdited = false;
+        delete literalValue.savedLiteral;
+        if (this.isBlankValue(literalValue.value)) {
+          propertyOfValue.values = propertyOfValue.values.filter((value: any) => value !== literalValue);
+        }
+      }
+      this.saveDisplayedEntityToInternalSource(continueLeaving);
+    };
+
+    if (unsavableLiteralValues.length === 0) {
+      saveSavableValuesThenContinue();
+      return;
+    }
+    const confirmDialogData: ConfirmDialogData = {
+      title: 'Discard the values that cannot be saved?',
+      message: savableLiteralValues.length
+        ? 'These values do not fit their datatype. Your other changes will be saved.'
+        : 'These values do not fit their datatype.',
+      details: unsavableLiteralValues.map(({ literalValue, propertyOfValue }) => ({
+        label: propertyOfValue.propertyDefinition?.label ?? localNameOfIri(propertyOfValue.predicateIri),
+        value: `${literalValue.value} — ${this.literalProblemOf(literalValue)}`
+      })),
+      confirmLabel: 'Discard them',
+      isDestructive: true
+    };
+    this.matDialog.open(ConfirmDialogComponent, { width: '480px', data: confirmDialogData })
+      .afterClosed().subscribe(isConfirmed => {
+        if (!isConfirmed) return;
+        for (const { literalValue } of unsavableLiteralValues) this.cancelLiteralValueEditing(literalValue);
+        saveSavableValuesThenContinue();
+      });
   }
 
   // ── Literal datatypes ────────────────────────────────────────────────────────
@@ -448,24 +539,25 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
 
   navigateToEntity(entityIri : string) {
-    if (entityIri) {
-      this.entityNavigationHistory.push(this.displayedEntity);
-      this.entityHttpService.getEntity(entityIri).subscribe({
-        next: (loadedEntity) => {
-          console.log("DATA:", loadedEntity);
-          this.displayedEntity = loadedEntity;
-          this.distributeEntityPropertiesIntoOntologyTabs(this.displayedEntity.properties, this.ontologyCatalog);
-          this.buildTypeChips(loadedEntity.types, this.ontologyCatalog);
-          this.attachOntologyDefinitionsAndBuildMainPropertyRows(this.ontologyCatalog, this.displayedEntity);
-          this.moveRicoNamePropertyToNameField(this.ontologyCatalog);
-          this.rangeCandidatesByCacheKey.clear();
-          this.preloadRangeCandidatesOfActiveTab();
-          this.changeDetectorRef.markForCheck();
-        },
-        error: (err) => console.error("ERROR:", err)
-      });
-    }
+    if (entityIri) this.savePendingLiteralEditsThen(() => this.showLinkedEntity(entityIri));
+  }
 
+  private showLinkedEntity(entityIri : string) {
+    this.entityNavigationHistory.push(this.displayedEntity);
+    this.entityHttpService.getEntity(entityIri).subscribe({
+      next: (loadedEntity) => {
+        console.log("DATA:", loadedEntity);
+        this.displayedEntity = loadedEntity;
+        this.distributeEntityPropertiesIntoOntologyTabs(this.displayedEntity.properties, this.ontologyCatalog);
+        this.buildTypeChips(loadedEntity.types, this.ontologyCatalog);
+        this.attachOntologyDefinitionsAndBuildMainPropertyRows(this.ontologyCatalog, this.displayedEntity);
+        this.moveRicoNamePropertyToNameField(this.ontologyCatalog);
+        this.rangeCandidatesByCacheKey.clear();
+        this.preloadRangeCandidatesOfActiveTab();
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (err) => console.error("ERROR:", err)
+    });
   }
 
   // Type chips
@@ -888,6 +980,10 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
 
   navigateBackInEntityHistory() {
+    if (!this.entityNavigationHistory.isEmpty()) this.savePendingLiteralEditsThen(() => this.showPreviousEntityOfHistory());
+  }
+
+  private showPreviousEntityOfHistory() {
     if (!this.entityNavigationHistory.isEmpty()) {
       const previousDisplayedEntity = this.entityNavigationHistory.pop();
       this.redisplayEntityFromHistory(previousDisplayedEntity);
@@ -905,8 +1001,9 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     this.changeDetectorRef.markForCheck();
   }
 
+  /** Closes the editor, after saving the literal values still in edit mode (see savePendingLiteralEditsThen). */
   closeEntityEditor() {
-    this.entityEditorDialogRef.close();
+    this.savePendingLiteralEditsThen(() => this.entityEditorDialogRef.close());
   }
 
   confirmAndDeleteDisplayedEntity() {
@@ -944,7 +1041,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     });
   }
 
-  saveDisplayedEntityToInternalSource(): void {
+  /** Saves the internal part of the displayed entity; `onSaved` runs once the backend has accepted it. */
+  saveDisplayedEntityToInternalSource(onSaved?: () => void): void {
     // One entry per predicate: the backend replaces a predicate's values entry by entry,
     // so two entries for the same predicate would let the last one erase the first.
     const internalValuesByPredicateIri = new Map<string, EntityProperty>();
@@ -979,6 +1077,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     this.entityHttpService.replaceInternalPartOfEntity(this.displayedEntity.iri, updateEntityRequest).subscribe({
       next: () => {
         this.showSnackbarMessage(`${this.displayedEntityName} updated.`);
+        onSaved?.();
       },
       error: (err) => {
         console.error('Edit failed:', err);
