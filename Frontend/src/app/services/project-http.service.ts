@@ -69,8 +69,10 @@ export class ProjectHttpService {
     );
   }
 
+  /** DELETE /projects/{projectName}, then reloads the active project. A failure shows the backend's reason. */
   deleteProject(projectName: string): Observable<void> {
     return this.httpClient.delete<void>(`${this.projectsApiUrl}/${projectName}`).pipe(
+      catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while deleting the project')),
       switchMap(() => this.reloadActiveProject().pipe(map(() => undefined)))
     );
   }

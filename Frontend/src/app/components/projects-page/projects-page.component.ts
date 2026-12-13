@@ -337,19 +337,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
         this.reloadProjectsAndActiveProject(); // Refresh the list of projects after deletion
         // refresh list 
       },
-      error: (error) => {
-        console.error('Error:', error);
-        this.snackBar.open(
-        `Failed to delete project : "${projectName}".`,
-        'Close',
-        {
-          duration: 5000,
-          horizontalPosition: 'right',
-          verticalPosition: 'bottom',
-          panelClass: ['snackbar-error']
-        }
-        );
-      }
+      // ProjectHttpService has shown the backend's reason
+      error: () => {}
     });
   }
 
