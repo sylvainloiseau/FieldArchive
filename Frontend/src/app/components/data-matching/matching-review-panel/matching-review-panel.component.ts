@@ -19,7 +19,7 @@ import { LABEL_BY_STALE_REASON, displayNameOfEntityNode } from '../../../shared/
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
 import { MatchingComparisonDialogComponent } from '../matching-comparison-dialog/matching-comparison-dialog.component';
 import { ManualMatchDialogComponent } from '../manual-match-dialog/manual-match-dialog.component';
-import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
+import { backendErrorMessageOf } from '../../../shared/utils/backend-error-message';
 
 export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJECTED' | 'all';
 
@@ -299,7 +299,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
       },
       error: err => {
         this.isLoading = false;
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 6000 });
+        this.snackBar.open(backendErrorMessageOf(err, 'Cannot load the links.'), 'Close', { duration: 6000 });
       }
     });
   }
@@ -315,7 +315,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
       },
       error: err => {
         this.isRunning = false;
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOf(err, 'The matching run failed.'), 'Close', { duration: 8000 });
       }
     });
   }
@@ -341,7 +341,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
         link.note = this.noteDraftsByLinkId[link.id] || null;
         this.snackBar.open('Note saved.', 'Close', { duration: 2000 });
       },
-      error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 6000 })
+      error: err => this.snackBar.open(backendErrorMessageOf(err, 'Cannot save the note.'), 'Close', { duration: 6000 })
     });
   }
 

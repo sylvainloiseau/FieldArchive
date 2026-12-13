@@ -4,6 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { localNameOfIri } from '../../shared/utils/iri-names';
 
 /** The data of the PropertySelectorDialog. */
 export interface PropertySelectorDialogData {
@@ -33,6 +34,8 @@ export interface PropertySelectorDialogData {
 })
 export class PropertySelectorDialogComponent implements OnInit {
 
+  readonly localNameOfIri = localNameOfIri;
+
   addablePropertyDefinitions: any[] = [];
   hiddenPropertyLocalNames: string[] = [];
   /** The main types that are a range of some addable property. */
@@ -55,7 +58,7 @@ export class PropertySelectorDialogComponent implements OnInit {
 
   ngOnInit() {
     this.proposablePropertyDefinitions = this.addablePropertyDefinitions.filter((propertyDefinition: any) =>
-      !this.hiddenPropertyLocalNames.includes(this.localNameOfIri(propertyDefinition.iri))
+      !this.hiddenPropertyLocalNames.includes(localNameOfIri(propertyDefinition.iri))
     );
     this.propertyDefinitionsPassingValueKindFilter = this.proposablePropertyDefinitions;
 
@@ -69,15 +72,6 @@ export class PropertySelectorDialogComponent implements OnInit {
     this.otherRangeTypeIris = rangeTypeIrisOfAllProperties.filter((rangeTypeIri: string) => !this.mainTypeIrisInRanges.includes(rangeTypeIri));
   }
 
-  localNameOfIri(iri : string | any) {
-    if (iri.includes('#')){
-      return iri.split('#').pop();
-    }
-    if (iri.includes('/')){
-      return iri.split('/').pop();
-    }
-    else return iri;
-  }
 
   /** One filter at a time, always applied to the full list: no value, 'literal', or a range type IRI. */
   applyValueKindFilter(valueKindFilter: string | null | undefined): void {

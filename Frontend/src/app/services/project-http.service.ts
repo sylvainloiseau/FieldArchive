@@ -29,18 +29,22 @@ export class ProjectHttpService {
     );
   }
 
-  /** GET /projects/current, then publishes it as the active project (null when none is open). */
-  reloadActiveProject(): Observable<Project> {
+  /**
+   * GET /projects/current, then publishes it as the active project. Answers null when no project
+   * is open (the backend then answers a project without name).
+   */
+  reloadActiveProject(): Observable<Project | null> {
     return this.httpClient.get<Project>(`${this.projectsApiUrl}/current`).pipe(
-      tap(currentProject => {
-        this.activeProjectSubject.next(currentProject.name ? currentProject : null);
+      map(currentProject => currentProject.name ? currentProject : null),
+      tap(activeProject => {
+        this.activeProjectSubject.next(activeProject);
       }),
       catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while retrieving the project'))
     );
   }
 
   /** POST /projects/open, then reloads the active project. */
-  openProject(openProjectRequest: OpenProjectRequest): Observable<Project> {
+  openProject(openProjectRequest: OpenProjectRequest): Observable<Project | null> {
     return this.httpClient.post<Project>(`${this.projectsApiUrl}/open`, openProjectRequest).pipe(
       switchMap(() => this.reloadActiveProject()),
       tap(() => {
@@ -53,7 +57,7 @@ export class ProjectHttpService {
   }
 
   /** POST /projects (the new project is opened), then reloads the active project. */
-  createProject(createProjectRequest: CreateProjectRequest): Observable<Project> {
+  createProject(createProjectRequest: CreateProjectRequest): Observable<Project | null> {
     return this.httpClient.post<Project>(this.projectsApiUrl, createProjectRequest).pipe(
       switchMap(() => this.reloadActiveProject()),
       tap(() => {
@@ -65,20 +69,19 @@ export class ProjectHttpService {
     );
   }
 
+  /** DELETE /projects/{projectName}, then reloads the active project. A failure shows the backend's reason. */
   deleteProject(projectName: string): Observable<void> {
     return this.httpClient.delete<void>(`${this.projectsApiUrl}/${projectName}`).pipe(
+      catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while deleting the project')),
       switchMap(() => this.reloadActiveProject().pipe(map(() => undefined)))
     );
   }
 
-  /** PUT /projects/{currentProjectName}: renames the project and sets its description. */
+  /** PUT /projects/{currentProjectName}: renames the project and sets its description. A failure shows the backend's reason. */
   updateProjectNameAndDescription(currentProjectName: string, updateProjectRequest: UpdateProjectRequest): Observable<Project> {
     return this.httpClient.put<Project>(`${this.projectsApiUrl}/${currentProjectName}`, updateProjectRequest).pipe(
-      switchMap(updatedProject => this.reloadActiveProject().pipe(map(() => updatedProject))),
-      catchError(httpError => {
-        console.error("Update project failed:", httpError);
-        return throwError(() => httpError);
-      })
+      catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while updating the project')),
+      switchMap(updatedProject => this.reloadActiveProject().pipe(map(() => updatedProject)))
     );
   }
 
@@ -96,9 +99,7 @@ export class ProjectHttpService {
   }
 
   private showErrorAndRethrow(httpError: HttpErrorResponse, fallbackMessage: string): Observable<never> {
-    const errorMessage = httpError.status === 0
-      ? 'Cannot reach the server.'
-      : backendErrorMessageOf(httpError, fallbackMessage);
+    const errorMessage = backendErrorMessageOf(httpError, fallbackMessage);
 
     this.snackBar.open(errorMessage, 'Close', {
       duration: 5000, panelClass: ['snackbar-error']

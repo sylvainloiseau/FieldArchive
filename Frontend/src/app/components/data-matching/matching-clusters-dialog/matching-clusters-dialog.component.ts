@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchCluster } from '../../../models/matching.model';
 import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
-import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
+import { backendErrorMessageOf } from '../../../shared/utils/backend-error-message';
 
 /** The entities linked across three or more data sources, conflicts first. */
 @Component({
@@ -48,7 +48,7 @@ export class MatchingClustersDialogComponent implements OnInit {
   ngOnInit(): void {
     this.matchingHttpService.getClusters(this.MINIMUM_CLUSTER_SIZE_SHOWN).subscribe({
       next: clusters => this.clusters = clusters,
-      error: err => this.errorMessage = backendErrorMessageOrHttpStatusOf(err)
+      error: err => this.errorMessage = backendErrorMessageOf(err, 'Cannot load the clusters.')
     });
   }
 

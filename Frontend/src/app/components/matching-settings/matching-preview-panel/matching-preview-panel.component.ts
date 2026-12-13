@@ -7,7 +7,7 @@ import { Subscription } from 'rxjs';
 import { MatchingSettingsHttpService } from '../../../services/matching-settings-http.service';
 import { MatchingConfiguration, MatchingPreview, PreviewSample } from '../../../models/matching.model';
 import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
-import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
+import { backendErrorMessageOf } from '../../../shared/utils/backend-error-message';
 
 /**
  * Runs the unsaved configuration on one pair of sources (nothing is written) and compares the
@@ -129,7 +129,7 @@ export class MatchingPreviewPanelComponent implements OnChanges {
         this.isRunning = false;
       },
       error: err => {
-        this.errorMessage = backendErrorMessageOrHttpStatusOf(err);
+        this.errorMessage = backendErrorMessageOf(err, 'Cannot compute the preview.');
         this.isRunning = false;
       }
     });

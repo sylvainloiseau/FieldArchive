@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, Subject, of, switchMap, catchError, map, EMPTY } from 'rxjs';
 import { EntityNodeReference, LinkAction, LinkChangeResult, MatchLink } from '../models/matching.model';
-import { backendErrorMessageOrHttpStatusOf } from '../shared/utils/backend-error-message';
+import { backendErrorMessageOf } from '../shared/utils/backend-error-message';
 import { MatchingHttpService } from './matching-http.service';
 import { LinkChangeConfirmDialogComponent } from '../components/data-matching/link-change-confirm-dialog/link-change-confirm-dialog.component';
 
@@ -86,7 +86,7 @@ export class MatchingActionsService {
         return appliedLinkChangeResult;
       }),
       catchError(httpError => {
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(httpError), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOf(httpError, 'The link change failed.'), 'Close', { duration: 8000 });
         return EMPTY;
       })
     );
@@ -101,7 +101,7 @@ export class MatchingActionsService {
     const snackBarRef = this.snackBar.open(summaryMessage, undoRequest ? 'Undo' : 'Close', { duration: 6000 });
     if (undoRequest) {
       snackBarRef.onAction().pipe(switchMap(() => undoRequest()), catchError(httpError => {
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(httpError), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOf(httpError, 'The undo failed.'), 'Close', { duration: 8000 });
         return EMPTY;
       })).subscribe(() => {
         this.linksChanged$.next();

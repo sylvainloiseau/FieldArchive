@@ -25,6 +25,7 @@ import { TypeChip } from '../../models/type-chip.model';
 import { EntityProperty } from '../../models/entity.model';
 import { EntitySummary } from '../../models/entity-summary.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
+import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
 /** What EntityEditorDialogService passes to the entity editor. */
@@ -296,7 +297,7 @@ export class EntityEditorDialogComponent implements OnInit {
       return
     }
 
-    const propertyLabelForConfirmation = propertyOfValue.predicateLocalName ?? propertyOfValue.propertyDefinition?.label ?? this.localNameOfIri(propertyOfValue.predicateIri);
+    const propertyLabelForConfirmation = propertyOfValue.predicateLocalName ?? propertyOfValue.propertyDefinition?.label ?? localNameOfIri(propertyOfValue.predicateIri);
     const confirmDialogRef = this.matDialog.open(ConfirmDialogComponent, {
       width: '460px',
       data: {
@@ -339,7 +340,7 @@ export class EntityEditorDialogComponent implements OnInit {
   if (rangeTypeIris.length > 1) {
     const rangeTypeChoices = rangeTypeIris.map((rangeTypeIri, index) => ({
       iri: rangeTypeIri,
-      localName: rangeTypeLocalNames[index] || this.localNameOfIri(rangeTypeIri)
+      localName: rangeTypeLocalNames[index] || localNameOfIri(rangeTypeIri)
     }));
 
     const rangeTypeChoiceDialogRef = this.matDialog.open(RangeTypeChoiceDialogComponent, {
@@ -402,12 +403,6 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   }
 
-  localNameOfIri(iri :string ) : string {
-    if (iri.includes('#')) return iri.substring(iri.lastIndexOf('#') + 1)
-    else if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
-    else return iri;
-  }
-
   // Type chips
   buildTypeChips(entityTypes: any[], ontologyCatalog: any): void {
 
@@ -421,8 +416,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       const ontologyNamespace = ontologyNamespaceOfType(typeIri, ontologyCatalog);
       const typeChip: TypeChip = {
         "label": ontologyNamespace !== null
-          ? ontologyCatalog[ontologyNamespace].name + ":" + this.localNameOfIri(typeIri)
-          : this.localNameOfIri(typeIri),
+          ? ontologyCatalog[ontologyNamespace].name + ":" + localNameOfIri(typeIri)
+          : localNameOfIri(typeIri),
         "iri": typeIri,
         "dataSourceKind": entityType.dataSourceKind,
         "dataSourceShortName": entityType.dataSourceShortName,
@@ -443,7 +438,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
    */
   private isRicoNameProperty(predicateIriOrLocalName: string, ontologyNamespace: string): boolean {
     return predicateIriOrLocalName === this.RICO_NAME_PROPERTY_IRI
-      || (predicateIriOrLocalName === 'name' && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace));
+      || (predicateIriOrLocalName === 'name' && isIriInNamespace(this.RICO_NAME_PROPERTY_IRI, ontologyNamespace));
   }
 
   /**
@@ -454,7 +449,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     const typeIrisAndSuperclasses = this.typeIrisWithAllSuperclasses(this.typeChips.map(typeChip => typeChip.iri), ontologyCatalog);
     const typeLocalNames = new Set<string>();
     for (const typeIri of typeIrisAndSuperclasses) {
-      if (typeIri.startsWith(ontologyNamespace)) typeLocalNames.add(this.localNameOfIri(typeIri));
+      if (isIriInNamespace(typeIri, ontologyNamespace)) typeLocalNames.add(localNameOfIri(typeIri));
     }
     return typeLocalNames;
   }
@@ -491,7 +486,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         if (!Array.isArray(configuredPropertyIdentifiers)) {
           continue;
         }
-        const configuredTypeLocalName = this.localNameOfIri(configuredTypeKey);
+        const configuredTypeLocalName = localNameOfIri(configuredTypeKey);
         if (!applicableTypeLocalNames.has(configuredTypeLocalName)) {
           continue;
         }
@@ -511,7 +506,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
           const propertyDefinition = propertyDefinitionsOfOntology.find((definition: any) =>
             definition.iri === configuredPredicateIriOrLocalName ||
-            this.localNameOfIri(definition.iri) === configuredPredicateIriOrLocalName
+            localNameOfIri(definition.iri) === configuredPredicateIriOrLocalName
           ) || {};
 
           const predicateIri = propertyDefinition.iri || configuredPredicateIriOrLocalName;
@@ -525,7 +520,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
           for (let index = 0; index < otherPropertiesOfDisplayedEntity.length; index++) {
             const candidateProperty = otherPropertiesOfDisplayedEntity[index];
-            const candidatePredicateLocalName = this.localNameOfIri(candidateProperty.predicateIri);
+            const candidatePredicateLocalName = localNameOfIri(candidateProperty.predicateIri);
             if (candidateProperty.predicateIri === configuredPredicateIriOrLocalName || candidatePredicateLocalName === configuredPredicateIriOrLocalName) {
               existingPropertyOfEntity = candidateProperty;
               existingPropertyIndex = index;
@@ -632,8 +627,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
     for (const entityProperty of entityProperties) {
 
       for(const ontologyNamespace of Object.keys(ontologyCatalog)){
-        if (entityProperty.predicateIri.startsWith(ontologyNamespace)){
-          entityProperty.predicateLocalName = this.localNameOfIri(entityProperty.predicateIri);
+        if (isIriInNamespace(entityProperty.predicateIri, ontologyNamespace)){
+          entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
           this.ontologyTabContentByNamespace[ontologyNamespace].otherPropertiesOfDisplayedEntity.push(entityProperty);
         }
 
@@ -687,7 +682,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       // Wherever the display lists put it, the entity's own rico:name is the one to show:
       // never create a second, empty rico:name next to an existing one (on save, the
       // empty one would overwrite the real name).
-      if (!ricoNameProperty && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace)) {
+      if (!ricoNameProperty && isIriInNamespace(this.RICO_NAME_PROPERTY_IRI, ontologyNamespace)) {
         ricoNameProperty = (this.displayedEntity?.properties || []).find(
           (entityProperty: any) => entityProperty?.predicateIri === this.RICO_NAME_PROPERTY_IRI
         ) || null;
@@ -695,7 +690,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
       // The entity carries no rico:name triple (creation always sets one, but
       // imported entities may lack it) — render an empty, editable field.
-      if (!ricoNameProperty && this.RICO_NAME_PROPERTY_IRI.startsWith(ontologyNamespace)) {
+      if (!ricoNameProperty && isIriInNamespace(this.RICO_NAME_PROPERTY_IRI, ontologyNamespace)) {
         const ricoNamePropertyDefinition = propertyDefinitionsOfOntology.find(
           (definition: any) => definition.iri === this.RICO_NAME_PROPERTY_IRI
         ) || {};
@@ -703,7 +698,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         ricoNameProperty = {
           predicateIri: this.RICO_NAME_PROPERTY_IRI,
           valueKind: 'LITERAL',
-          predicateLocalName: this.localNameOfIri(this.RICO_NAME_PROPERTY_IRI),
+          predicateLocalName: localNameOfIri(this.RICO_NAME_PROPERTY_IRI),
           values: [{
             value: null, // not saved until the user types a name (saveDisplayedEntityToInternalSource drops null values)
             datatype: ricoNamePropertyDefinition.datatypeIri ?? 'http://www.w3.org/2001/XMLSchema#string',
@@ -975,7 +970,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   /** The properties offered by "Add property" depend on the entity's type in that ontology. */
   displayedEntityHasTypeInOntology(ontologyNamespace: string): boolean {
-    return !!ontologyNamespace && this.typeChips.some(typeChip => typeChip.iri?.startsWith(ontologyNamespace));
+    return !!ontologyNamespace && this.typeChips.some(typeChip => !!typeChip.iri && isIriInNamespace(typeChip.iri, ontologyNamespace));
   }
 
   openPropertySelectorDialogToAddProperty(): void {
@@ -1152,7 +1147,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         if (!candidateGroupsByTypeIri.has(typeIri)) {
           candidateGroupsByTypeIri.set(typeIri, {
             typeIri,
-            typeLabel: typeIri ? this.localNameOfIri(typeIri) : 'Other',
+            typeLabel: typeIri ? localNameOfIri(typeIri) : 'Other',
             candidateEntities: []
           });
         }

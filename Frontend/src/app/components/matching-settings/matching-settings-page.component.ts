@@ -17,7 +17,7 @@ import { compactIri } from '../../shared/utils/curies';
 import { TypeGroupEditorComponent } from './type-group-editor/type-group-editor.component';
 import { MatchingPreviewPanelComponent } from './matching-preview-panel/matching-preview-panel.component';
 import { ConfirmDialogComponent } from '../../shared/ui/confirm-dialog.component';
-import { backendErrorMessageOrHttpStatusOf } from '../../shared/utils/backend-error-message';
+import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
 
 /**
  * Edits the project's data matching configuration (matching-configuration.json): defaults,
@@ -227,7 +227,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
         this.isLoading = false;
       },
       error: err => {
-        this.loadErrorMessage = backendErrorMessageOrHttpStatusOf(err);
+        this.loadErrorMessage = backendErrorMessageOf(err, 'Cannot load the matching configuration.');
         this.isLoading = false;
       }
     });
@@ -351,7 +351,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
       error: err => {
         this.isSaving = false;
         if (err?.error?.validation) this.validationReport = err.error.validation;
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOf(err, 'Cannot save the matching configuration.'), 'Close', { duration: 8000 });
       }
     });
   }
@@ -373,7 +373,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
           this.showConfigurationEnvelope(configurationEnvelope, true);
           this.snackBar.open('The default configuration applies.', 'Close', { duration: 4000 });
         },
-        error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 })
+        error: err => this.snackBar.open(backendErrorMessageOf(err, 'Cannot reset the matching configuration.'), 'Close', { duration: 8000 })
       });
     });
   }
@@ -388,7 +388,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
         downloadLink.click();
         URL.revokeObjectURL(blobUrl);
       },
-      error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 })
+      error: err => this.snackBar.open(backendErrorMessageOf(err, 'Cannot export the matching configuration.'), 'Close', { duration: 8000 })
     });
   }
 
@@ -430,7 +430,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
           : 'Loaded into the editor; save to apply it.', 'Close', { duration: 5000 });
       },
       error: err => {
-        this.configurationJsonError = backendErrorMessageOrHttpStatusOf(err);
+        this.configurationJsonError = backendErrorMessageOf(err, 'Cannot read the matching configuration file.');
         this.snackBar.open(this.configurationJsonError, 'Close', { duration: 8000 });
       }
     });

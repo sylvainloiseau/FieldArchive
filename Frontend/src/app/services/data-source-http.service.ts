@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { backendErrorMessageOf } from '../shared/utils/backend-error-message';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
@@ -7,7 +8,6 @@ import {
   ExternalDataSourceToCreate, ImporterSettings, UpdateDataSourceRequest
 } from '../models/data-source.model';
 import { ImportResult, RDF_FILE_IMPORTER_ID } from '../models/importer.model';
-import { DataSourceKind } from '../models/entity.model';
 
 @Injectable({
   providedIn: 'root'
@@ -189,30 +189,20 @@ export class DataSourceHttpService {
     return dataSourceDtos.map(dataSourceDto => this.toDataSource(dataSourceDto));
   }
 
+  /** Copies the backend's values as sent: kind, graph and editability are never guessed. */
   private toDataSource(dataSourceDto: DataSourceDto): DataSource {
-
-    if (!dataSourceDto) {
-      console.error('❌ Source is null or undefined');
-      return {
-        shortName: '', displayName: '', description: '',
-        dataSourceKind: 'INTERNAL', graphIri: '', isEditable: false
-      } as DataSource;
-    }
-
-    const dataSourceKind = (dataSourceDto.dataSourceKind || 'INTERNAL').toString().toUpperCase() as DataSourceKind;
-
     const dataSource: DataSource = {
-      shortName: dataSourceDto.shortName || '',
-      displayName: dataSourceDto.displayName || dataSourceDto.shortName || '',
-      description: dataSourceDto.description || '',
-      dataSourceKind: dataSourceKind,
-      graphIri: dataSourceDto.graphIri || `urn:datasource:${dataSourceDto.shortName}`,
-      isEditable: dataSourceDto.isEditable !== false,
+      shortName: dataSourceDto.shortName,
+      displayName: dataSourceDto.displayName ?? dataSourceDto.shortName,
+      description: dataSourceDto.description ?? '',
+      dataSourceKind: dataSourceDto.dataSourceKind,
+      graphIri: dataSourceDto.graphIri,
+      isEditable: dataSourceDto.isEditable,
       sourceLocation: dataSourceDto.sourceLocation,
       importerLabel: this.importerLabelOf(dataSourceDto),
       importerId: dataSourceDto.importerId,
       importerStatus: dataSourceDto.importerStatus,
-      importerOptions: dataSourceDto.importerOptions || {},
+      importerOptions: dataSourceDto.importerOptions ?? {},
       importBaseIri: dataSourceDto.importBaseIri,
       defaultImportBaseIri: dataSourceDto.defaultImportBaseIri,
       lastImport: dataSourceDto.lastImport,
@@ -233,25 +223,12 @@ export class DataSourceHttpService {
     this.reloadDataSources().subscribe();
   }
 
-  /** An Error carrying the backend's message (the `detail` of its Problem Details) and the HTTP status. */
+  /**
+   * An Error carrying the backend's message (backendErrorMessageOf: the `detail` of its Problem Details,
+   * on which callers branch, e.g. to offer a file picker when no path is recorded) and the HTTP status.
+   */
   private toErrorWithBackendMessage(httpError: HttpErrorResponse): Observable<never> {
-    let errorMessage = 'An error occurred';
-
-    if (httpError.error instanceof ErrorEvent) {
-      // Error on the client side
-      errorMessage = `Error: ${httpError.error.message}`;
-    } else if (httpError.error && typeof httpError.error === 'object' && httpError.error.detail) {
-      // ApiExceptionHandler answers Problem Details — its detail is the useful message,
-      // and callers branch on it (e.g. to offer a file picker when no path is recorded).
-      errorMessage = httpError.error.detail;
-    } else {
-      // Error on the server side
-      errorMessage = `Error ${httpError.status}: ${httpError.message}`;
-
-      if (httpError.error && typeof httpError.error === 'string') {
-        errorMessage += ` - ${httpError.error}`;
-      }
-    }
+    const errorMessage = backendErrorMessageOf(httpError, 'The data source request failed.');
 
     console.error('❌ HTTP Error:', errorMessage, httpError);
     const errorWithStatus = new Error(errorMessage) as Error & { status?: number };

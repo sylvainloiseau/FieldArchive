@@ -6,6 +6,7 @@ import { Subject }                       from 'rxjs';
 import { takeUntil, finalize }           from 'rxjs/operators';
 
 import { ProjectHttpService } from '../../services/project-http.service';
+import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
 import { Project }     from '../../models/project.model';
 
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -108,10 +109,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isProjectRequestRunning = false;
-        const detail = err.error?.lineNumber
-          ? `Line ${err.error.lineNumber}, column ${err.error.columnNumber}: ${err.error.message}`
-          : err.error?.detail ?? 'Import failed.';
-        this.showSnackbar(detail, 'error');
+        // the detail of a parse error ends with "[line N, column M]" (RDF4J's RDFParseException)
+        this.showSnackbar(backendErrorMessageOf(err, 'The import failed.'), 'error');
       }
     });
   }
@@ -131,7 +130,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isProjectRequestRunning = false;
-        this.showSnackbar('Error: ' + (err.error?.detail ?? 'Import failed.'), 'error');
+        this.showSnackbar(backendErrorMessageOf(err, 'The backup restore failed.'), 'error');
       }
     });
   }
@@ -288,19 +287,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
           }
         );
       },
-      error: (error : any) => {
-        console.error("Update project failed:", error);
-        this.snackBar.open(
-          `Failed to update project : "${this.projectEditedInDetailPanel?.name}".`,
-          'Close',
-          {
-            duration: 5000,
-            horizontalPosition: 'center',
-            verticalPosition: 'top',
-            panelClass: ['snackbar-error']
-          }
-        );
-      } 
+      // ProjectHttpService has shown the backend's reason
+      error: () => {}
     }); 
   }
 
@@ -337,19 +325,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
         this.reloadProjectsAndActiveProject(); // Refresh the list of projects after deletion
         // refresh list 
       },
-      error: (error) => {
-        console.error('Error:', error);
-        this.snackBar.open(
-        `Failed to delete project : "${projectName}".`,
-        'Close',
-        {
-          duration: 5000,
-          horizontalPosition: 'right',
-          verticalPosition: 'bottom',
-          panelClass: ['snackbar-error']
-        }
-        );
-      }
+      // ProjectHttpService has shown the backend's reason
+      error: () => {}
     });
   }
 

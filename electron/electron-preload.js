@@ -4,8 +4,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  // File chooser; resolves to the absolute path, or null when cancelled.
-  chooseFilePath: () => ipcRenderer.invoke('choose-file-path'),
+  // File chooser; chosenFileTypes (optional) is [{ name, extensions }] ('*' for every file).
+  // Resolves to the absolute path, or null when cancelled.
+  chooseFilePath: (chosenFileTypes) => ipcRenderer.invoke('choose-file-path', chosenFileTypes),
 
   // Directory chooser; resolves to the absolute path, or null when cancelled.
   chooseDirectoryPath: () => ipcRenderer.invoke('choose-directory-path'),
