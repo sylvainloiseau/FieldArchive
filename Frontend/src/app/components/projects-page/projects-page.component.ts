@@ -288,19 +288,8 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
           }
         );
       },
-      error: (error : any) => {
-        console.error("Update project failed:", error);
-        this.snackBar.open(
-          `Failed to update project : "${this.projectEditedInDetailPanel?.name}".`,
-          'Close',
-          {
-            duration: 5000,
-            horizontalPosition: 'center',
-            verticalPosition: 'top',
-            panelClass: ['snackbar-error']
-          }
-        );
-      } 
+      // ProjectHttpService has shown the backend's reason
+      error: () => {}
     }); 
   }
 

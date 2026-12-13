@@ -77,14 +77,11 @@ export class ProjectHttpService {
     );
   }
 
-  /** PUT /projects/{currentProjectName}: renames the project and sets its description. */
+  /** PUT /projects/{currentProjectName}: renames the project and sets its description. A failure shows the backend's reason. */
   updateProjectNameAndDescription(currentProjectName: string, updateProjectRequest: UpdateProjectRequest): Observable<Project> {
     return this.httpClient.put<Project>(`${this.projectsApiUrl}/${currentProjectName}`, updateProjectRequest).pipe(
-      switchMap(updatedProject => this.reloadActiveProject().pipe(map(() => updatedProject))),
-      catchError(httpError => {
-        console.error("Update project failed:", httpError);
-        return throwError(() => httpError);
-      })
+      catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while updating the project')),
+      switchMap(updatedProject => this.reloadActiveProject().pipe(map(() => updatedProject)))
     );
   }
 
