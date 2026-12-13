@@ -333,9 +333,6 @@ public class DataSourceService {
         // type (internal / external)
         dto.dataSourceKind = DataSourceKind.fromStoredValue(readLiteralValue(connection, dataSourceDescriptor, pSourceType(), metadataGraph));
 
-        // createdAt
-        dto.createdAt = readLiteralValue(connection, dataSourceDescriptor, DCTERMS.CREATED, metadataGraph);
-
         // lastSync
         dto.lastSyncedAt = readLiteralValue(connection, dataSourceDescriptor, pLastSync(), metadataGraph);
 

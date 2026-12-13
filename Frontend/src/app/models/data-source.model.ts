@@ -14,7 +14,6 @@ export interface DataSourceDto {
   /** The raw recorded importer value (app:sourceTool), shown when no plugin has it. */
   storedImporterValue: string | null;
   sourceLocation: string | null;
-  createdAt: string | null;
   lastSyncedAt: string | null;
   tripleCount: number;
   importerId: string | null;

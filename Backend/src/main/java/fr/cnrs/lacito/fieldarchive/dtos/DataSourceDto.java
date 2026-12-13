@@ -17,7 +17,6 @@ public class DataSourceDto {
     public String storedImporterValue;
     public String sourceLocation;// URL / path
 
-    public String createdAt;
     public String lastSyncedAt;
     /** Number of triples in the source's named graph. */
     public long tripleCount;
