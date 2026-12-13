@@ -112,4 +112,19 @@ describe('LiteralValueInputComponent', () => {
     component.finishEditing();
     expect(finishedCount).toBe(1);
   });
+  it('marks the current datatype as the selected entry of the list laid over the chip', () => {
+    render('1948', XSD_NAMESPACE + 'gYear');
+    const datatypeSelect = () => (fixture.nativeElement as HTMLElement).querySelector('select[aria-label="Datatype of the value"]') as HTMLSelectElement;
+    expect(datatypeSelect().value).toBe('date');
+    chooseInDatatypeList('edtfDate');
+    expect(datatypeSelect().value).toBe('edtfDate');
+    render('12', XSD_NAMESPACE + 'integer', { isEditing: false });
+    render('12', XSD_NAMESPACE + 'integer', { isEditing: true });
+    expect(datatypeSelect().value).toBe('integer');
+  });
+  it('shows the current value in the yes/no list', () => {
+    render('false', XSD_NAMESPACE + 'boolean');
+    const booleanSelect = (fixture.nativeElement as HTMLElement).querySelector('select:not([aria-label])') as HTMLSelectElement;
+    expect(booleanSelect.value).toBe('false');
+  });
 });

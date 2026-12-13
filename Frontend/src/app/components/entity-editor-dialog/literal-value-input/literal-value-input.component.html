@@ -98,13 +98,14 @@
       [matTooltip]="chipTooltip"
     >
       {{ choice.id === 'other' && !chipLabel ? 'other' : (chipLabel || 'abc') }} ▾
+      <!-- the selected entry is set on each option: a [value] on the select is applied before the *ngFor options
+           exist, and the select then falls back to its first option -->
       <select
         class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-        [value]="choice.id"
         (change)="chooseDatatype($any($event.target).value)"
         aria-label="Datatype of the value"
       >
-        <option *ngFor="let literalDatatypeChoice of literalDatatypeChoices" [value]="literalDatatypeChoice.id">
+        <option *ngFor="let literalDatatypeChoice of literalDatatypeChoices" [value]="literalDatatypeChoice.id" [selected]="literalDatatypeChoice.id === choice.id">
           {{ literalDatatypeChoice.label }} — {{ literalDatatypeChoice.example }}
         </option>
       </select>
