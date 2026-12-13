@@ -3,8 +3,23 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { ChosenFileType } from '../../../types/electron';
 
 type PreviewableFileKind = 'image' | 'video' | 'audio' | 'pdf' | 'unknown';
+
+/** The extensions (lower case, without the dot) the viewer previews, by kind of file. */
+const PREVIEWABLE_EXTENSIONS_BY_FILE_KIND: Record<Exclude<PreviewableFileKind, 'unknown'>, string[]> = {
+  image: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+  video: ['mp4', 'webm', 'ogv'],
+  audio: ['mp3', 'wav', 'ogg', 'oga'],
+  pdf: ['pdf']
+};
+
+/** The file types the chooser offers: the previewable files first, then every file. */
+const CHOSEN_FILE_TYPES: ChosenFileType[] = [
+  { name: 'Previewable files', extensions: Object.values(PREVIEWABLE_EXTENSIONS_BY_FILE_KIND).flat() },
+  { name: 'All files', extensions: ['*'] }
+];
 
 import {MAT_DIALOG_DATA, MatDialogModule, MatDialogRef} from '@angular/material/dialog';
 import {MatButtonModule} from '@angular/material/button';
@@ -53,18 +68,15 @@ export class FileViewerComponent implements OnInit {
 
     if (!extension) return 'unknown';
 
-    if (['png','jpg','jpeg','gif','webp'].includes(extension)) return 'image';
-    if (['mp4','webm','ogv'].includes(extension)) return 'video';
-    if (['mp3','wav','ogg','oga'].includes(extension)) return 'audio';
-    if (extension === 'pdf') return 'pdf';
-
-    return 'unknown';
+    const previewableFileKind = (Object.keys(PREVIEWABLE_EXTENSIONS_BY_FILE_KIND) as Exclude<PreviewableFileKind, 'unknown'>[])
+      .find(fileKind => PREVIEWABLE_EXTENSIONS_BY_FILE_KIND[fileKind].includes(extension));
+    return previewableFileKind ?? 'unknown';
   }
 
   async showFileOrChooseOne(filePathOrEmptyToChoose: string) {
 
     if (filePathOrEmptyToChoose === '' && !this.canChooseFileWithElectron) return;
-    let filePath = filePathOrEmptyToChoose !== '' ? filePathOrEmptyToChoose : await window.electronAPI?.chooseFilePath();
+    let filePath = filePathOrEmptyToChoose !== '' ? filePathOrEmptyToChoose : await window.electronAPI?.chooseFilePath(CHOSEN_FILE_TYPES);
 
     if (filePath) {
       this.shownFilePath = filePath;

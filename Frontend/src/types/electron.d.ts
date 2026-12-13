@@ -6,6 +6,12 @@ export interface SavedFileType {
   extensions: string[];
 }
 
+/** A file type offered by the file chooser: its label and its extensions without the dot, or ['*'] for every file. */
+export interface ChosenFileType {
+  name: string;
+  extensions: string[];
+}
+
 /** The answer of the save dialog. */
 export interface SaveFileResult {
   wasSaved: boolean;
@@ -18,8 +24,8 @@ declare global {
   interface Window {
     // Absent when the app runs in a plain browser rather than inside Electron.
     electronAPI?: {
-      // File chooser; the chosen path, null when cancelled.
-      chooseFilePath: () => Promise<string | null>;
+      // File chooser, offering the given file types (every file when none); the chosen path, null when cancelled.
+      chooseFilePath: (chosenFileTypes?: ChosenFileType[]) => Promise<string | null>;
       // Directory chooser; the chosen path, null when cancelled.
       chooseDirectoryPath?: () => Promise<string | null>;
       // Shows a directory in the OS file manager; '' on success, else an error message.

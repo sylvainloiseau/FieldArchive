@@ -158,9 +158,11 @@ function createWindow() {
 // 5. IPC - FILE SELECTION
 // ─────────────────────────────────────────────
 
-ipcMain.handle('choose-file-path', async () => {
+// chosenFileTypes (optional): the file types offered, as fileDialogFiltersOf reads them
+ipcMain.handle('choose-file-path', async (event, chosenFileTypes) => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
+    filters: fileDialogFiltersOf(chosenFileTypes),
   });
 
   if (result.canceled || result.filePaths.length === 0) {
@@ -198,10 +200,16 @@ ipcMain.handle('show-directory-in-file-manager', async (event, directoryPath) =>
 // fileType ({ name: 'Zip archive', extensions: ['zip'] }) is the type of the saved file, given by
 // the caller: the dialog offers only it, and macOS adds its extension to a name without it. Without
 // a valid fileType the dialog has no filter and keeps the name as given.
-function saveDialogFiltersOf(fileType) {
-  const isValidFileType = fileType && typeof fileType.name === 'string' && Array.isArray(fileType.extensions)
-    && fileType.extensions.length > 0 && fileType.extensions.every(extension => /^[A-Za-z0-9]+$/.test(extension));
-  return isValidFileType ? [{ name: fileType.name, extensions: fileType.extensions }] : [];
+// The filters of a file dialog from the file types the renderer sends ({ name, extensions }, extensions
+// without the dot, or ['*'] for every file); an invalid file type is left out.
+function fileDialogFiltersOf(fileTypes) {
+  const isValidFileType = fileType => fileType && typeof fileType.name === 'string' && Array.isArray(fileType.extensions)
+    && fileType.extensions.length > 0
+    && (fileType.extensions.every(extension => /^[A-Za-z0-9]+$/.test(extension))
+      || (fileType.extensions.length === 1 && fileType.extensions[0] === '*'));
+  return (Array.isArray(fileTypes) ? fileTypes : [])
+    .filter(isValidFileType)
+    .map(fileType => ({ name: fileType.name, extensions: fileType.extensions }));
 }
 
 ipcMain.handle('save-file', async (event, fileBytes, suggestedFileName, savedFileType) => {
@@ -209,7 +217,7 @@ ipcMain.handle('save-file', async (event, fileBytes, suggestedFileName, savedFil
 
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     defaultPath: suggestedFileName,
-    filters: saveDialogFiltersOf(savedFileType),
+    filters: fileDialogFiltersOf([savedFileType]),
   });
 
   if (canceled || !filePath) {
