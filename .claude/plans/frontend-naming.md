@@ -34,8 +34,8 @@ Scope:
   and an optional typing step (§7).
 
 The audit read every file outside `components/` (35 TypeScript, HTML and CSS files, about 2,000
-lines), plus every component call site of their exports. The bugs and oddities found along the way are in §11. They are **not**
-fixed here.
+lines), plus every component call site of their exports. The bugs and oddities found along the way are in §11. The renaming
+does **not** fix them; §11 gives a fix for each, to apply separately.
 
 The naming scheme (§1) is written into `GLOSSARY.md` (*Naming in the code → Frontend*) with this
 plan. The new concepts (§3) go into the glossary when the plan is applied, because they name
@@ -569,63 +569,208 @@ changes).
 
 ---
 
-## 11. Bugs and oddities (not fixed by this plan)
+## 11. Bugs and oddities, and how to fix them
+
+Found during the audit and not fixed by the renaming (it changes no behaviour). Rechecked on
+2026-12-13, after the whole plan (§4–§8) was applied: each item says whether it is **open** or
+**gone**, and gives the fix. Items 16–18 were found during this recheck. A fix that changes what the
+user sees is marked *(visible)*; the others are behaviour-neutral in normal use. The suggested
+commits are at the end (§11.5).
 
 ### 11.1 Correctness
 
-1. **`DataSourceHttpService.toDataSource` invents values.** For a `null` DTO it returns a fake
-   *internal* source with an empty short name (and logs an error). A missing `kind` becomes
-   `'INTERNAL'`, a missing `isEditable` becomes `true`, a missing `graphIri` is recomputed as
-   `urn:datasource:<shortName>`, which `CLAUDE.md` forbids (a renamed project keeps its internal graph).
-   The backend always sends these fields, so the fallbacks only hide a broken answer.
-   *Fix*: drop the fallbacks and type the DTO (§7).
-2. **`kind.toString().toUpperCase()`** in `toDataSource`. The backend sends `INTERNAL` / `EXTERNAL`
-   already (an enum), so the upper-casing is a leftover of the time it sent `"internal"`.
-3. **`ontologyNamespaceOfType` matches by bare prefix.** `typeIri.startsWith(ontologyNamespace)` with
-   catalog keys written without their trailing `#` / `/` would also match an IRI of another namespace
-   that starts with the same characters (`…/ontology` vs `…/ontologyExtension#X`). It returns the
-   **first** key that matches, not the longest. Harmless with today's seven ontologies.
-   *Fix*: compare `withoutTrailingSeparator(namespaceWithSeparatorOf(typeIri))` with the normalized key.
-4. **A failed project deletion hides the backend's reason.** `ProjectHttpService.deleteProject` has no
-   `catchError` (every other project call goes through `showErrorAndRethrow`), and the Projects page
-   shows a fixed `Failed to delete project : "<name>".` instead of the Problem Details `detail`.
-   *Fix*: show `backendErrorMessageOf(error, …)` in the page's snackbar.
-5. **`ProjectHttpService.updateProjectNameAndDescription` logs and rethrows** without the snackbar
-   the other calls show. The Projects page logs the error again (`"Update project failed:"` twice in
-   the console). Check which message the user sees.
-6. **`reloadActiveProject()` answers a `ProjectDto` with `name: null`** when no project is open. It
-   publishes `null` but returns the empty project, so a caller reading `.name` must test it.
+1. **Open. `DataSourceHttpService.toDataSource` invents values.** §7 typed the DTO, but the fallbacks
+   are still there. For a `null` DTO it returns a fake *internal* source with an empty short name
+   (and logs an error). A missing `dataSourceKind` becomes `'INTERNAL'`, a missing `graphIri` is
+   recomputed as `urn:datasource:<shortName>` (which `CLAUDE.md` forbids: a renamed project keeps
+   its internal graph), `isEditable !== false` turns a missing value into `true`. The backend
+   always sends `isEditable` (a `boolean`), but it sends `dataSourceKind: null` when the stored
+   `app:sourceType` is unknown (`DataSourceKind.fromStoredValue`) and `graphIri: null` when
+   `app:graph` is missing: the fallbacks turn a damaged descriptor into a fake internal source.
+   *Fix*:
+   - delete the `null` DTO branch (the backend never sends a `null` element in the list, and
+     `PUT` / `POST /internal` answer the DTO or an error);
+   - copy `dataSourceKind`, `graphIri` and `isEditable` as sent; type `dataSourceKind` and
+     `graphIri` as `… | null` in `DataSourceDto` and `DataSource`, and let the compiler show
+     the readers. Every reader compares `dataSourceKind === 'INTERNAL'`, so a source of unknown
+     kind is never taken as the internal one (the safe side);
+   - keep `displayName ?? shortName` (a display fallback for a source without `rdfs:label`) and
+     `importerOptions ?? {}`; write `??`, not `||`;
+   - in the backend, `readDataSourceDto` logs a warning when a descriptor has no kind or no graph.
+2. **Open. `.toString().toUpperCase()`** on the data source kind in `toDataSource`. The backend has
+   sent `INTERNAL` / `EXTERNAL` (an enum) for a long time; the upper-casing is a leftover from
+   the time it sent `"internal"`. *Fix*: removed together with item 1.
+3. **Open, and wider than first written. An IRI is placed in a namespace by bare prefix.**
+   `ontologyNamespaceOfType` (`shared/utils/ontology-catalog.ts`) does
+   `typeIri.startsWith(ontologyNamespace)` and returns the **first** catalog key that matches. The
+   keys are the namespace keys of `configuration.json`, some written without their trailing
+   separator (RiC-O is `https://www.ica.org/standards/RiC/ontology`). So an IRI of another
+   namespace starting with the same characters would match (`…/ontology` vs
+   `…/ontologyExtension#X`). The entity editor does the same 6 times
+   (`entity-editor-dialog.component.ts` lines 446, 457, 635, 690, 698, 978: types, predicates,
+   `RICO_NAME_PROPERTY_IRI`). Harmless with today's seven ontologies.
+   *Fix*:
+   - add `namespaceWithSeparatorOf(iri)` to `shared/utils/iri-names.ts`, as the backend's
+     `IriNames`;
+   - add `isIriInNamespace(iri, namespaceKey)`:
+     `withoutTrailingSeparator(namespaceWithSeparatorOf(iri)) === withoutTrailingSeparator(namespaceKey)`;
+   - use it in `ontologyNamespaceOfType` and at the 6 editor sites.
+
+   This is a strict comparison. Check that no configured ontology has terms in a sub-path of its
+   namespace (none of the seven does).
+4. **Open. A failed project deletion hides the backend's reason** *(visible)*.
+   `ProjectHttpService.deleteProject` has no `catchError`, unlike every other project call (they go
+   through `showErrorAndRethrow`). The Projects page shows a fixed
+   `Failed to delete project : "<name>".` instead of the Problem Details `detail` (e.g. the 409
+   when the project cannot be deleted).
+   *Fix*:
+   - add `catchError(httpError => this.showErrorAndRethrow(httpError, 'Error while deleting the project'))`
+     to `deleteProject`;
+   - in `projects-page`, drop the page's own error snackbar and keep only the state reset, as the
+     open and create handlers do. There must be one snackbar, not two.
+5. **Open. `updateProjectNameAndDescription` logs and rethrows without a snackbar** *(visible)*.
+   Its `catchError` only logs `"Update project failed:"`, and the Projects page logs the same text
+   again. The page then shows a fixed `Failed to update project : "<edited name>".`, so the user
+   never sees the reason (a name that already exists, an invalid name). *Fix*: as item 4. The
+   service's `catchError` becomes `showErrorAndRethrow(httpError, 'Error while updating the project')`,
+   and the page drops its `console.error` and its snackbar.
+6. **Open. `reloadActiveProject()` answers a `Project` with `name: null`** when no project is open
+   (`GET /projects/current` answers an empty `ProjectDto`). It publishes `null` to
+   `activeProject$` but returns the empty project, so a caller reading `.name` must test it.
+   *Fix*: type it `Observable<Project | null>` and `map` the empty project to `null` before the `tap`.
+   `openProject` and `createProject` then answer `Project | null`. No caller reads these results
+   today (the page and the nav bar only subscribe for the side effect), so the change is
+   compile-checked and neutral. Making the backend answer `204` when no project is open would be the
+   contract-level fix; it is not needed.
+16. **New. The line and column of a failed Turtle import are never shown** *(visible)*.
+    `projects-page` (`onRdfFileChosen` error handler, line 111) reads `err.error.lineNumber`,
+    `columnNumber` and `message`. `ApiExceptionHandler.toImportProblem` sends the Problem Details
+    extensions `line` and `column`, and the text in `detail`. So the test is always false, and the
+    page shows `detail` alone. *Fix*:
+    - read `err.error?.line` / `err.error?.column`, and show
+      `Line <line>, column <column>: <detail>` when `line` is present, else `detail`;
+    - first check that the parser's message in `detail` does not already contain the position
+      (RDF4J often appends `[line N]`). If it does, delete the dead branch instead.
 
 ### 11.2 Consistency
 
-7. **Tailwind is imported twice**: `src/tailwind.css` (`@import "tailwindcss"`) and the first line of
-   `src/styles.css`, both listed in `angular.json` `styles`. The generated CSS (preflight and utilities)
-   is in the bundle twice. *Fix*: remove `src/tailwind.css` from `angular.json` and delete it. Check the
-   order of the Material theme against the preflight in the browser.
-8. **Two copies of `localNameOfIri`** besides the shared one: a method in `entity-editor-dialog`
-   (line 402, throws on `null`) and one in `property-selector-dialog` (line 72, `split().pop()`). They
-   give the same result for non-null IRIs. *Fix*: use the shared function (behaviour-neutral for the
-   callers, which never pass `null`).
-9. **Four ways to turn an HTTP error into a message**: `backendErrorMessageOf` (detail → error →
-   message → HTTP client message → fallback), `MatchingHttpService.errorMessage` (detail → string body
-   → "The backend is not reachable." for status 0 → `status statusText`),
-   `DataSourceHttpService.toErrorWithBackendMessage` (detail, else `Error <status>: <message>`, logged)
-   and `ProjectHttpService.showErrorAndRethrow` ("Cannot reach the server." for status 0, else
-   `backendErrorMessageOf`). The same failure gives different texts on different pages. Unifying
-   them changes messages, so it is not part of this plan.
-10. **`SparqlHttpService.runSparqlSelect` logs every query** (`console.log("QUERY : ", …)`) and returns `any[]`.
-11. **`STANDARD_NAMESPACE_BY_PREFIX` is duplicated** in the frontend (`IMPLICIT_PREFIXES`) and the backend
-    (`RdfNamespaces`). The frontend copy must be kept in step by hand. A comment pointing to the backend
-    constant is the cheap fix.
-12. **`EntitySortColumn = 'label' | …`** (entity list) sorts on the wire field `label`. It changes with §6
-    if applied.
+7. **Open. Tailwind is imported twice**: `src/tailwind.css` (`@import "tailwindcss";`, its only line)
+   and the first import of `src/styles.css`, both listed in `angular.json` → `build` → `styles`
+   (the `test` target lists only `styles.css`). The generated CSS (preflight and utilities) is in the
+   bundle twice, which may account for part of the size the budget warning reports.
+   *Fix*:
+   - remove `"src/tailwind.css"` from the `build` styles and delete the file. `styles.css` then
+     comes right after the Material theme, as in the test target;
+   - compare `ng build`'s style bundle size before and after;
+   - check in the browser that Material components still look the same (Tailwind's preflight
+     loaded after the Material theme, as now).
+8. **Open. Two private copies of `localNameOfIri`** besides the shared one (`shared/utils/iri-names.ts`):
+   - a method in `entity-editor-dialog` (line 405, throws on `null`);
+   - one in `property-selector-dialog` (line 72, `split().pop()`, typed `string | any`).
+
+   For non-null IRIs, both give the same result as the shared function. *Fix*: import the shared
+   function and delete both methods. In the editor it is called as `this.localNameOfIri(…)` (5
+   sites); expose it with `readonly localNameOfIri = localNameOfIri` only if a template uses it
+   (none does today). Neutral: the callers never pass `null`.
+9. **Open (reduced). Several ways to turn an HTTP error into a message** *(visible)*. Since §5, two
+   of them are shared helpers in `shared/utils/backend-error-message.ts`:
+   - `backendErrorMessageOf(error, fallback)`: detail → `error` → `message` → the HTTP client's
+     message → fallback. Used by `ProjectHttpService`, `nl-query-dialog`, `sparql-editor`;
+   - `backendErrorMessageOrHttpStatusOf(error)`: detail → text body → "The backend is not
+     reachable." (status 0) → `status statusText`. Used by the matching pages and
+     `MatchingActionsService`.
+
+   Three more are still private:
+   - `DataSourceHttpService.toErrorWithBackendMessage` (detail, else `Error <status>: <message>`);
+   - `ProjectHttpService.showErrorAndRethrow` ("Cannot reach the server." for status 0, else
+     `backendErrorMessageOf`);
+   - the ad hoc `err.error?.detail ?? 'Import failed.'` in `projects-page` (restore a backup,
+     import Turtle).
+
+   The same failure gives different texts on different pages; for example "Http failure response
+   for …" (Angular's text) on the SPARQL page when the backend is down.
+   *Fix*: one function, `backendErrorMessageOf(error, fallbackMessage)`:
+   - Problem Details `detail`;
+   - else a non-empty text body;
+   - else "The backend is not reachable." for status 0;
+   - else the fallback followed by `(HTTP <status>)`.
+
+   Then:
+   - delete `backendErrorMessageOrHttpStatusOf`, whose callers pass a fallback ("The action
+     failed.", …);
+   - `showErrorAndRethrow` and `toErrorWithBackendMessage` call the function and keep only their
+     own side effect (the snackbar, the rethrown `Error`);
+   - `projects-page` calls it in the two import handlers.
+
+   `toErrorWithBackendMessage`'s callers branch on the `detail` text ("no path recorded"), so keep
+   the `detail` as the message there.
+10. **Open (half). `SparqlHttpService.runSparqlSelect` logs every query** (`console.log("QUERY : ", …)`).
+    The `any[]` result is gone (§7: `SparqlSelectResultRow[]`). *Fix*: delete the log line.
+    `runSparqlUpdate` logs nothing, and the query is already in the network tab.
+11. **Gone.** The frontend constant is now `STANDARD_NAMESPACE_BY_PREFIX` (`shared/utils/curies.ts`),
+    named like the backend's `RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX`, and its comment says to
+    keep both in step. A test comparing them would need the backend; not worth it for 8 prefixes.
+12. **Gone.** §6 renamed the wire field to `displayName`, and the entity list's sort column is
+    `'displayName'`.
+17. **New. `DataSourceDto.createdAt` is read by no client.** §8 removed `DataSource.createdAt`;
+    §7 then declared the backend shape, field included, in the frontend `DataSourceDto`. The backend
+    still reads `dcterms:created` of each descriptor for it. *Fix* (contract convention: "a field no
+    client reads is removed"):
+    - delete the field from the backend `DataSourceDto` and the line in `readDataSourceDto`;
+    - delete it from the frontend `DataSourceDto` model.
+
+    The triple stays in the store. The DTO is not stored on disk, so no `@JsonAlias` is needed.
+18. **New. `property-selector-dialog.localNameOfIri` is typed `string | any`.** It goes away with item 8.
 
 ### 11.3 Electron and packaging
 
-13. **The preload exposes `send` / `receive` with channels no one listens to**, and `getVersion` (§8).
-    They are harmless, but each exposed function widens the renderer's reach.
-14. **`selectFile` (the file viewer's chooser) has no filter**, unlike the save dialog, which now
-    takes a `SavedFileType`. A preview of an unsupported file is only detected after choosing it. This is a
-    possible improvement, not a bug.
-15. **The SSR scaffolding is unused** (§8). `provideClientHydration` is configured for a server
-    rendering that never happens.
+13. **Gone.** §8 removed `getVersion`, `send` and `receive` from the preload.
+14. **Open. The file viewer's chooser has no filter** (`chooseFilePath`, IPC `choose-file-path`,
+    `properties: ['openFile']` only). The save dialog has filters (`saveDialogFiltersOf(savedFileType)`).
+    A file the viewer cannot preview is only detected after choosing it. This is an improvement,
+    not a bug *(visible)*. *Fix*:
+    - give the bridge an optional parameter, `chooseFilePath(fileTypeFilters?: ChosenFileTypeFilter[])`
+      with `ChosenFileTypeFilter { name: string; extensions: string[] }` (Electron's `FileFilter`),
+      in `electron.d.ts`, the preload and the `choose-file-path` handler (`filters` when given);
+    - the file viewer passes one filter, "Previewable files", built from the extension lists of
+      `previewableFileKindOf` (move them to one constant so that both read the same list), plus
+      "All files" (`*`);
+    - `data-sources-page` (a plugin reading a file) passes nothing, as now.
+15. **Gone.** §8 deleted the SSR scaffolding and `provideClientHydration`.
+
+### 11.4 Summary
+
+| # | Status | Fix | Visible |
+|---|---|---|---|
+| 1, 2 | open | copy kind / graph / editable as sent, drop the fake source | no (only on a damaged descriptor) |
+| 3 | open | `isIriInNamespace`, 7 sites | no |
+| 4, 5 | open | `showErrorAndRethrow` in the service, one snackbar | yes: the backend's reason |
+| 6 | open | `Observable<Project \| null>` | no |
+| 7 | open | drop `src/tailwind.css` | no (smaller CSS) |
+| 8, 18 | open | shared `localNameOfIri` | no |
+| 9 | open, reduced | one `backendErrorMessageOf` | yes: same text everywhere |
+| 10 | half | delete the log | no |
+| 11, 12, 13, 15 | gone | — | — |
+| 14 | open (improvement) | file filters for the chooser | yes |
+| 16 | new | read `line` / `column` | yes |
+| 17 | new | remove `DataSourceDto.createdAt` in both tiers | no |
+
+### 11.5 Suggested commits
+
+One branch, `frontend-fixes`, after `frontend-naming` is merged, one commit per line:
+
+1. neutral cleanups: items 2 and 1 (data source mapping, plus the backend warning), 6, 8 and 18, 10;
+2. item 3 (namespace comparison);
+3. item 7 (Tailwind), with the bundle size in the commit message;
+4. item 17 (both tiers);
+5. *(visible)* items 4, 5, 16 (Projects page error messages);
+6. *(visible)* item 9 (one error message function);
+7. *(visible, optional)* item 14 (file chooser filters, Electron and frontend).
+
+To check, besides `ng build`, `ng test` and the backend tests (needed for 1 and 4):
+- with the backend stopped: a call from each page (Projects, Datasources, SPARQL, Data
+  matching) shows "The backend is not reachable.";
+- deleting the open project, and renaming a project to an existing name, show the backend's
+  `detail`;
+- importing a broken Turtle file shows its line;
+- the look of the Material components after item 7.
