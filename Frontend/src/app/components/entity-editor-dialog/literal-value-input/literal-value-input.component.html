@@ -1,0 +1,126 @@
+<!-- Display mode: the text, then the datatype chip (read-only), red when the value does not fit -->
+<div *ngIf="!isEditing" class="flex items-center gap-1.5 flex-1 min-w-0">
+  <span class="text-sm text-gray-900 truncate min-w-0" [title]="value">{{ value }}</span>
+  <span
+    *ngIf="chipLabel || displayWarning"
+    class="shrink-0 text-[11px] leading-4 px-1.5 rounded border"
+    [ngClass]="displayWarning ? 'bg-red-50 text-red-700 border-red-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'"
+    [matTooltip]="displayWarning ?? chipTooltip"
+  >{{ displayWarning ? '⚠ ' : '' }}{{ chipLabel || 'text' }}</span>
+</div>
+
+<!-- Edit mode: the input that fits the datatype, the datatype chip (a menu, unless the ontology fixes it), the message -->
+<div *ngIf="isEditing" class="flex flex-col flex-1 min-w-0 gap-1">
+  <div class="flex items-center gap-1 min-w-0">
+
+    <select
+      *ngIf="choice.inputKind === 'boolean'; else textInput"
+      class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white"
+      [ngClass]="problem ? 'border-red-400' : 'border-gray-200'"
+      [value]="value ?? ''"
+      (change)="onTextTyped($any($event.target).value)"
+      (keydown.enter)="finishEditing()"
+      (keydown.escape)="editingCancelled.emit()"
+    >
+      <option value="" disabled>Choose…</option>
+      <option value="true">true (yes)</option>
+      <option value="false">false (no)</option>
+    </select>
+
+    <ng-template #textInput>
+      <input
+        type="text"
+        class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white"
+        [ngClass]="problem ? 'border-red-400' : 'border-gray-200'"
+        [value]="value ?? ''"
+        (input)="onTextTyped($any($event.target).value)"
+        (keydown.enter)="finishEditing()"
+        (keydown.escape)="editingCancelled.emit()"
+        [attr.inputmode]="choice.id === 'integer' ? 'numeric' : choice.id === 'decimal' ? 'decimal' : null"
+        [placeholder]="choice.id === 'text' || choice.id === 'languageText' ? 'Enter a value' : 'e.g. ' + choice.example"
+        [attr.aria-invalid]="!!problem"
+      />
+    </ng-template>
+
+    <!-- the language tag of a language string -->
+    <input
+      *ngIf="choice.id === 'languageText'"
+      type="text"
+      class="w-16 shrink-0 text-sm px-2 py-1 border rounded bg-white"
+      [ngClass]="problem ? 'border-red-400' : 'border-gray-200'"
+      [value]="languageTag ?? ''"
+      (input)="onLanguageTagTyped($any($event.target).value)"
+      (keydown.enter)="finishEditing()"
+      (keydown.escape)="editingCancelled.emit()"
+      placeholder="fr"
+      matTooltip="Language tag (BCP 47): fr, en, fr-CA…"
+      aria-label="Language tag"
+    />
+
+    <!-- the datatype IRI of "Other datatype…" -->
+    <input
+      *ngIf="choice.id === 'other'"
+      type="text"
+      class="w-40 shrink-0 text-sm px-2 py-1 border rounded bg-white font-mono"
+      [ngClass]="problem ? 'border-red-400' : 'border-gray-200'"
+      [value]="otherDatatypeText"
+      (input)="onOtherDatatypeTyped($any($event.target).value)"
+      (keydown.enter)="finishEditing()"
+      (keydown.escape)="editingCancelled.emit()"
+      placeholder="xsd:gYear or an IRI"
+      aria-label="Datatype IRI or CURIE"
+    />
+
+    <!-- the browser's calendar, on a hidden input (Chromium: Electron) -->
+    <ng-container *ngIf="choice.inputKind === 'date' || choice.inputKind === 'dateTime'">
+      <input
+        #calendarInput
+        [type]="choice.inputKind === 'dateTime' ? 'datetime-local' : 'date'"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        (change)="onCalendarDayChosen(calendarInput.value)"
+      />
+      <button
+        type="button"
+        class="icon-action-button text-gray-600 shrink-0"
+        (click)="openCalendar(calendarInput)"
+        matTooltip="Choose in a calendar"
+        aria-label="Choose in a calendar"
+      >📅</button>
+    </ng-container>
+
+    <!-- the datatype chip: a native list of datatypes laid over it (no menu library), or read-only when the ontology fixes the datatype -->
+    <span
+      *ngIf="!isDatatypeFixed"
+      class="relative shrink-0 text-[11px] leading-4 px-1.5 py-0.5 rounded border focus-within:ring-2 focus-within:ring-blue-400"
+      [ngClass]="chipLabel ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-white text-gray-400 border-dashed border-gray-300'"
+      [matTooltip]="chipTooltip"
+    >
+      {{ choice.id === 'other' && !chipLabel ? 'other' : (chipLabel || 'abc') }} ▾
+      <select
+        class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        [value]="choice.id"
+        (change)="chooseDatatype($any($event.target).value)"
+        aria-label="Datatype of the value"
+      >
+        <option *ngFor="let literalDatatypeChoice of literalDatatypeChoices" [value]="literalDatatypeChoice.id">
+          {{ literalDatatypeChoice.label }} — {{ literalDatatypeChoice.example }}
+        </option>
+      </select>
+    </span>
+    <span
+      *ngIf="isDatatypeFixed && (chipLabel || choice.id !== 'text')"
+      class="shrink-0 text-[11px] leading-4 px-1.5 py-0.5 rounded border bg-gray-50 text-gray-600 border-gray-200"
+      [matTooltip]="chipTooltip"
+    >{{ chipLabel || choice.label }}</span>
+  </div>
+
+  <!-- why the value cannot be saved, and the ways out (the value is never cleared) -->
+  <div *ngIf="problem" class="flex flex-wrap items-center gap-x-2 text-xs text-red-700" role="alert">
+    <span>{{ problem }}</span>
+    <button *ngIf="correctedValue" type="button" class="underline text-blue-700" (click)="useCorrectedValue()">Use “{{ correctedValue }}”</button>
+    <button *ngIf="canBeAnEdtfDate" type="button" class="underline text-blue-700" (click)="useEdtf()">Use an EDTF date</button>
+    <button *ngIf="!isDatatypeFixed && choice.id !== 'text'" type="button" class="underline text-blue-700" (click)="keepAsText()">Keep as text</button>
+  </div>
+</div>

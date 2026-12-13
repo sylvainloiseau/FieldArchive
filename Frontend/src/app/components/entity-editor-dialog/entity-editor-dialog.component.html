@@ -231,23 +231,19 @@
       >×</button>
     </div>
 
-    <!-- Literal value -->
-    <div *ngIf="property.valueKind !== 'IRI'" class="group flex items-center gap-2 min-w-0">
-      <span
-        *ngIf="!propertyValue.isBeingEdited"
-        class="text-sm text-gray-900 truncate flex-1 min-w-0"
-        [title]="propertyValue.value"
-      >{{ propertyValue.value }}</span>
-
-      <input
-        *ngIf="propertyValue.isBeingEdited"
-        type="text"
-        [(ngModel)]="propertyValue.value"
-        (keydown.enter)="finishLiteralValueEditingAndSave(propertyValue, property)"
-        (keydown.escape)="propertyValue.isBeingEdited = false"
-        class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white border-gray-200"
-        placeholder="Enter a value"
-      />
+    <!-- Literal value: its text and datatype chip, or in edit mode the input of its datatype (literal-value-input) -->
+    <div *ngIf="property.valueKind !== 'IRI'" class="group flex items-start gap-2 min-w-0">
+      <app-literal-value-input
+        class="flex flex-1 min-w-0"
+        [value]="propertyValue.value"
+        [datatypeIri]="propertyValue.datatype"
+        [languageTag]="propertyValue.languageTag"
+        [fixedDatatypeIri]="fixedDatatypeIriOf(property)"
+        [isEditing]="!!propertyValue.isBeingEdited"
+        (literalChange)="applyLiteralChange(propertyValue, $event)"
+        (editingFinished)="finishLiteralValueEditingAndSave(propertyValue, property)"
+        (editingCancelled)="propertyValue.isBeingEdited = false"
+      ></app-literal-value-input>
 
       <button
         *ngIf="looksLikeLocalFilePath(propertyValue.value)"
@@ -264,7 +260,8 @@
           class="icon-action-button"
           [ngClass]="propertyValue.isBeingEdited ? 'text-emerald-700' : 'text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100'"
           (click)="toggleLiteralValueEditing(propertyValue, property)"
-          [matTooltip]="propertyValue.isBeingEdited ? 'Save' : 'Edit'"
+          [disabled]="propertyValue.isBeingEdited && !!literalProblemOf(propertyValue)"
+          [matTooltip]="propertyValue.isBeingEdited ? (literalProblemOf(propertyValue) ?? 'Save') : 'Edit'"
           [attr.aria-label]="propertyValue.isBeingEdited ? 'Confirm' : 'Edit'"
         >{{ propertyValue.isBeingEdited ? '✓' : '✎' }}</button>
         <button

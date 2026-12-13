@@ -25,6 +25,11 @@ import { TypeChip } from '../../models/type-chip.model';
 import { EntityProperty } from '../../models/entity.model';
 import { EntitySummary } from '../../models/entity-summary.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
+import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
+import {
+  RDFS_LITERAL_IRI, RDF_LANG_STRING_IRI, datatypeIriOfChoice, isLiteralDatatypeChoiceId, isUntypedDatatypeIri, problemOfLiteralValue
+} from '../../shared/utils/literal-datatypes';
+import { LiteralChange, LiteralValueInputComponent } from './literal-value-input/literal-value-input.component';
 import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
@@ -68,6 +73,7 @@ interface OntologyTabContent {
   standalone: true,
   imports: [
     CommonModule,
+    LiteralValueInputComponent,
     FormsModule,
     MatTabsModule,
     MatDialogModule,
@@ -138,6 +144,65 @@ export class EntityEditorDialogComponent implements OnInit {
     } else {
       literalValue.isBeingEdited = true;
     }
+  }
+
+  // ── Literal datatypes ────────────────────────────────────────────────────────
+
+  /** Applies what the literal input sends (the text, the datatype, the language tag) to the value. */
+  applyLiteralChange(literalValue: any, literalChange: LiteralChange): void {
+    literalValue.value = literalChange.value;
+    literalValue.datatype = literalChange.datatypeIri;
+    literalValue.languageTag = literalChange.languageTag;
+  }
+
+  /** Why a literal value cannot be saved as it is (its Save button is then disabled); null when it can. */
+  literalProblemOf(literalValue: any): string | null {
+    return problemOfLiteralValue(literalValue?.value, literalValue?.datatype, literalValue?.languageTag);
+  }
+
+  /**
+   * The datatype that the property's range requires, or null when the range leaves it free (rdfs:Literal, or no
+   * datatype known). xsd:string and rdf:langString are fixed too: plain text, a language string.
+   */
+  fixedDatatypeIriOf(property: any, propertyDefinition?: any): string | null {
+    const rangeDatatypeIri = (propertyDefinition ?? property?.propertyDefinition)?.datatypeIri ?? property?.datatypeIri ?? null;
+    return !rangeDatatypeIri || rangeDatatypeIri === RDFS_LITERAL_IRI ? null : rangeDatatypeIri;
+  }
+
+  /**
+   * The datatype of a new literal value of a property: the one the ontology requires; else the datatype of the
+   * property's other values; else the datatype hint of configuration.json (e.g. a date); else none.
+   */
+  private datatypeOfNewLiteralValue(property: any, propertyDefinition?: any): string | null {
+    const fixedDatatypeIri = this.fixedDatatypeIriOf(property, propertyDefinition);
+    if (fixedDatatypeIri) return isUntypedDatatypeIri(fixedDatatypeIri) || fixedDatatypeIri === RDF_LANG_STRING_IRI ? null : fixedDatatypeIri;
+    const siblingDatatypeIri = (property?.values ?? [])
+      .map((value: any) => value?.datatype)
+      .find((datatypeIri: string | null) => !isUntypedDatatypeIri(datatypeIri) && datatypeIri !== RDF_LANG_STRING_IRI);
+    if (siblingDatatypeIri) return siblingDatatypeIri;
+    const hintedDatatypeChoiceId = this.hintedDatatypeChoiceIdOf(property?.predicateIri);
+    return hintedDatatypeChoiceId ? datatypeIriOfChoice(hintedDatatypeChoiceId, '') : null;
+  }
+
+  /** The datatype hint of configuration.json for a property (by its namespace and local name), if any. */
+  private hintedDatatypeChoiceIdOf(predicateIri: string | null | undefined) {
+    if (!predicateIri) return null;
+    const ontologyNamespace = ontologyNamespaceOfType(predicateIri, this.ontologyCatalog);
+    const hintedChoice = ontologyNamespace
+      ? this.ontologyCatalog?.[ontologyNamespace]?.datatypeChoiceByPropertyLocalName?.[localNameOfIri(predicateIri)]
+      : null;
+    return isLiteralDatatypeChoiceId(hintedChoice) ? hintedChoice : null;
+  }
+
+  /**
+   * The value as sent to the backend: a language string has its tag and no datatype; a typed literal is trimmed
+   * (XSD ignores the spaces around it); a plain literal has no datatype (never rdfs:Literal).
+   */
+  private literalPartsToSave(valueKind: string, value: any): { value: string; datatype: string | null; languageTag: string | null } {
+    if (valueKind !== 'LITERAL') return { value: value.value, datatype: value.datatype ?? null, languageTag: value.languageTag ?? null };
+    if (value.languageTag) return { value: value.value, datatype: null, languageTag: String(value.languageTag).trim() };
+    if (isUntypedDatatypeIri(value.datatype) || value.datatype === RDF_LANG_STRING_IRI) return { value: value.value, datatype: null, languageTag: null };
+    return { value: String(value.value).trim(), datatype: value.datatype, languageTag: null };
   }
 
   private isBlankValue(value: any): boolean {
@@ -230,7 +295,7 @@ export class EntityEditorDialogComponent implements OnInit {
   }
 
   addEmptyLiteralValue(literalProperty: any) {
-    literalProperty.values.push({valueKind : 'LITERAL', languageTag : null, value : '', dataSourceKind : 'INTERNAL', isBeingEdited: true, datatype : "http://www.w3.org/2001/XMLSchema#string"});
+    literalProperty.values.push({valueKind : 'LITERAL', languageTag : null, value : '', dataSourceKind : 'INTERNAL', isBeingEdited: true, datatype : this.datatypeOfNewLiteralValue(literalProperty)});
     // An empty main property row is a placeholder built by buildMainPropertyRowsOfDisplayedEntity(), absent
     // from displayedEntity.properties: adopt it, otherwise saveDisplayedEntityToInternalSource() (which
     // serializes displayedEntity.properties) never saves the value typed in it. Same as addLinkedEntityValue().
@@ -701,7 +766,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
           predicateLocalName: localNameOfIri(this.RICO_NAME_PROPERTY_IRI),
           values: [{
             value: null, // not saved until the user types a name (saveDisplayedEntityToInternalSource drops null values)
-            datatype: ricoNamePropertyDefinition.datatypeIri ?? 'http://www.w3.org/2001/XMLSchema#string',
+            datatype: this.datatypeOfNewLiteralValue({ predicateIri: this.RICO_NAME_PROPERTY_IRI, values: [] }, ricoNamePropertyDefinition),
             languageTag: null,
             linkedEntityName: '',
             dataSourceKind: 'INTERNAL',
@@ -888,11 +953,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       const internalValuesToSave = (entityProperty.values || [])
         .filter((value: any) => value && value.value != null && value.dataSourceKind != 'EXTERNAL')
         .filter((value: any) => entityProperty.valueKind !== 'LITERAL' || String(value.value).trim() !== '') // no empty literals
-        .map((value: any) => ({
-          value: value.value,
-          datatype: value.datatype ?? null,
-          languageTag: value.languageTag ?? null
-        }));
+        .map((value: any) => this.literalPartsToSave(entityProperty.valueKind, value));
       const alreadyCollectedProperty = internalValuesByPredicateIri.get(entityProperty.predicateIri);
       if (alreadyCollectedProperty) {
         for (const valueToSave of internalValuesToSave) {
@@ -921,7 +982,8 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       },
       error: (err) => {
         console.error('Edit failed:', err);
-        this.showSnackbarMessage(`Could not update ${this.displayedEntityName}.`);
+        // the backend says why (e.g. a value that does not fit its datatype)
+        this.showSnackbarMessage(backendErrorMessageOf(err, `Could not update ${this.displayedEntityName}.`));
       }
     });
   }
@@ -1030,7 +1092,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       if (!existingPropertyOfEntity.values || existingPropertyOfEntity.values.length === 0) {
         existingPropertyOfEntity.values = [{
           value: null,
-          datatype: chosenPropertyDefinition.datatypeIri ?? null,
+          datatype: propertyKind === 'LITERAL' ? this.datatypeOfNewLiteralValue(existingPropertyOfEntity ?? { predicateIri, values: [] }, chosenPropertyDefinition) : null,
           languageTag: null,
           linkedEntityName: '',
           dataSourceKind: 'INTERNAL',
@@ -1039,7 +1101,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
       } else {
         existingPropertyOfEntity.values.push({
           value: null,
-          datatype: chosenPropertyDefinition.datatypeIri ?? null,
+          datatype: propertyKind === 'LITERAL' ? this.datatypeOfNewLiteralValue(existingPropertyOfEntity ?? { predicateIri, values: [] }, chosenPropertyDefinition) : null,
           languageTag: null,
           linkedEntityName: '',
           dataSourceKind: 'INTERNAL',
@@ -1062,7 +1124,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         rangeLocalNameOrNames : singleRangeLocalName,
         values: [{
           value: null,
-          datatype: chosenPropertyDefinition.datatypeIri ?? null,
+          datatype: propertyKind === 'LITERAL' ? this.datatypeOfNewLiteralValue(existingPropertyOfEntity ?? { predicateIri, values: [] }, chosenPropertyDefinition) : null,
           languageTag: null,
           linkedEntityName: '',
           dataSourceKind: 'INTERNAL',
