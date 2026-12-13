@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { STANDARD_NAMESPACE_BY_PREFIX, expandCurie } from '../../../shared/utils/curies';
@@ -46,6 +46,13 @@ export class LiteralValueInputComponent implements OnChanges {
   readonly literalDatatypeChoices = LITERAL_DATATYPE_CHOICES;
   /** "Other datatype…" chosen, before a datatype is typed in. */
   isOtherDatatypeBeingTyped = false;
+  /** The datatype as typed in the "Other datatype…" field (a CURIE stays a CURIE while it is typed); null when not typed. */
+  otherDatatypeTypedText: string | null = null;
+
+  /** The fields that take the keyboard after a datatype is chosen (the list laid over the chip keeps it otherwise). */
+  @ViewChild('valueField') valueField?: ElementRef<HTMLInputElement | HTMLSelectElement>;
+  @ViewChild('languageTagField') languageTagField?: ElementRef<HTMLInputElement>;
+  @ViewChild('otherDatatypeField') otherDatatypeField?: ElementRef<HTMLInputElement>;
 
   ngOnChanges(changes: SimpleChanges): void {
     // editing a value of a property whose datatype is fixed gives it that datatype (an imported untyped value)
@@ -53,7 +60,10 @@ export class LiteralValueInputComponent implements OnChanges {
         && !(isUntypedDatatypeIri(this.datatypeIri) && isUntypedDatatypeIri(this.fixedDatatypeIri))) {
       this.sendChange(this.value ?? '', this.datatypeOfFixedRange(), this.fixedDatatypeIri === RDF_LANG_STRING_IRI ? (this.languageTag ?? '') : null);
     }
-    if (changes['isEditing'] && !this.isEditing) this.isOtherDatatypeBeingTyped = false;
+    if (changes['isEditing'] && !this.isEditing) {
+      this.isOtherDatatypeBeingTyped = false;
+      this.otherDatatypeTypedText = null;
+    }
   }
 
   get isDatatypeFixed(): boolean {
@@ -133,18 +143,34 @@ export class LiteralValueInputComponent implements OnChanges {
   }
 
   onOtherDatatypeTyped(iriOrCurie: string): void {
+    this.otherDatatypeTypedText = iriOrCurie;
     const datatypeIri = iriOrCurie.trim() ? expandCurie(iriOrCurie, STANDARD_NAMESPACE_BY_PREFIX) : null;
     this.sendChange(this.value ?? '', datatypeIri, null);
   }
 
   chooseDatatype(choiceId: LiteralDatatypeChoiceId): void {
     this.isOtherDatatypeBeingTyped = choiceId === 'other';
+    this.otherDatatypeTypedText = null;
     const value = this.value ?? '';
     if (choiceId === 'languageText') {
       this.sendChange(value, RDF_LANG_STRING_IRI, this.languageTag ?? '');
-      return;
+    } else {
+      this.sendChange(value, datatypeIriOfChoice(choiceId, value), null);
     }
-    this.sendChange(value, datatypeIriOfChoice(choiceId, value), null);
+    this.focusFieldAfterDatatypeChoice(choiceId);
+  }
+
+  /**
+   * Gives the keyboard to what the user types next: the datatype field of "Other datatype…", the tag of "Text in a
+   * language…", else the value. Without it the keyboard stays on the list laid over the chip, and what is typed goes
+   * nowhere. After the next rendering, since the field of the choice may only appear then.
+   */
+  private focusFieldAfterDatatypeChoice(choiceId: LiteralDatatypeChoiceId): void {
+    setTimeout(() => {
+      const fieldToFocus = choiceId === 'other' ? this.otherDatatypeField
+        : choiceId === 'languageText' ? this.languageTagField : this.valueField;
+      fieldToFocus?.nativeElement.focus();
+    });
   }
 
   keepAsText(): void {

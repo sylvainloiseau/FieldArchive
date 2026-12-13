@@ -127,4 +127,24 @@ describe('LiteralValueInputComponent', () => {
     const booleanSelect = (fixture.nativeElement as HTMLElement).querySelector('select:not([aria-label])') as HTMLSelectElement;
     expect(booleanSelect.value).toBe('false');
   });
+  it('gives the keyboard to the field of the datatype chosen, and keeps a CURIE as typed', async () => {
+    render('1950', null);
+    chooseInDatatypeList('other');
+    await new Promise(resolve => setTimeout(resolve));
+    const otherDatatypeField = (fixture.nativeElement as HTMLElement).querySelector('input[aria-label="Datatype IRI or CURIE"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(otherDatatypeField);
+    otherDatatypeField.value = 'foaf:age';
+    otherDatatypeField.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(sentChanges.at(-1)!.datatypeIri).toBe('http://xmlns.com/foaf/0.1/age');
+    expect(otherDatatypeField.value).toBe('foaf:age');
+
+    chooseInDatatypeList('languageText');
+    await new Promise(resolve => setTimeout(resolve));
+    expect(document.activeElement).toBe((fixture.nativeElement as HTMLElement).querySelector('input[aria-label="Language tag"]'));
+
+    chooseInDatatypeList('integer');
+    await new Promise(resolve => setTimeout(resolve));
+    expect((document.activeElement as HTMLInputElement).value).toBe('1950');
+  });
 });
