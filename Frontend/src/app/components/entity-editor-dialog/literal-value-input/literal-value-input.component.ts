@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { STANDARD_NAMESPACE_BY_PREFIX, expandCurie } from '../../../shared/utils/curies';
 import {
-  LITERAL_DATATYPE_CHOICES, LiteralDatatypeChoice, LiteralDatatypeChoiceId, RDF_LANG_STRING_IRI, EDTF_DATATYPE_IRI,
+  LITERAL_DATATYPE_CHOICES, LiteralDatatypeChoice, calendarStartValueOf, LiteralDatatypeChoiceId, RDF_LANG_STRING_IRI, EDTF_DATATYPE_IRI,
   compactDatatypeIri, correctedLexicalFormOf, datatypeChipLabelOf, datatypeIriOfChoice, isUntypedDatatypeIri, isValidEdtf,
   literalDatatypeChoiceById, literalDatatypeChoiceIdOf, problemOfLexicalForm, problemOfLiteralValue
 } from '../../../shared/utils/literal-datatypes';
@@ -165,12 +165,12 @@ export class LiteralValueInputComponent implements OnChanges {
     if (this.problem === null) this.editingFinished.emit();
   }
 
-  /** Opens the browser's own calendar (Chromium, hence Electron) on a hidden date input: it gives yyyy-mm-dd, no time zone. */
+  /**
+   * Opens the browser's own calendar (Chromium, hence Electron) on a hidden date input: it gives yyyy-mm-dd, no time
+   * zone. It opens on the year, month or day already typed when it is a valid date, else on the current month.
+   */
   openCalendar(calendarInput: HTMLInputElement): void {
-    const currentValue = (this.value ?? '').trim();
-    calendarInput.value = this.choice.inputKind === 'dateTime'
-      ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(currentValue) ? currentValue.substring(0, 16) : '')
-      : (/^\d{4}-\d{2}-\d{2}$/.test(currentValue) ? currentValue : '');
+    calendarInput.value = calendarStartValueOf(this.value, this.choice.inputKind === 'dateTime' ? 'dateTime' : 'date');
     calendarInput.showPicker();
   }
 

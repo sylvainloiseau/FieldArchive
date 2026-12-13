@@ -193,6 +193,26 @@ export function problemOfLiteralValue(lexicalForm: string | null | undefined, da
   return problemOfLexicalForm(lexicalForm, datatypeIri);
 }
 
+/**
+ * The value to give the browser's calendar so that it opens on what is already typed, when it is a valid date:
+ * 1950 → 1950-01-01 (January 1950), 1950-03 → 1950-03-01, 1950-03-08 → itself; for a date-time calendar
+ * (`datetime-local`), the same at midnight, or the date-time without its seconds. "" (the current month) for
+ * anything else, a year outside 0001-9999 included (the browser's calendar cannot show it).
+ */
+export function calendarStartValueOf(lexicalForm: string | null | undefined, calendarKind: 'date' | 'dateTime'): string {
+  const trimmedForm = (lexicalForm ?? '').trim();
+  const dateTimeMatch = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(trimmedForm);
+  if (dateTimeMatch && problemOfLexicalForm(trimmedForm, XSD_NAMESPACE + 'dateTime') === null) {
+    return calendarKind === 'dateTime' ? `${dateTimeMatch[1]}T${dateTimeMatch[2]}` : dateTimeMatch[1];
+  }
+  const dateDatatypeIri = dateDatatypeIriOfLexicalForm(trimmedForm);
+  // exactly four digits: a longer year (12345, valid xsd:gYear) is beyond the browser's calendar
+  const dayMatch = /^(\d{4})(?!\d)(?:-(\d{2}))?(?:-(\d{2}))?/.exec(trimmedForm);
+  if (!dateDatatypeIri || !dayMatch || dayMatch[1] === '0000') return '';
+  const day = `${dayMatch[1]}-${dayMatch[2] ?? '01'}-${dayMatch[3] ?? '01'}`;
+  return calendarKind === 'dateTime' ? `${day}T00:00` : day;
+}
+
 /** A BCP 47 language tag, as RDF accepts it (fr, en-GB, fr-CA). */
 export function isValidLanguageTag(languageTag: string | null | undefined): boolean {
   return !!languageTag && /^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/.test(languageTag);

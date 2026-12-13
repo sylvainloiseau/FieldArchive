@@ -1,5 +1,5 @@
 import {
-  correctedLexicalFormOf, datatypeChipLabelOf, datatypeIriOfChoice, dateDatatypeIriOfLexicalForm, EDTF_DATATYPE_IRI,
+  calendarStartValueOf, correctedLexicalFormOf, datatypeChipLabelOf, datatypeIriOfChoice, dateDatatypeIriOfLexicalForm, EDTF_DATATYPE_IRI,
   isUntypedDatatypeIri, isValidEdtf, isValidLanguageTag, literalDatatypeChoiceIdOf, problemOfLexicalForm, XSD_NAMESPACE
 } from './literal-datatypes';
 
@@ -66,5 +66,16 @@ describe('literal-datatypes', () => {
     expect(datatypeChipLabelOf(XSD_NAMESPACE + 'string')).toBe('');
     expect(isValidLanguageTag('fr-CA')).toBeTrue();
     expect(isValidLanguageTag('f r')).toBeFalse();
+  });
+  it('opens the calendar on the year, month or day already typed', () => {
+    expect(calendarStartValueOf('1950', 'date')).toBe('1950-01-01');
+    expect(calendarStartValueOf('1950-03', 'date')).toBe('1950-03-01');
+    expect(calendarStartValueOf(' 1950-03-08 ', 'date')).toBe('1950-03-08');
+    expect(calendarStartValueOf('1950-03-08T10:30:00', 'date')).toBe('1950-03-08');
+    expect(calendarStartValueOf('1950-03-08T10:30:00', 'dateTime')).toBe('1950-03-08T10:30');
+    expect(calendarStartValueOf('1950-03', 'dateTime')).toBe('1950-03-01T00:00');
+    for (const notADate of ['', 'xxx', '1950-13', '1950-02-30', '1948~', '-0500', '12345', '0000']) {
+      expect(calendarStartValueOf(notADate, 'date')).withContext(notADate).toBe('');
+    }
   });
 });
