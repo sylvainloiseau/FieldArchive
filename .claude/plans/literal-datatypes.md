@@ -1,10 +1,22 @@
 # Literal datatypes in the entity editor (dates, numbers, language tags)
 
-Status: decided (2026-12-13), being applied on branch `literal-datatypes`.
+Status: decided (2026-12-13), applied on branch `literal-datatypes` (2026-12-13).
 Decisions: EDTF dates are offered; "Other datatype…" is offered; the datatype hints are in
 `configuration.json` (all projects). EDTF datatype IRI: `http://id.loc.gov/datatypes/edtf/EDTF` (the Library of
 Congress EDTFScheme, which also declares `EDTF-level0/1/2`); the older `http://id.loc.gov/datatypes/edtf` is read
 as EDTF too.
+Deviations from the plan below:
+- the datatype list is a native `select` laid over the chip, not Material's `mat-menu` (23 kB less);
+- the calendar is the browser's own (`<input type="date">` / `datetime-local` and `showPicker()`, Chromium in
+  Electron), not `MatDatepicker`: it gives `yyyy-mm-dd` directly, so there is no date adapter and no time-zone
+  shift;
+- a new value takes the fixed datatype **first**, then its siblings', then the hint (a sibling imported without
+  the fixed datatype must not win);
+- a language string being typed keeps `rdf:langString` until its tag is valid; Save is blocked until then;
+- phase 2 item 10 (counting the non-conforming values per property) is not done; it belongs to the future SHACL
+  verification;
+- not tried in the running app (the frontend calls port 8080, held by the installed app during the work): checked
+  with the backend tests and the Karma specs of `literal-datatypes` and `literal-value-input`.
 
 The request: RiC-O gives almost no literal datatypes. Of its 54 datatype properties, 53 have the range
 `rdfs:Literal` and one (`rico:quantity`) has `xsd:decimal`. So a date is entered as a plain string. The user's

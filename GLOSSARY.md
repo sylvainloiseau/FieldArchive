@@ -248,6 +248,10 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **hiddenPropertyLocalNames** (formerly *removeProperty*) — the properties (by local name) never offered in the
   *PropertySelectorDialog*, typically inverse properties that duplicate another one (e.g.
   `rico:isCreatorOf`, inverse of `rico:hasCreator`).
+- **datatypeHints** (code: `datatypeChoiceByPropertyLocalName`) — per property (by local name), the
+  *datatype choice* offered first for its new values when its range leaves the datatype free (`rdfs:Literal`):
+  the RiC-O date properties (`birthDate`, `beginningDate`, `date`…) get *Date*, `normalizedDateValue` gets
+  *EDTF date*. A hint, not a constraint: the value's datatype can still be changed. Applies to every project.
 - **contextProperty** — the description of RiC-O relation classes (e.g. a participation
   with a role) meant to be offered as a single property; declared in the file but not used
   by the application yet.
@@ -280,6 +284,25 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   entities, and the modification date of the internal data source and of the project. An
   entity is *created* when it first gets statements in the internal graph, typed or not. Every
   date the application writes is an `xsd:dateTime` in UTC (`InternalDataBookkeeping.nowLiteral()`).
+- **Literal datatype** (code: `core/LiteralDatatypes`, `shared/utils/literal-datatypes.ts`) — the datatype
+  of one literal value (`"1948"^^xsd:gYear`), or its language tag (`"Paris"@fr`); none for plain text. In
+  RDF it belongs to each value, not to the property: RiC-O gives almost every datatype property the range
+  `rdfs:Literal`, which accepts any. `rdfs:Literal` is a class, never written as a datatype; `xsd:string` is
+  plain text. The backend refuses a value whose lexical form does not fit its datatype (the XSD built-ins and
+  EDTF).
+- **Datatype choice** (code: `LiteralDatatypeChoiceId`) — an entry of the datatype list of a literal value in
+  the entity editor (its *datatype chip*): Text, Text in a language, Date, EDTF date, Date and time, Whole
+  number, Decimal number, Yes / no, Web address, Other datatype. Also the values of the *datatypeHints*.
+- **Datatype chip** — the small label after a literal value giving its datatype ("year", "date", "EDTF",
+  "integer", the language tag). In edit mode it opens the list of *datatype choices*, unless the property's
+  range fixes the datatype (*fixed datatype*: the chip is read-only and the datatype is applied when the value
+  is edited). Red with ⚠ when the value does not fit its datatype or lacks the fixed one.
+- **Automatic date precision** — the *Date* choice writes `xsd:gYear`, `xsd:gYearMonth` or `xsd:date`
+  according to what is typed (`1948`, `1948-03`, `1948-03-08`); `xsd:dateTime` would require a time.
+- **EDTF date** — a date in the Extended Date/Time Format of the Library of Congress, for what XSD cannot
+  express: approximate or uncertain dates (`1948~`, `1948?`), unspecified digits (`194X`), intervals
+  (`1948/1950`, `1948/..`), sets (`{1550,1553}`). Written with the datatype
+  `http://id.loc.gov/datatypes/edtf/EDTF`; RiC-O recommends it for `rico:normalizedDateValue`.
 - **File link** — a property value holding the path of a local file (recording, image,
   PDF…), which can be previewed in the *File viewer*.
 - **Displayed entity** — the entity currently shown in the *entity editor*.
