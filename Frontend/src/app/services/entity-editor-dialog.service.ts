@@ -6,6 +6,7 @@ import {
   EntityEditorDialogData
 } from '../components/entity-editor-dialog/entity-editor-dialog.component';
 import { OntologyHttpService } from './ontology-http.service';
+import { OntologyCatalog } from '../models/ontology-catalog.model';
 
 /**
  * Opens the entity editor dialog. Shared by the entities page, the question dialog and the
@@ -16,25 +17,26 @@ import { OntologyHttpService } from './ontology-http.service';
 })
 export class EntityEditorDialogService {
 
-  constructor(private dialog: MatDialog, private ontologyHttpService: OntologyHttpService) {}
+  constructor(private matDialog: MatDialog, private ontologyHttpService: OntologyHttpService) {}
 
-  open(ontologyCatalog: any, entityIri: string): MatDialogRef<EntityEditorDialogComponent> {
-    const dialogData: EntityEditorDialogData = {
+  /** Opens the entity editor on initialEntityIri. */
+  openEntityEditor(ontologyCatalog: OntologyCatalog, initialEntityIri: string): MatDialogRef<EntityEditorDialogComponent> {
+    const entityEditorDialogData: EntityEditorDialogData = {
       ontologyCatalog: ontologyCatalog,
-      initialEntityIri: entityIri
+      initialEntityIri: initialEntityIri
     };
-    return this.dialog.open(EntityEditorDialogComponent, {
+    return this.matDialog.open(EntityEditorDialogComponent, {
       width: '95vw',
       maxWidth: '100vw',
       maxHeight: '80vh',
       height: '80vh',
-      data: dialogData
+      data: entityEditorDialogData
     });
   }
 
   /** Loads the ontology catalog first, for callers that don't have it (outside the entities page). */
-  openLoadingOntologyCatalog(entityIri: string): Observable<MatDialogRef<EntityEditorDialogComponent>> {
+  loadOntologyCatalogThenOpenEntityEditor(initialEntityIri: string): Observable<MatDialogRef<EntityEditorDialogComponent>> {
     return this.ontologyHttpService.getOntologyCatalog()
-      .pipe(map(ontologyCatalog => this.open(ontologyCatalog, entityIri)));
+      .pipe(map(ontologyCatalog => this.openEntityEditor(ontologyCatalog, initialEntityIri)));
   }
 }

@@ -4,10 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../type-selector-dialog/type-selector-dialog.component';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { EntitySummary } from '../../models/entity-summary.model';
-import { localNameOfIri } from '../../models/type-chip.model';
+import { localNameOfIri } from '../../shared/utils/iri-names';
 
 /** A column of the entity list that can be sorted. */
-export type EntitySortColumn = 'label' | 'createdAt' | 'modifiedAt';
+export type EntitySortColumn = 'displayName' | 'createdAt' | 'modifiedAt';
 
 /** The list of the entity summaries of the type chosen in the TypeNavigator (part of the Entities page). */
 @Component({
@@ -39,7 +39,7 @@ export class EntityListComponent implements OnChanges {
   /** The entity summaries matching the search text, in the chosen order: what the list shows. */
   entitySummariesShown: EntitySummary[] = [];
 
-  private readonly labelCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  private readonly displayNameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
   constructor(private matDialog: MatDialog) {}
 
@@ -88,14 +88,14 @@ export class EntityListComponent implements OnChanges {
   applyEntitySearchAndSort() {
     const searchedText = this.foldedForSearch(this.entitySearchText.trim());
     const matching = searchedText
-      ? this.entitySummaries.filter(entitySummary => this.foldedForSearch(entitySummary.label ?? '').includes(searchedText))
+      ? this.entitySummaries.filter(entitySummary => this.foldedForSearch(entitySummary.displayName ?? '').includes(searchedText))
       : [...this.entitySummaries];
 
     const sortColumn = this.entitySortColumn;
     if (sortColumn) {
       const direction = this.isEntitySortAscending ? 1 : -1;
       matching.sort((first, second) => {
-        if (sortColumn === 'label') return direction * this.labelCollator.compare(first.label ?? '', second.label ?? '');
+        if (sortColumn === 'displayName') return direction * this.displayNameCollator.compare(first.displayName ?? '', second.displayName ?? '');
         const firstDate = first[sortColumn];
         const secondDate = second[sortColumn];
         // Entities without the date come last, whatever the direction.
@@ -120,10 +120,10 @@ export class EntityListComponent implements OnChanges {
     this.applyEntitySearchAndSort();
   }
 
-  /** The sort-order button: reverses the order, sorting by label when no column was chosen. */
+  /** The sort-order button: reverses the order, sorting by display name when no column was chosen. */
   toggleEntitySortOrder() {
     if (!this.entitySortColumn) {
-      this.entitySortColumn = 'label';
+      this.entitySortColumn = 'displayName';
       this.isEntitySortAscending = true;
     } else {
       this.isEntitySortAscending = !this.isEntitySortAscending;

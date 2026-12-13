@@ -29,7 +29,7 @@ public final class MatchingDtos {
     public static class DataSourceSummaryDto {
         public String shortName;
         public String displayName;
-        public DataSourceKind kind;
+        public DataSourceKind dataSourceKind;
         public int entityCount;
     }
 
@@ -168,8 +168,8 @@ public final class MatchingDtos {
         public String curie;
         public String label;
         public boolean isDefined;
-        /** "iri", "literal:<datatype curie>", or "unknown" */
-        public String kind;
+        /** The most frequent kind of value: "iri", "literal:<datatype curie>", or "unknown" */
+        public String mostFrequentValueKind;
         public Map<String, Long> usageCountByDataSourceShortName = new LinkedHashMap<>();
         public List<String> sampleValues = new ArrayList<>();
         public Double averageLength;

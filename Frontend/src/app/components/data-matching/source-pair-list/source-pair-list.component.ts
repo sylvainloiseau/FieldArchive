@@ -1,7 +1,8 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { SourcePairOverview, STALE_REASON_LABELS } from '../../../models/matching.model';
+import { SourcePairOverview } from '../../../models/matching.model';
+import { LABEL_BY_STALE_REASON } from '../../../shared/utils/matching-texts';
 
 /** Every unordered pair of data sources, with its counts and whether its proposals are out of date. */
 @Component({
@@ -48,6 +49,6 @@ export class SourcePairListComponent {
   }
 
   staleReasonsTooltip(sourcePair: SourcePairOverview): string {
-    return 'To rerun: ' + sourcePair.staleReasons.map(staleReason => STALE_REASON_LABELS[staleReason]).join('; ');
+    return 'To rerun: ' + sourcePair.staleReasons.map(staleReason => LABEL_BY_STALE_REASON[staleReason]).join('; ');
   }
 }

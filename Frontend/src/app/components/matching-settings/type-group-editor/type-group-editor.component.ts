@@ -9,10 +9,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Subject, debounceTime, switchMap, takeUntil, catchError, of } from 'rxjs';
 import { MatchingSettingsHttpService } from '../../../services/matching-settings-http.service';
-import {
-  COMPARATOR_HELP, ComparatorName, TypeGroupCoverage, MatchingConcept, MatchingDefaults, PredicateCandidate,
-  TypeCandidate, TypeGroup, ValidationIssue, compactIri
-} from '../../../models/matching.model';
+import { ComparatorName, TypeGroupCoverage, MatchingConcept, MatchingDefaults, PredicateCandidate, TypeCandidate, TypeGroup, ValidationIssue } from '../../../models/matching.model';
+import { HELP_TEXT_BY_COMPARATOR_NAME } from '../../../shared/utils/matching-texts';
+import { compactIri } from '../../../shared/utils/curies';
 import { IriChipInputComponent, IriOption } from '../iri-chip-input/iri-chip-input.component';
 
 const COMPARATOR_NAMES: ComparatorName[] = ['auto', 'string', 'name', 'text', 'exact', 'date', 'number', 'linkedEntity'];
@@ -164,7 +163,7 @@ const COMPARATOR_OPTIONS: Record<ComparatorName, { name: string; label: string; 
           <div *ngFor="let predicateCandidate of suggestedPredicates" class="flex items-center gap-2 px-2 py-1 text-sm">
             <div class="flex-1 min-w-0">
               <span class="font-medium">{{ predicateCandidate.curie }}</span>
-              <span class="text-xs text-gray-500 ml-1">{{ predicateCandidate.kind }} · {{ usageTextOfPredicate(predicateCandidate) }}</span>
+              <span class="text-xs text-gray-500 ml-1">{{ predicateCandidate.mostFrequentValueKind }} · {{ usageTextOfPredicate(predicateCandidate) }}</span>
               <div class="text-xs text-gray-400 truncate">{{ predicateCandidate.sampleValues.join(' · ') }}</div>
             </div>
             <span class="text-xs text-gray-500">{{ predicateCandidate.suggestedComparator }}</span>
@@ -284,7 +283,7 @@ export class TypeGroupEditorComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   comparatorHelpText(comparatorName: ComparatorName): string {
-    return COMPARATOR_HELP[comparatorName] ?? '';
+    return HELP_TEXT_BY_COMPARATOR_NAME[comparatorName] ?? '';
   }
 
   usageTextOfPredicate(predicateCandidate: PredicateCandidate): string {
@@ -302,7 +301,7 @@ export class TypeGroupEditorComponent implements OnInit, OnChanges, OnDestroy {
 
   comparatorWarningOf(concept: MatchingConcept): string | null {
     const predicateKinds = concept.predicates
-      .map(predicateIri => this.predicateCandidates.find(predicateCandidate => predicateCandidate.iri === predicateIri)?.kind)
+      .map(predicateIri => this.predicateCandidates.find(predicateCandidate => predicateCandidate.iri === predicateIri)?.mostFrequentValueKind)
       .filter((predicateKind): predicateKind is string => !!predicateKind && predicateKind !== 'unknown');
     if (!predicateKinds.length) return null;
     const areAllIris = predicateKinds.every(predicateKind => predicateKind === 'iri');

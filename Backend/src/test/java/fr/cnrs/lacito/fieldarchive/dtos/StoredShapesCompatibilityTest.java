@@ -37,7 +37,7 @@ class StoredShapesCompatibilityTest {
         assertThat(entry.executedSparql).isEqualTo("INSERT DATA {}");
         assertThat(entry.generatedSparql).isEqualTo("INSERT {}");
         assertThat(entry.wasEditedBeforeRun).isTrue();
-        assertThat(entry.entitiesMentionedInSparql).extracting(mentioned -> mentioned.label).containsExactly("Ana");
+        assertThat(entry.entitiesMentionedInSparql).extracting(mentioned -> mentioned.displayName).containsExactly("Ana");
         assertThat(entry.agentId).isEqualTo("builtin");
         assertThat(entry.useCount).isEqualTo(3);
         assertThat(entry.clarifications.get(0).encodingOptionId).isEqualTo("rico:hasCreator");
@@ -75,6 +75,7 @@ class StoredShapesCompatibilityTest {
         MatchLink link = matchingFile.links.get(0);
         assertThat(link.entityA.dataSourceShortName).isEqualTo("gramps");
         assertThat(link.entityA.iri).isEqualTo("http://gramps.local/P1");
+        assertThat(link.entityA.displayName).isEqualTo("Ana");
         assertThat(link.entityB.dataSourceShortName).isEqualTo("tropy");
         assertThat(link.entityA.typeIris).containsExactly("https://www.ica.org/standards/RiC/ontology#Person");
         assertThat(link.evidence.get(0).conceptName).isEqualTo("name");

@@ -5,7 +5,8 @@ import { Subscription } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { SparqlHttpService } from '../../services/sparql-http.service';
 import { EntityHttpService } from '../../services/entity-http.service';
-import { QuestionContext, NlQueryService } from '../../services/nl-query.service';
+import { NlQueryService } from '../../services/nl-query.service';
+import { QuestionContext } from '../../models/question.model';
 import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
 import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
 
@@ -192,7 +193,7 @@ SELECT ?class ?label WHERE {
 
   private openEntityEditorIfEntityStillExists(entityIri: string): void {
     this.entityHttpService.getEntity(entityIri).subscribe({
-      next: () => this.entityEditorDialogService.openLoadingOntologyCatalog(entityIri).subscribe(),
+      next: () => this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(entityIri).subscribe(),
       error: () => {} // deleted by the update: nothing to open
     });
   }

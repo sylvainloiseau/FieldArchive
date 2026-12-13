@@ -72,7 +72,7 @@ public final class EntityProfile {
     /** A snapshot of this entity for a link record: data source, IRI, name and types. */
     public EntityNodeDto toNodeSnapshot() {
         EntityNodeDto nodeSnapshot = new EntityNodeDto(node.dataSourceShortName(), iri());
-        nodeSnapshot.label = name;
+        nodeSnapshot.displayName = name;
         nodeSnapshot.typeIris = new ArrayList<>(typeIris);
         return nodeSnapshot;
     }

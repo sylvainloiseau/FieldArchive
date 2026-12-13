@@ -6,10 +6,11 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Subscription } from 'rxjs';
+import { NlQueryService } from '../../services/nl-query.service';
 import {
   EncodingOption, CandidateEntity, QuestionClarification, QuestionContext, QuestionHistoryEntry, QuestionProposal,
-  NlQueryService, AgentStatus
-} from '../../services/nl-query.service';
+  AgentStatus
+} from '../../models/question.model';
 import { SparqlHttpService } from '../../services/sparql-http.service';
 import { EntityHttpService } from '../../services/entity-http.service';
 import { EntityEditorDialogService } from '../../services/entity-editor-dialog.service';
@@ -218,7 +219,7 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
 
   clarifyWithCandidateEntity(candidateEntity: CandidateEntity): void {
     this.clarifications = [...this.clarifications,
-      { kind: 'ENTITY', entityIri: candidateEntity.iri, statement: `"${candidateEntity.label}" is the entity <${candidateEntity.iri}>.` }];
+      { kind: 'ENTITY', entityIri: candidateEntity.iri, statement: `"${candidateEntity.displayName}" is the entity <${candidateEntity.iri}>.` }];
     this.translateQuestion();
   }
 
@@ -281,7 +282,7 @@ export class NlQueryDialogComponent implements OnInit, OnDestroy {
         this.entityHttpService.getEntity(targetEntityIri).subscribe({
           next: () => {
             this.dialogRef.close();
-            this.entityEditorDialogService.openLoadingOntologyCatalog(targetEntityIri).subscribe();
+            this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(targetEntityIri).subscribe();
           },
           error: () => this.showSnackbarAndClose('Update applied')
         });

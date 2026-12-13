@@ -315,7 +315,7 @@ public class RdfEntityService {
                             entitySummary.iri = summarizedEntity.stringValue();
                             entitySummary.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
                             entitySummary.isEditable = isInternal;
-                            entitySummary.label = displayNameOf(connection, summarizedEntity);
+                            entitySummary.displayName = displayNameOf(connection, summarizedEntity);
                             entitySummary.createdAt = readCreatedAt(connection, summarizedEntity);
                             entitySummary.modifiedAt = readModifiedAt(connection, summarizedEntity);
                             return entitySummary;
@@ -332,7 +332,7 @@ public class RdfEntityService {
                 entitySummary.matchedTypeIris = new ArrayList<>(matchedTypeIrisByEntity.get(entity)));
 
         List<EntitySummaryDto> entitySummaries = new ArrayList<>(entitySummaryByEntity.values());
-        entitySummaries.sort(Comparator.comparing(summary -> summary.label == null ? "" : summary.label));
+        entitySummaries.sort(Comparator.comparing(summary -> summary.displayName == null ? "" : summary.displayName));
         return entitySummaries;
     }
 
@@ -366,7 +366,7 @@ public class RdfEntityService {
                     entitySummary.iri = entity.stringValue();
                     entitySummary.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
                     entitySummary.isEditable = isInternal;
-                    entitySummary.label = displayNameOf(connection, entity);
+                    entitySummary.displayName = displayNameOf(connection, entity);
                     entitySummary.createdAt = readCreatedAt(connection, entity);
                     entitySummary.modifiedAt = readModifiedAt(connection, entity);
 
@@ -375,7 +375,7 @@ public class RdfEntityService {
             }
         }
 
-        entitySummaries.sort(Comparator.comparing(summary -> summary.label == null ? "" : summary.label));
+        entitySummaries.sort(Comparator.comparing(summary -> summary.displayName == null ? "" : summary.displayName));
         return entitySummaries;
     }
 
@@ -510,7 +510,7 @@ public class RdfEntityService {
     private SameAsDto toSameAsDto(RepositoryConnection connection, IRI sameAsEntity, Map<Resource, String> dataSourceShortNameByGraph) {
         SameAsDto sameAsDto = new SameAsDto();
         sameAsDto.iri = sameAsEntity.stringValue();
-        sameAsDto.label = displayNameOf(connection, sameAsEntity);
+        sameAsDto.displayName = displayNameOf(connection, sameAsEntity);
         Set<Resource> graphsOfSameAsEntity = new LinkedHashSet<>();
         try (var statements = connection.getStatements(sameAsEntity, null, null)) {
             while (statements.hasNext()) graphsOfSameAsEntity.add(statements.next().getContext());
@@ -717,7 +717,7 @@ public class RdfEntityService {
             for (IRI entity : entitiesBestFirst.subList(0, Math.min(limit, entitiesBestFirst.size()))) {
                 CandidateEntityDto candidateEntity = new CandidateEntityDto();
                 candidateEntity.iri = entity.stringValue();
-                candidateEntity.label = bestMatchingNameByEntity.get(entity);
+                candidateEntity.displayName = bestMatchingNameByEntity.get(entity);
                 candidateEntity.typeIris = readTypeIris(connection, entity);
                 boolean isInternal = connection.hasStatement(entity, null, null, false, internalGraph);
                 candidateEntity.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
@@ -731,7 +731,7 @@ public class RdfEntityService {
                         }
                     }
                 }
-                candidateEntity.labelMatchScore = Math.round(bestNameMatchScoreByEntity.get(entity) * 100) / 100.0;
+                candidateEntity.nameMatchScore = Math.round(bestNameMatchScoreByEntity.get(entity) * 100) / 100.0;
                 candidateEntities.add(candidateEntity);
             }
             return candidateEntities;
@@ -745,7 +745,7 @@ public class RdfEntityService {
             if (!connection.hasStatement(entity, null, null, false)) return null;
             CandidateEntityDto candidateEntity = new CandidateEntityDto();
             candidateEntity.iri = entity.stringValue();
-            candidateEntity.label = displayNameOf(connection, entity);
+            candidateEntity.displayName = displayNameOf(connection, entity);
             candidateEntity.typeIris = readTypeIris(connection, entity);
             boolean isInternal = connection.hasStatement(entity, null, null, false, internalGraph());
             candidateEntity.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
@@ -759,7 +759,7 @@ public class RdfEntityService {
                     }
                 }
             }
-            candidateEntity.labelMatchScore = 1.0;
+            candidateEntity.nameMatchScore = 1.0;
             return candidateEntity;
         }
     }

@@ -7,13 +7,20 @@ import { DataSourceKind } from './entity.model';
 export type MatchStatus = 'PROPOSED' | 'ACCEPTED' | 'REJECTED' | 'MANUAL' | 'INFERRED';
 export type LinkOrigin = 'ALGORITHM' | 'USER' | 'INFERENCE';
 export type LinkAction = 'ACCEPT' | 'REJECT' | 'UNDO';
+export type InferenceStepKind = 'LINK' | 'IDENTICAL';
+export type ConflictKind = 'SAME_SOURCE_IN_CLUSTER' | 'REJECTED_INSIDE_CLUSTER';
+export type PairComparisonOutcome = 'PROPOSABLE' | 'INSUFFICIENT_EVIDENCE' | 'BELOW_THRESHOLD' | 'NO_SHARED_GROUP';
 
 export interface EntityNode {
   dataSourceShortName: string;
   iri: string;
-  label?: string | null;
+  /** The display name recorded in the link. */
+  displayName?: string | null;
   typeIris?: string[];
 }
+
+/** An entity node without its recorded name and types: what identifies it. */
+export type EntityNodeReference = Pick<EntityNode, 'dataSourceShortName' | 'iri'>;
 
 export interface ConceptEvidence {
   conceptName: string;
@@ -25,7 +32,7 @@ export interface ConceptEvidence {
 }
 
 export interface InferenceStep {
-  kind: 'LINK' | 'IDENTICAL';
+  kind: InferenceStepKind;
   linkId?: string | null;
   status?: MatchStatus | null;
   from: EntityNode;
@@ -54,6 +61,20 @@ export interface MatchLink {
   hasTypeMismatch: boolean;
   isInConflict: boolean;
   inferenceSteps: InferenceStep[];
+}
+
+/** The link filter of the review panel, and the page: the parameters of GET /matching/links. */
+export interface MatchLinkQuery {
+  dataSourceShortNameA: string;
+  dataSourceShortNameB: string;
+  status?: MatchStatus[];
+  typeGroupId?: string | null;
+  minimumScore?: number | null;
+  searchText?: string | null;
+  includeSuperseded?: boolean;
+  includeOrphaned?: boolean;
+  offset?: number;
+  limit?: number;
 }
 
 export interface MatchLinkPage {
@@ -90,7 +111,7 @@ export interface MatchingRunSummary {
 export interface DataSourceSummary {
   shortName: string;
   displayName: string;
-  kind: DataSourceKind;
+  dataSourceKind: DataSourceKind;
   entityCount: number;
 }
 
@@ -117,7 +138,7 @@ export interface SourcePairOverview {
 }
 
 export interface Conflict {
-  kind: 'SAME_SOURCE_IN_CLUSTER' | 'REJECTED_INSIDE_CLUSTER';
+  kind: ConflictKind;
   nodes: EntityNode[];
   linkIds: string[];
   message: string;
@@ -160,7 +181,7 @@ export interface PairComparison {
   score: number | null;
   comparedWeight: number | null;
   isProposable: boolean;
-  outcome: 'PROPOSABLE' | 'INSUFFICIENT_EVIDENCE' | 'BELOW_THRESHOLD' | 'NO_SHARED_GROUP' | null;
+  outcome: PairComparisonOutcome | null;
   evidence: ConceptEvidence[];
   predicateIrisOfAAndBByConcept: Record<string, string[][]>;
   existingLink: MatchLink | null;
@@ -253,17 +274,23 @@ export interface PredicateCandidate {
   curie: string;
   label: string | null;
   isDefined: boolean;
-  kind: string;
+  /** The most frequent kind of value: "iri", "literal:<datatype curie>", or "unknown". */
+  mostFrequentValueKind: string;
   usageCountByDataSourceShortName: Record<string, number>;
   sampleValues: string[];
   averageLength: number | null;
   suggestedComparator: ComparatorName;
 }
 
+export interface ConceptCoverage {
+  entityWithValueCount: number;
+  percentageOfEntities: number;
+}
+
 export interface SourceCoverage {
   dataSourceShortName: string;
   entityCount: number;
-  coverageByConceptName: Partial<Record<string, { entityWithValueCount: number; percentageOfEntities: number }>>;
+  coverageByConceptName: Partial<Record<string, ConceptCoverage>>;
 }
 
 export interface TypeGroupCoverage {
@@ -278,77 +305,21 @@ export interface PreviewSample {
   status: MatchStatus | null;
 }
 
+export interface ProposalDiff {
+  addedCount: number; removedCount: number; unchangedCount: number;
+  samplesAdded: PreviewSample[]; samplesRemoved: PreviewSample[];
+}
+
+export interface DecisionAgreement {
+  confirmedAboveThresholdCount: number; confirmedBelowThresholdCount: number;
+  rejectedAboveThresholdCount: number; rejectedBelowThresholdCount: number;
+  samples: PreviewSample[];
+}
+
 export interface MatchingPreview {
   summary: MatchingRunSummary;
-  proposalDiff: {
-    addedCount: number; removedCount: number; unchangedCount: number;
-    samplesAdded: PreviewSample[]; samplesRemoved: PreviewSample[];
-  };
-  decisionAgreement: {
-    confirmedAboveThresholdCount: number; confirmedBelowThresholdCount: number;
-    rejectedAboveThresholdCount: number; rejectedBelowThresholdCount: number;
-    samples: PreviewSample[];
-  };
+  proposalDiff: ProposalDiff;
+  decisionAgreement: DecisionAgreement;
   scoreHistogram: number[];
   validation: ValidationReport;
-}
-
-/** One line of explanation per comparator, for the settings page. */
-export const COMPARATOR_HELP: Record<ComparatorName, string> = {
-  auto: 'Chosen from each value: dates, numbers, linked entities, else text.',
-  string: 'Text similarity (accents, case and punctuation ignored).',
-  name: 'Like text, but word order is ignored: "Dupont, Jean" = "Jean Dupont".',
-  text: 'Shared words, for long descriptions.',
-  exact: 'Equal or not (identifiers, e-mails, gender…).',
-  date: 'Same day = 100 %, overlapping dates (e.g. a year and a day in it) = 85 %, else 0.',
-  number: 'Equal within a tolerance.',
-  linkedEntity: 'Same linked entity, or similar names of the linked entities.'
-};
-
-export const STALE_REASON_LABELS: Record<StaleReason, string> = {
-  neverRun: 'never run',
-  dataChanged: 'a source changed since the last run',
-  configurationChanged: 'the settings changed since the last run',
-  decisionsRevoked: 'links were undone since the last run'
-};
-
-export function nodeName(n: EntityNode | null | undefined): string {
-  if (!n) return '';
-  return n.label || n.iri;
-}
-
-/** Well-known prefixes, usable in CURIEs even when the configuration does not declare them (as in the backend). */
-export const IMPLICIT_PREFIXES: Record<string, string> = {
-  rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
-  rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
-  owl: 'http://www.w3.org/2002/07/owl#',
-  xsd: 'http://www.w3.org/2001/XMLSchema#',
-  dcterms: 'http://purl.org/dc/terms/',
-  skos: 'http://www.w3.org/2004/02/skos/core#',
-  foaf: 'http://xmlns.com/foaf/0.1/',
-  rico: 'https://www.ica.org/standards/RiC/ontology#'
-};
-
-export function isAbsoluteIri(s: string): boolean {
-  return s.includes('://') || s.startsWith('urn:');
-}
-
-export function expandCurie(s: string, prefixes: Record<string, string>): string {
-  const v = s.trim();
-  if (isAbsoluteIri(v)) return v;
-  const i = v.indexOf(':');
-  if (i <= 0) return v;
-  const ns = prefixes[v.substring(0, i)] ?? IMPLICIT_PREFIXES[v.substring(0, i)];
-  return ns ? ns + v.substring(i + 1) : v;
-}
-
-export function compactIri(iri: string, prefixes: Record<string, string>): string {
-  let best: [string, string] | null = null;
-  for (const [p, ns] of Object.entries({ ...IMPLICIT_PREFIXES, ...prefixes })) {
-    if (ns && iri.startsWith(ns) && (!best || ns.length > best[1].length)) {
-      const local = iri.substring(ns.length);
-      if (local && !local.includes('/') && !local.includes('#')) best = [p, ns];
-    }
-  }
-  return best ? `${best[0]}:${iri.substring(best[1].length)}` : iri;
 }

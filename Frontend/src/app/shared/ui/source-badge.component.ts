@@ -14,24 +14,24 @@ import { MatTooltipModule } from '@angular/material/tooltip';
   template: `
     <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap"
           [ngClass]="dataSourceKind === 'INTERNAL' ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'"
-          [matTooltip]="tooltip">
-      <span *ngIf="dataSourceKind !== 'INTERNAL'" aria-hidden="true">🔒</span>{{ name || dataSourceKindLabel }}
+          [matTooltip]="tooltipText">
+      <span *ngIf="dataSourceKind !== 'INTERNAL'" aria-hidden="true">🔒</span>{{ dataSourceShortName || dataSourceKindLabel }}
     </span>
   `
 })
 export class SourceBadgeComponent {
   @Input() dataSourceKind: DataSourceKind | null | undefined = 'EXTERNAL';
   /** The data source's short name. */
-  @Input() name: string | null | undefined = null;
+  @Input() dataSourceShortName: string | null | undefined = null;
 
   /** Shown when the data source has no short name: "internal" or "external". */
   get dataSourceKindLabel(): string {
     return this.dataSourceKind === 'INTERNAL' ? 'internal' : 'external';
   }
 
-  get tooltip(): string {
+  get tooltipText(): string {
     return this.dataSourceKind === 'INTERNAL'
       ? 'Internal data source (editable)'
-      : `From the external source ${this.name ?? ''} (read-only)`;
+      : `From the external source ${this.dataSourceShortName ?? ''} (read-only)`;
   }
 }

@@ -21,7 +21,10 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 
-import { TypeChip, ontologyNamespaceOfType } from '../../models/type-chip.model';
+import { TypeChip } from '../../models/type-chip.model';
+import { EntityProperty } from '../../models/entity.model';
+import { EntitySummary } from '../../models/entity-summary.model';
+import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import { DataSourceHttpService } from '../../services/data-source-http.service';
 
 /** What EntityEditorDialogService passes to the entity editor. */
@@ -36,14 +39,14 @@ export interface EntityEditorDialogData {
 interface RangeCandidateGroup {
   typeIri: string;
   typeLabel: string;
-  candidateEntities: any[];
+  candidateEntities: EntitySummary[];
 }
 
 /** The entities offered by the drop-down of an object property, loaded once per set of ranges. */
 interface RangeCandidates {
   isLoading: boolean;
   candidateGroupsByType: RangeCandidateGroup[];
-  allCandidateEntities: any[];
+  allCandidateEntities: EntitySummary[];
 }
 
 /**
@@ -216,7 +219,7 @@ export class EntityEditorDialogComponent implements OnInit {
   }
 
 
-  trackRangeCandidateByIri(index: number, rangeCandidate: { iri: string; label: string }): string {
+  trackRangeCandidateByIri(index: number, rangeCandidate: EntitySummary): string {
     return rangeCandidate.iri;
   }
 
@@ -244,7 +247,7 @@ export class EntityEditorDialogComponent implements OnInit {
     (selectChangeEvent.target as HTMLSelectElement).value = '';
     if (!chosenRangeCandidate) return;
 
-    this.addLinkedEntityValue(objectProperty, chosenRangeCandidate.iri, chosenRangeCandidate.label);
+    this.addLinkedEntityValue(objectProperty, chosenRangeCandidate.iri, chosenRangeCandidate.displayName);
     this.saveDisplayedEntityToInternalSource();
   }
 
@@ -305,7 +308,7 @@ export class EntityEditorDialogComponent implements OnInit {
           { label: 'Value', value: valueToDelete?.linkedEntityName || valueText }
         ],
         confirmLabel: 'Delete',
-        warn: true
+        isDestructive: true
       } as ConfirmDialogData
     });
 
@@ -788,7 +791,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
 
   ngOnInit(): void {
     console.log("Dialog data:", this.dialogData);
-    this.dataSourceHttpService.getInternalDataSourceShortName().subscribe({
+    this.dataSourceHttpService.findInternalDataSourceShortName().subscribe({
       next: internalDataSourceShortName => this.internalDataSourceShortName = internalDataSourceShortName,
       error: () => this.internalDataSourceShortName = null
     });
@@ -857,17 +860,17 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
         message: 'Its statements in the internal data source are deleted. This cannot be undone.',
         details: [
           { label: 'Name', value: deletedEntityName },
-          { label: 'IRI', value: this.displayedEntity.iri, mono: true }
+          { label: 'IRI', value: this.displayedEntity.iri, isMonospace: true }
         ],
         confirmLabel: 'Delete',
-        warn: true
+        isDestructive: true
       } as ConfirmDialogData
     });
 
     confirmDialogRef.afterClosed().subscribe((confirmed: boolean) => {
       if (confirmed) {
 
-        this.entityHttpService.deleteEntityFromInternalSource(this.displayedEntity.iri).subscribe({
+        this.entityHttpService.deleteEntityFromInternalDataSource(this.displayedEntity.iri).subscribe({
           next: () => {
             this.showSnackbarMessage(`${deletedEntityName} deleted.`);
             this.closeEntityEditor();
@@ -884,7 +887,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
   saveDisplayedEntityToInternalSource(): void {
     // One entry per predicate: the backend replaces a predicate's values entry by entry,
     // so two entries for the same predicate would let the last one erase the first.
-    const internalValuesByPredicateIri = new Map<string, { predicateIri: string; valueKind: string; values: any[] }>();
+    const internalValuesByPredicateIri = new Map<string, EntityProperty>();
     for (const entityProperty of (this.displayedEntity.properties || [])) {
       if (!entityProperty || !entityProperty.predicateIri || !entityProperty.valueKind) continue; // drop anything malformed/corrupted
       const internalValuesToSave = (entityProperty.values || [])
@@ -1137,7 +1140,7 @@ private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string, objectP
    * (`matchedTypeIris`, set by the backend), sorted alphabetically by type label. An entity
    * asserted with several matching types appears once per matching group.
    */
-  private groupRangeCandidatesByMatchedType(candidateEntities: any[]): RangeCandidateGroup[] {
+  private groupRangeCandidatesByMatchedType(candidateEntities: EntitySummary[]): RangeCandidateGroup[] {
     const candidateGroupsByTypeIri = new Map<string, RangeCandidateGroup>();
 
     for (const candidateEntity of candidateEntities) {

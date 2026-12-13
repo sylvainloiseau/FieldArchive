@@ -276,15 +276,15 @@ public class BuiltinAgent implements DirectAgent {
         for (QuestionClarificationDto clarification : context.clarifications) {
             if (clarification.kind != ClarificationKind.ENTITY || clarification.entityIri == null) continue;
             CandidateEntityDto candidateEntity = rdfEntityService.candidateEntityOf(SimpleValueFactory.getInstance().createIRI(clarification.entityIri));
-            if (candidateEntity != null && candidateEntity.label != null && isSameName(candidateEntity.label, name)) {
+            if (candidateEntity != null && candidateEntity.displayName != null && isSameName(candidateEntity.displayName, name)) {
                 context.lookups.add("decided by the user: \"" + name + "\" is <" + candidateEntity.iri + ">");
                 return candidateEntity;
             }
         }
         List<CandidateEntityDto> candidateEntities = rdfEntityService.searchEntitiesByName(name, typeIri, 8);
         context.lookups.add("search_entities(\"" + name + "\") → " + candidateEntities.size() + (candidateEntities.size() == 1 ? " match" : " matches"));
-        if (candidateEntities.size() == 1 || (!candidateEntities.isEmpty() && candidateEntities.get(0).labelMatchScore >= 0.9
-                && (candidateEntities.size() == 1 || candidateEntities.get(1).labelMatchScore < 0.9))) {
+        if (candidateEntities.size() == 1 || (!candidateEntities.isEmpty() && candidateEntities.get(0).nameMatchScore >= 0.9
+                && (candidateEntities.size() == 1 || candidateEntities.get(1).nameMatchScore < 0.9))) {
             return candidateEntities.get(0);
         }
         AgentAnswer agentAnswer = newAgentAnswer("CLARIFY", null, candidateEntities.isEmpty()
@@ -342,7 +342,7 @@ public class BuiltinAgent implements DirectAgent {
         String note = entity.dataSourceKind == DataSourceKind.EXTERNAL
                 ? " Its current name comes from the read-only source " + entity.dataSourceShortName + ": an internal name is added, the external one stays."
                 : "";
-        AgentAnswer agentAnswer = newAgentAnswer("UPDATE", context.prefixDeclarations() + sparql, "Renames \"" + entity.label + "\" to \"" + newName + "\" (pattern: rename)." + note);
+        AgentAnswer agentAnswer = newAgentAnswer("UPDATE", context.prefixDeclarations() + sparql, "Renames \"" + entity.displayName + "\" to \"" + newName + "\" (pattern: rename)." + note);
         agentAnswer.targetEntityIri = entity.iri;
         return agentAnswer;
     }
@@ -394,7 +394,7 @@ public class BuiltinAgent implements DirectAgent {
                 encodingOption.description = optionRicoTermEntry != null && optionRicoTermEntry.definition != null ? optionRicoTermEntry.definition : "";
                 encodingOption.basis = optionRicoTermEntry != null ? "RiC-O" : "configuration";
                 boolean isOptionObjectProperty = optionRicoTermEntry != null && optionRicoTermEntry.kind == RicoDigestService.RicoTermKind.OBJECT_PROPERTY;
-                encodingOption.exampleTriple = "<" + entity.label + "> " + encodingOption.label + (isOptionObjectProperty ? " <" + value + ">" : " \"" + value + "\"");
+                encodingOption.exampleTriple = "<" + entity.displayName + "> " + encodingOption.label + (isOptionObjectProperty ? " <" + value + ">" : " \"" + value + "\"");
                 encodingOption.statement = "Record " + propertyPhrase + " with " + encodingOption.label + (isOptionObjectProperty && optionRicoTermEntry != null && !optionRicoTermEntry.rangeIris.isEmpty()
                         ? " → a " + NamespacePrefixes.toCurieOrBracketedIri(optionRicoTermEntry.rangeIris.get(0), context.usageProfile.namespaceByPrefix) + " entity" : "") + ".";
                 agentAnswer.encodingOptions.add(encodingOption);
@@ -417,7 +417,7 @@ public class BuiltinAgent implements DirectAgent {
             }
             String sparql = deleteClause + "INSERT { " + internalGraphClause + " { " + entityIriTerm + " " + predicateCurie + " \"" + escapeSparqlStringLiteral(literal) + "\" } }\n" + where;
             AgentAnswer agentAnswer = newAgentAnswer("UPDATE", context.prefixDeclarations() + sparql, (isReplacing ? "Sets " : "Adds ") + IriNames.localNameOf(predicate)
-                    + " \"" + literal + "\" on \"" + entity.label + "\".");
+                    + " \"" + literal + "\" on \"" + entity.displayName + "\".");
             agentAnswer.targetEntityIri = entity.iri;
             return agentAnswer;
         }
@@ -435,16 +435,16 @@ public class BuiltinAgent implements DirectAgent {
         }
         if (target == null) {
             List<CandidateEntityDto> found = rdfEntityService.searchEntitiesByName(value, null, 5);
-            if (!found.isEmpty() && found.get(0).labelMatchScore >= 0.9) {
+            if (!found.isEmpty() && found.get(0).nameMatchScore >= 0.9) {
                 target = found.get(0).iri;
-                targetLabel = found.get(0).label;
+                targetLabel = found.get(0).displayName;
             }
         }
         AgentAnswer agentAnswer;
         if (target != null) {
             String sparql = deleteClause + "INSERT { " + internalGraphClause + " { " + entityIriTerm + " " + predicateCurie + " <" + target + "> } }\n" + where;
             agentAnswer = newAgentAnswer("UPDATE", context.prefixDeclarations() + sparql, (isReplacing ? "Sets " : "Adds ") + IriNames.localNameOf(predicate)
-                    + " of \"" + entity.label + "\": the existing entry \"" + targetLabel + "\" is reused.");
+                    + " of \"" + entity.displayName + "\": the existing entry \"" + targetLabel + "\" is reused.");
         } else {
             String range = ricoTermEntry != null && !ricoTermEntry.rangeIris.isEmpty() ? ricoTermEntry.rangeIris.get(0)
                     : predicateUsage != null ? predicateUsage.valueKinds.stream().filter(valueKind -> valueKind.startsWith("→ ")).map(valueKind -> NamespacePrefixes.expandCurie(valueKind.substring(2), context.usageProfile.namespaceByPrefix)).findFirst().orElse(null)
@@ -457,7 +457,7 @@ public class BuiltinAgent implements DirectAgent {
             }
             String sparql = deleteClause + "INSERT { " + internalGraphClause + " { <" + NEW_ENTITY_PLACEHOLDER_PREFIX + "1> a " + context.curieRecordingPrefix(range) + " ; " + context.curieRecordingPrefix(RICO_NAME_IRI) + " \"" + escapeSparqlStringLiteral(value) + "\" .\n    "
                     + entityIriTerm + " " + predicateCurie + " <" + NEW_ENTITY_PLACEHOLDER_PREFIX + "1> } }\n" + where;
-            agentAnswer = newAgentAnswer("UPDATE", context.prefixDeclarations() + sparql, "Creates the " + IriNames.localNameOf(range) + " \"" + value + "\" and links \"" + entity.label
+            agentAnswer = newAgentAnswer("UPDATE", context.prefixDeclarations() + sparql, "Creates the " + IriNames.localNameOf(range) + " \"" + value + "\" and links \"" + entity.displayName
                     + "\" to it with " + IriNames.localNameOf(predicate) + ".");
             AgentAnswer.NewEntity newEntity = new AgentAnswer.NewEntity();
             newEntity.placeholder = NEW_ENTITY_PLACEHOLDER_PREFIX + "1";
@@ -476,13 +476,13 @@ public class BuiltinAgent implements DirectAgent {
         context.lookups.add("pattern: delete");
         CandidateEntityDto entity = resolveEntityByName(context, capturedOriginalText(foldedQuestion, matcher, "name"), null);
         if (entity.dataSourceKind != DataSourceKind.INTERNAL) {
-            return newAgentAnswer("UNSUPPORTED", null, "\"" + entity.label + "\" comes only from the read-only source "
+            return newAgentAnswer("UNSUPPORTED", null, "\"" + entity.displayName + "\" comes only from the read-only source "
                     + entity.dataSourceShortName + ": there is nothing to delete in the project's own data.");
         }
         String internalGraphClause = "GRAPH <" + context.internalGraph + ">";
         String sparql = "DELETE { " + internalGraphClause + " { <" + entity.iri + "> ?p ?o } } WHERE { " + internalGraphClause + " { <" + entity.iri + "> ?p ?o } } ;\n"
                 + "DELETE { " + internalGraphClause + " { ?s ?p2 <" + entity.iri + "> } } WHERE { " + internalGraphClause + " { ?s ?p2 <" + entity.iri + "> } }";
-        AgentAnswer agentAnswer = newAgentAnswer("UPDATE", sparql, "Deletes \"" + entity.label + "\" and the links pointing to it, in the project's own data (pattern: delete).");
+        AgentAnswer agentAnswer = newAgentAnswer("UPDATE", sparql, "Deletes \"" + entity.displayName + "\" and the links pointing to it, in the project's own data (pattern: delete).");
         agentAnswer.targetEntityIri = entity.iri;
         return agentAnswer;
     }
@@ -556,7 +556,7 @@ public class BuiltinAgent implements DirectAgent {
         context.lookups.add("pattern: show an entity");
         CandidateEntityDto entity = resolveEntityByName(context, capturedOriginalText(foldedQuestion, matcher, "name"), null);
         String sparql = "SELECT ?property ?value WHERE { <" + entity.iri + "> ?property ?value } ORDER BY ?property";
-        AgentAnswer agentAnswer = newAgentAnswer("SELECT", sparql, "Shows every property of \"" + entity.label + "\".");
+        AgentAnswer agentAnswer = newAgentAnswer("SELECT", sparql, "Shows every property of \"" + entity.displayName + "\".");
         agentAnswer.targetEntityIri = entity.iri;
         return agentAnswer;
     }
@@ -590,8 +590,8 @@ public class BuiltinAgent implements DirectAgent {
             List<Slot> slots = new ArrayList<>();
             for (MentionedEntityDto mentionedEntity : historyEntry.entitiesMentionedInSparql) {
                 if (historyEntry.createdEntityIris != null && historyEntry.createdEntityIris.contains(mentionedEntity.iri)) continue; // its name is a value slot
-                if (mentionedEntity.label != null && !mentionedEntity.label.isBlank() && oldFolded.contains(TextNormalizer.fold(mentionedEntity.label))) {
-                    slots.add(new Slot(mentionedEntity.label, mentionedEntity.iri));
+                if (mentionedEntity.displayName != null && !mentionedEntity.displayName.isBlank() && oldFolded.contains(TextNormalizer.fold(mentionedEntity.displayName))) {
+                    slots.add(new Slot(mentionedEntity.displayName, mentionedEntity.iri));
                 }
             }
             Matcher literalMatcher = QUOTED_LITERAL_PATTERN.matcher(historyEntry.executedSparql);

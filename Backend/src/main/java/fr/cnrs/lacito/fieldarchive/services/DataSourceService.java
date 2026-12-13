@@ -328,7 +328,7 @@ public class DataSourceService {
         dto.isEditable = storedEditable != null && Boolean.parseBoolean(storedEditable);
 
         // type (internal / external)
-        dto.kind = DataSourceKind.fromStoredValue(readLiteralValue(connection, dataSourceDescriptor, pSourceType(), metadataGraph));
+        dto.dataSourceKind = DataSourceKind.fromStoredValue(readLiteralValue(connection, dataSourceDescriptor, pSourceType(), metadataGraph));
 
         // createdAt
         dto.createdAt = readLiteralValue(connection, dataSourceDescriptor, DCTERMS.CREATED, metadataGraph);
@@ -344,7 +344,7 @@ public class DataSourceService {
         dto.storedImporterValue = readLiteralValue(connection, dataSourceDescriptor, pSourceTool(), metadataGraph);
         dto.sourceLocation = readLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), metadataGraph);
 
-        if (dto.kind == DataSourceKind.EXTERNAL) {
+        if (dto.dataSourceKind == DataSourceKind.EXTERNAL) {
             ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(dto.storedImporterValue);
             dto.importerId = importerResolution.importerIdToShow();
             dto.importerStatus = importerResolution.status();

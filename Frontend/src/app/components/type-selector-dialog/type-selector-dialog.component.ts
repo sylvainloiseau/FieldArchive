@@ -1,7 +1,9 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { TypeChip, ontologyNamespaceOfType, ricoFirstThenByName, localNameOfIri } from '../../models/type-chip.model';
+import { TypeChip } from '../../models/type-chip.model';
+import { ontologyNamespaceOfType, ricoFirstThenByOntologyName } from '../../shared/utils/ontology-catalog';
+import { localNameOfIri } from '../../shared/utils/iri-names';
 
 import { EntityHttpService } from '../../services/entity-http.service';
 import {MatButtonModule} from '@angular/material/button';
@@ -15,6 +17,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
 import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 import {MatChipsModule} from '@angular/material/chips';
+import { CreateEntityRequest } from '../../models/entity.model';
 
 /**
  * The data of the TypeSelectorDialog. It creates an entity (with types chosen in the dialog, or
@@ -65,7 +68,7 @@ export class TypeSelectorDialogComponent implements OnInit {
   readonly typeSelectorDialogData: TypeSelectorDialogData = inject(MAT_DIALOG_DATA);
   private dialogRef: MatDialogRef<TypeSelectorDialogComponent> = inject(MatDialogRef);
 
-  readonly ricoFirstThenByName = ricoFirstThenByName;
+  readonly ricoFirstThenByOntologyName = ricoFirstThenByOntologyName;
   readonly localNameOfIri = localNameOfIri;
 
   constructor(
@@ -164,7 +167,7 @@ export class TypeSelectorDialogComponent implements OnInit {
 
   /** Creates the entity in the internal source with the chosen types and its name, then closes with it. */
   createEntityAndClose() {
-    const newEntityPayload = {
+    const newEntityPayload: CreateEntityRequest = {
       types: this.chosenTypeChips.map(typeChip => ({
         iri: typeChip.iri
       })),
@@ -175,7 +178,7 @@ export class TypeSelectorDialogComponent implements OnInit {
       }]
     };
 
-    this.entityHttpService.createEntityInInternalSource(newEntityPayload).subscribe({
+    this.entityHttpService.createEntityInInternalDataSource(newEntityPayload).subscribe({
       next: (createdEntity) => {
         this.snackBar.open('Entity created.', 'Close', { duration: 4000 });
         // Closed only once the entity is created, so that an error keeps what the user typed.

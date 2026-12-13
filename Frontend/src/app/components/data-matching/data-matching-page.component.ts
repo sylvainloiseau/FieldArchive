@@ -7,10 +7,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatchingHttpService } from '../../services/matching-http.service';
 import { MatchingSettingsHttpService } from '../../services/matching-settings-http.service';
-import { MatchingOverview, SourcePairOverview, nodeName } from '../../models/matching.model';
+import { MatchingOverview, SourcePairOverview } from '../../models/matching.model';
+import { displayNameOfEntityNode } from '../../shared/utils/matching-texts';
 import { SourcePairListComponent } from './source-pair-list/source-pair-list.component';
 import { MatchingReviewPanelComponent, ReviewTab } from './matching-review-panel/matching-review-panel.component';
 import { MatchingClustersDialogComponent } from './matching-clusters-dialog/matching-clusters-dialog.component';
+import { backendErrorMessageOrHttpStatusOf } from '../../shared/utils/backend-error-message';
 
 /**
  * The data matching page: the pairs of data sources on the left, the review of the selected
@@ -99,7 +101,7 @@ export class DataMatchingPageComponent implements OnInit {
 
   reloadOverview(dataSourceAToSelect: string | null = null, dataSourceBToSelect: string | null = null): void {
     this.isLoading = true;
-    this.matchingHttpService.overview().subscribe({
+    this.matchingHttpService.getMatchingOverview().subscribe({
       next: overview => {
         this.overview = overview;
         this.isLoading = false;
@@ -117,7 +119,7 @@ export class DataMatchingPageComponent implements OnInit {
       },
       error: err => {
         this.isLoading = false;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
       }
     });
   }
@@ -133,7 +135,7 @@ export class DataMatchingPageComponent implements OnInit {
 
   runAllSourcePairs(): void {
     this.isRunningAllSourcePairs = true;
-    this.matchingHttpService.runAll().subscribe({
+    this.matchingHttpService.runMatchingOfAllSourcePairs().subscribe({
       next: summaries => {
         this.isRunningAllSourcePairs = false;
         const total = summaries.reduce((proposalCountSoFar, summary) => proposalCountSoFar + summary.proposalCount, 0);
@@ -142,7 +144,7 @@ export class DataMatchingPageComponent implements OnInit {
       },
       error: err => {
         this.isRunningAllSourcePairs = false;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
       }
     });
   }
@@ -152,6 +154,6 @@ export class DataMatchingPageComponent implements OnInit {
   }
 
   conflictNodesText(entityNodes: { dataSourceShortName: string; iri: string; label?: string | null }[]): string {
-    return entityNodes.map(entityNode => `${entityNode.dataSourceShortName}: ${nodeName(entityNode)}`).join(', ');
+    return entityNodes.map(entityNode => `${entityNode.dataSourceShortName}: ${displayNameOfEntityNode(entityNode)}`).join(', ');
   }
 }

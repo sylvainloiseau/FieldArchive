@@ -10,8 +10,10 @@ import { MatSelectModule } from '@angular/material/select';
 import { Subject, debounceTime, switchMap, takeUntil, catchError, of } from 'rxjs';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
-import { EntityNode, MatchableEntity, PairComparison, nodeName } from '../../../models/matching.model';
+import { EntityNode, MatchableEntity, PairComparison } from '../../../models/matching.model';
+import { displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
+import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
 
 export interface ManualMatchDialogData {
   dataSourceShortNameA: string;
@@ -65,7 +67,7 @@ interface ManualMatchSide {
                     class="w-full text-left px-2 py-1 rounded hover:bg-blue-50"
                     [ngClass]="side.selectedEntityNode?.iri === matchableEntity.node.iri ? 'bg-blue-100' : ''"
                     (click)="selectEntityNodeOnSide(sideIndex, matchableEntity.node)">
-              <div class="font-medium">{{ nodeName(matchableEntity.node) }}</div>
+              <div class="font-medium">{{ displayNameOfEntityNode(matchableEntity.node) }}</div>
               <div class="text-xs text-gray-500">
                 {{ matchableEntity.typeCuries.join(', ') }}
                 <span *ngIf="matchableEntity.matchedWith.length" class="ml-1 text-emerald-700">· linked with {{ matchableEntity.matchedWith.length }}</span>
@@ -104,7 +106,7 @@ export class ManualMatchDialogComponent implements OnInit, OnDestroy {
   pairComparisonOfSelection: PairComparison | null = null;
   manualLinkNote = '';
   hasCreatedLinks = false;
-  nodeName = nodeName;
+  readonly displayNameOfEntityNode = displayNameOfEntityNode;
   private destroy$ = new Subject<void>();
 
   constructor(public dialogRef: MatDialogRef<ManualMatchDialogComponent, boolean>,
@@ -178,7 +180,7 @@ export class ManualMatchDialogComponent implements OnInit, OnDestroy {
       error: err => this.pairComparisonOfSelection = {
         entityA: { node: entityNodeA, propertyValues: [] }, entityB: { node: entityNodeB, propertyValues: [] }, typeGroupId: null, typeGroupLabel: null,
         score: null, comparedWeight: null, isProposable: false, outcome: null, evidence: [], predicateIrisOfAAndBByConcept: {},
-        existingLink: null, blockingReasons: [MatchingHttpService.errorMessage(err)]
+        existingLink: null, blockingReasons: [backendErrorMessageOrHttpStatusOf(err)]
       }
     });
   }
@@ -186,7 +188,7 @@ export class ManualMatchDialogComponent implements OnInit, OnDestroy {
   private newManualMatchSide(dataSourceShortName: string, otherDataSourceShortName: string,
                              prefilledEntityNode: EntityNode | null): ManualMatchSide {
     return {
-      dataSourceShortName, otherDataSourceShortName, searchText: prefilledEntityNode?.label ?? '', matchableEntities: [],
+      dataSourceShortName, otherDataSourceShortName, searchText: prefilledEntityNode?.displayName ?? '', matchableEntities: [],
       selectedEntityNode: prefilledEntityNode, isLoading: false, searchTextChanged$: new Subject<void>()
     };
   }

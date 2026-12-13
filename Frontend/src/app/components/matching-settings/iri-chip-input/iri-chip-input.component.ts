@@ -6,7 +6,7 @@ import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/ma
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { COMMA, ENTER } from '@angular/cdk/keycodes';
-import { compactIri, expandCurie } from '../../../models/matching.model';
+import { compactIri, expandCurie } from '../../../shared/utils/curies';
 
 export interface IriOption {
   iri: string;

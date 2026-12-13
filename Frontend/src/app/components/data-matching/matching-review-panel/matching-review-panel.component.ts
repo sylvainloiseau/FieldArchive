@@ -14,12 +14,12 @@ import { Subject, debounceTime, takeUntil } from 'rxjs';
 import { MatchingHttpService } from '../../../services/matching-http.service';
 import { MatchingActionsService } from '../../../services/matching-actions.service';
 import { EntityEditorDialogService } from '../../../services/entity-editor-dialog.service';
-import {
-  LinkAction, MatchLink, MatchStatus, SourcePairOverview, STALE_REASON_LABELS, nodeName
-} from '../../../models/matching.model';
+import { LinkAction, MatchLink, MatchStatus, SourcePairOverview } from '../../../models/matching.model';
+import { LABEL_BY_STALE_REASON, displayNameOfEntityNode } from '../../../shared/utils/matching-texts';
 import { MatchingEvidenceComponent } from '../matching-evidence/matching-evidence.component';
 import { MatchingComparisonDialogComponent } from '../matching-comparison-dialog/matching-comparison-dialog.component';
 import { ManualMatchDialogComponent } from '../manual-match-dialog/manual-match-dialog.component';
+import { backendErrorMessageOrHttpStatusOf } from '../../../shared/utils/backend-error-message';
 
 export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJECTED' | 'all';
 
@@ -96,12 +96,12 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
           <div class="grid grid-cols-[1fr_1fr_9rem_9rem] gap-2 px-3 py-2 items-center cursor-pointer" (click)="keyboardFocusedLinkIndex = i; toggleLinkEvidence(link)">
             <div class="min-w-0">
               <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntityEditor(link.entityA.iri)"
-                      [ngClass]="link.isOrphanA ? 'text-gray-400 line-through' : ''">{{ nodeName(link.entityA) }}</button>
+                      [ngClass]="link.isOrphanA ? 'text-gray-400 line-through' : ''">{{ displayNameOfEntityNode(link.entityA) }}</button>
               <div class="text-xs text-gray-400 truncate">{{ link.entityA.iri }}</div>
             </div>
             <div class="min-w-0">
               <button type="button" class="font-medium text-left hover:underline truncate max-w-full" (click)="$event.stopPropagation(); openEntityEditor(link.entityB.iri)"
-                      [ngClass]="link.isOrphanB ? 'text-gray-400 line-through' : ''">{{ nodeName(link.entityB) }}</button>
+                      [ngClass]="link.isOrphanB ? 'text-gray-400 line-through' : ''">{{ displayNameOfEntityNode(link.entityB) }}</button>
               <div class="text-xs text-gray-400 truncate">{{ link.entityB.iri }}</div>
             </div>
             <div>
@@ -144,9 +144,9 @@ export type ReviewTab = 'toReview' | 'ACCEPTED' | 'MANUAL' | 'INFERRED' | 'REJEC
               <p class="text-xs text-gray-600 mb-1">Inferred from:</p>
               <div class="text-sm flex flex-wrap items-center gap-1">
                 <ng-container *ngFor="let inferenceStep of link.inferenceSteps; let first = first">
-                  <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.from) }} <span class="text-xs text-gray-500">{{ inferenceStep.from.dataSourceShortName }}</span></span>
+                  <span *ngIf="first" class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ displayNameOfEntityNode(inferenceStep.from) }} <span class="text-xs text-gray-500">{{ inferenceStep.from.dataSourceShortName }}</span></span>
                   <span class="text-xs text-gray-500">{{ inferenceStep.kind === 'IDENTICAL' ? '= same IRI' : '≡ ' + (inferenceStep.status || '').toLowerCase() }}</span>
-                  <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ nodeName(inferenceStep.to) }} <span class="text-xs text-gray-500">{{ inferenceStep.to.dataSourceShortName }}</span></span>
+                  <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200">{{ displayNameOfEntityNode(inferenceStep.to) }} <span class="text-xs text-gray-500">{{ inferenceStep.to.dataSourceShortName }}</span></span>
                 </ng-container>
               </div>
               <p class="text-xs text-gray-500 mt-1">To break it, undo one of these links.</p>
@@ -216,7 +216,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   idsOfLinksWithEvidenceShown = new Set<string>();
   noteDraftsByLinkId: Record<string, string> = {};
   bulkAcceptScorePercent = 95;
-  nodeName = nodeName;
+  readonly displayNameOfEntityNode = displayNameOfEntityNode;
   readonly linkFilterChanged$ = new Subject<void>();
   private destroy$ = new Subject<void>();
 
@@ -251,7 +251,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   get staleReasonsText(): string {
-    return this.sourcePair.staleReasons.map(staleReason => STALE_REASON_LABELS[staleReason]).join('; ');
+    return this.sourcePair.staleReasons.map(staleReason => LABEL_BY_STALE_REASON[staleReason]).join('; ');
   }
 
   get proposedLinksAboveBulkAcceptScore(): MatchLink[] {
@@ -299,14 +299,14 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
       },
       error: err => {
         this.isLoading = false;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 6000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 6000 });
       }
     });
   }
 
   runSourcePair(): void {
     this.isRunning = true;
-    this.matchingHttpService.run(this.sourcePair.dataSourceShortNameA, this.sourcePair.dataSourceShortNameB).subscribe({
+    this.matchingHttpService.runMatchingOfSourcePair(this.sourcePair.dataSourceShortNameA, this.sourcePair.dataSourceShortNameB).subscribe({
       next: ([summary]) => {
         this.isRunning = false;
         this.snackBar.open(`${summary.proposalCount} proposal(s), ${summary.comparedPairCount} pair(s) compared`, 'Close', { duration: 4000 });
@@ -315,7 +315,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
       },
       error: err => {
         this.isRunning = false;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
       }
     });
   }
@@ -324,24 +324,24 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
     if (link.status === 'INFERRED') return;
     if (linkAction === 'ACCEPT' && (link.isSuperseded || link.status !== 'PROPOSED')) return;
     if (linkAction === 'UNDO' && link.status === 'PROPOSED') return;
-    this.matchingActionsService.applyAction(link, linkAction).subscribe();
+    this.matchingActionsService.applyLinkAction(link, linkAction).subscribe();
   }
 
   acceptProposedLinksAboveBulkAcceptScore(): void {
-    this.matchingActionsService.applyActionToLinks(this.proposedLinksAboveBulkAcceptScore.map(link => link.id), 'ACCEPT').subscribe();
+    this.matchingActionsService.applyLinkActionToLinks(this.proposedLinksAboveBulkAcceptScore.map(link => link.id), 'ACCEPT').subscribe();
   }
 
   removeOrphanedLinksOfSourcePair(): void {
-    this.matchingActionsService.removeOrphaned(this.sourcePair.sourcePairKey, null).subscribe();
+    this.matchingActionsService.removeOrphanedLinks(this.sourcePair.sourcePairKey, null).subscribe();
   }
 
   saveLinkNote(link: MatchLink): void {
-    this.matchingHttpService.updateNote(link.id, this.noteDraftsByLinkId[link.id] || null).subscribe({
+    this.matchingHttpService.updateLinkNote(link.id, this.noteDraftsByLinkId[link.id] || null).subscribe({
       next: () => {
         link.note = this.noteDraftsByLinkId[link.id] || null;
         this.snackBar.open('Note saved.', 'Close', { duration: 2000 });
       },
-      error: err => this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 6000 })
+      error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 6000 })
     });
   }
 
@@ -369,7 +369,7 @@ export class MatchingReviewPanelComponent implements OnInit, OnChanges, OnDestro
   }
 
   openEntityEditor(entityIri: string): void {
-    this.entityEditorDialogService.openLoadingOntologyCatalog(entityIri).subscribe();
+    this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(entityIri).subscribe();
   }
 
   matchStatusBadgeClass(matchStatus: MatchStatus): string {

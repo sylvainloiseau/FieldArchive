@@ -1,23 +1,10 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  LinkAction, LinkChangeResult, MatchableEntity, MatchCluster, MatchingOverview, MatchingRunSummary,
-  MatchLinkPage, MatchStatus, PairComparison
+  EntityNodeReference, LinkAction, LinkChangeResult, MatchableEntity, MatchCluster, MatchingOverview, MatchingRunSummary,
+  MatchLinkPage, MatchLinkQuery, PairComparison
 } from '../models/matching.model';
-
-export interface LinkQuery {
-  dataSourceShortNameA: string;
-  dataSourceShortNameB: string;
-  status?: MatchStatus[];
-  typeGroupId?: string | null;
-  minimumScore?: number | null;
-  searchText?: string | null;
-  includeSuperseded?: boolean;
-  includeOrphaned?: boolean;
-  offset?: number;
-  limit?: number;
-}
 
 /** The /matching endpoints: runs, review of the links, manual links, comparison, clusters. */
 @Injectable({
@@ -27,87 +14,80 @@ export class MatchingHttpService {
 
   private readonly matchingApiUrl = 'http://localhost:8080/matching';
 
-  constructor(private http: HttpClient) {}
+  constructor(private httpClient: HttpClient) {}
 
-  overview(): Observable<MatchingOverview> {
-    return this.http.get<MatchingOverview>(`${this.matchingApiUrl}/overview`);
+  getMatchingOverview(): Observable<MatchingOverview> {
+    return this.httpClient.get<MatchingOverview>(`${this.matchingApiUrl}/overview`);
   }
 
-  run(dataSourceShortNameA: string, dataSourceShortNameB: string): Observable<MatchingRunSummary[]> {
-    return this.http.post<MatchingRunSummary[]>(`${this.matchingApiUrl}/runs`, { dataSourceShortNameA, dataSourceShortNameB });
+  /** POST /matching/runs: a matching run of one source pair. */
+  runMatchingOfSourcePair(dataSourceShortNameA: string, dataSourceShortNameB: string): Observable<MatchingRunSummary[]> {
+    return this.httpClient.post<MatchingRunSummary[]>(`${this.matchingApiUrl}/runs`,
+      { dataSourceShortNameA: dataSourceShortNameA, dataSourceShortNameB: dataSourceShortNameB });
   }
 
-  runAll(): Observable<MatchingRunSummary[]> {
-    return this.http.post<MatchingRunSummary[]>(`${this.matchingApiUrl}/runs`, { allSourcePairs: true });
+  /** POST /matching/runs: a matching run of every source pair. */
+  runMatchingOfAllSourcePairs(): Observable<MatchingRunSummary[]> {
+    return this.httpClient.post<MatchingRunSummary[]>(`${this.matchingApiUrl}/runs`, { allSourcePairs: true });
   }
 
-  getLinks(linkQuery: LinkQuery): Observable<MatchLinkPage> {
-    let params = new HttpParams()
-      .set('dataSourceShortNameA', linkQuery.dataSourceShortNameA)
-      .set('dataSourceShortNameB', linkQuery.dataSourceShortNameB)
-      .set('includeSuperseded', String(!!linkQuery.includeSuperseded))
-      .set('includeOrphaned', String(linkQuery.includeOrphaned ?? true))
-      .set('offset', String(linkQuery.offset ?? 0))
-      .set('limit', String(linkQuery.limit ?? 200));
-    (linkQuery.status ?? []).forEach(matchStatus => params = params.append('status', matchStatus));
-    if (linkQuery.typeGroupId) params = params.set('typeGroupId', linkQuery.typeGroupId);
-    if (linkQuery.minimumScore != null) params = params.set('minimumScore', String(linkQuery.minimumScore));
-    if (linkQuery.searchText) params = params.set('searchText', linkQuery.searchText);
-    return this.http.get<MatchLinkPage>(`${this.matchingApiUrl}/links`, { params });
+  getLinks(matchLinkQuery: MatchLinkQuery): Observable<MatchLinkPage> {
+    let linkQueryParameters = new HttpParams()
+      .set('dataSourceShortNameA', matchLinkQuery.dataSourceShortNameA)
+      .set('dataSourceShortNameB', matchLinkQuery.dataSourceShortNameB)
+      .set('includeSuperseded', String(!!matchLinkQuery.includeSuperseded))
+      .set('includeOrphaned', String(matchLinkQuery.includeOrphaned ?? true))
+      .set('offset', String(matchLinkQuery.offset ?? 0))
+      .set('limit', String(matchLinkQuery.limit ?? 200));
+    (matchLinkQuery.status ?? []).forEach(matchStatus => linkQueryParameters = linkQueryParameters.append('status', matchStatus));
+    if (matchLinkQuery.typeGroupId) linkQueryParameters = linkQueryParameters.set('typeGroupId', matchLinkQuery.typeGroupId);
+    if (matchLinkQuery.minimumScore != null) linkQueryParameters = linkQueryParameters.set('minimumScore', String(matchLinkQuery.minimumScore));
+    if (matchLinkQuery.searchText) linkQueryParameters = linkQueryParameters.set('searchText', matchLinkQuery.searchText);
+    return this.httpClient.get<MatchLinkPage>(`${this.matchingApiUrl}/links`, { params: linkQueryParameters });
   }
 
-  applyLinkAction(linkId: string, action: LinkAction, dryRun: boolean, note?: string | null): Observable<LinkChangeResult> {
-    return this.http.post<LinkChangeResult>(`${this.matchingApiUrl}/links/${encodeURIComponent(linkId)}/actions`,
-      { action, note: note ?? null }, { params: { dryRun: String(dryRun) } });
+  applyLinkAction(linkId: string, linkAction: LinkAction, isDryRun: boolean, note?: string | null): Observable<LinkChangeResult> {
+    return this.httpClient.post<LinkChangeResult>(`${this.matchingApiUrl}/links/${encodeURIComponent(linkId)}/actions`,
+      { action: linkAction, note: note ?? null }, { params: { dryRun: String(isDryRun) } });
   }
 
-  applyLinkActionToLinks(linkIds: string[], action: LinkAction, dryRun: boolean): Observable<LinkChangeResult> {
-    return this.http.post<LinkChangeResult>(`${this.matchingApiUrl}/links/actions`, { linkIds, action },
-      { params: { dryRun: String(dryRun) } });
+  applyLinkActionToLinks(linkIds: string[], linkAction: LinkAction, isDryRun: boolean): Observable<LinkChangeResult> {
+    return this.httpClient.post<LinkChangeResult>(`${this.matchingApiUrl}/links/actions`, { linkIds: linkIds, action: linkAction },
+      { params: { dryRun: String(isDryRun) } });
   }
 
-  updateNote(linkId: string, note: string | null): Observable<LinkChangeResult> {
-    return this.http.put<LinkChangeResult>(`${this.matchingApiUrl}/links/${encodeURIComponent(linkId)}/note`, { note });
+  updateLinkNote(linkId: string, note: string | null): Observable<LinkChangeResult> {
+    return this.httpClient.put<LinkChangeResult>(`${this.matchingApiUrl}/links/${encodeURIComponent(linkId)}/note`, { note });
   }
 
-  createManualLink(entityA: { dataSourceShortName: string; iri: string }, entityB: { dataSourceShortName: string; iri: string },
-                   dryRun: boolean, note?: string | null): Observable<LinkChangeResult> {
-    return this.http.post<LinkChangeResult>(`${this.matchingApiUrl}/links`, { entityA, entityB, note: note ?? null },
-      { params: { dryRun: String(dryRun) } });
+  createManualLink(entityA: EntityNodeReference, entityB: EntityNodeReference,
+                   isDryRun: boolean, note?: string | null): Observable<LinkChangeResult> {
+    return this.httpClient.post<LinkChangeResult>(`${this.matchingApiUrl}/links`, { entityA: entityA, entityB: entityB, note: note ?? null },
+      { params: { dryRun: String(isDryRun) } });
   }
 
-  removeOrphaned(sourcePairKey: string | null, dataSourceShortName: string | null, dryRun: boolean): Observable<LinkChangeResult> {
-    let params = new HttpParams().set('dryRun', String(dryRun));
-    if (sourcePairKey) params = params.set('sourcePairKey', sourcePairKey);
-    if (dataSourceShortName) params = params.set('dataSourceShortName', dataSourceShortName);
-    return this.http.delete<LinkChangeResult>(`${this.matchingApiUrl}/links/orphaned`, { params });
+  /** DELETE /matching/links/orphaned: of one source pair, or of one data source, or every one when both are null. */
+  deleteOrphanedLinks(sourcePairKey: string | null, dataSourceShortName: string | null, isDryRun: boolean): Observable<LinkChangeResult> {
+    let orphanedLinkQueryParameters = new HttpParams().set('dryRun', String(isDryRun));
+    if (sourcePairKey) orphanedLinkQueryParameters = orphanedLinkQueryParameters.set('sourcePairKey', sourcePairKey);
+    if (dataSourceShortName) orphanedLinkQueryParameters = orphanedLinkQueryParameters.set('dataSourceShortName', dataSourceShortName);
+    return this.httpClient.delete<LinkChangeResult>(`${this.matchingApiUrl}/links/orphaned`, { params: orphanedLinkQueryParameters });
   }
 
   comparePair(dataSourceShortNameA: string, iriA: string, dataSourceShortNameB: string, iriB: string): Observable<PairComparison> {
-    return this.http.get<PairComparison>(`${this.matchingApiUrl}/compare`, { params: { dataSourceShortNameA, iriA, dataSourceShortNameB, iriB } });
+    return this.httpClient.get<PairComparison>(`${this.matchingApiUrl}/compare`, { params: { dataSourceShortNameA, iriA, dataSourceShortNameB, iriB } });
   }
 
   searchMatchableEntities(dataSourceShortName: string, searchText: string, typeGroupId: string | null,
                           unmatchedWithDataSourceShortName: string | null, limit = 50): Observable<MatchableEntity[]> {
-    let params = new HttpParams().set('dataSourceShortName', dataSourceShortName).set('limit', String(limit));
-    if (searchText) params = params.set('searchText', searchText);
-    if (typeGroupId) params = params.set('typeGroupId', typeGroupId);
-    if (unmatchedWithDataSourceShortName) params = params.set('unmatchedWithDataSourceShortName', unmatchedWithDataSourceShortName);
-    return this.http.get<MatchableEntity[]>(`${this.matchingApiUrl}/matchable-entities`, { params });
+    let matchableEntityQueryParameters = new HttpParams().set('dataSourceShortName', dataSourceShortName).set('limit', String(limit));
+    if (searchText) matchableEntityQueryParameters = matchableEntityQueryParameters.set('searchText', searchText);
+    if (typeGroupId) matchableEntityQueryParameters = matchableEntityQueryParameters.set('typeGroupId', typeGroupId);
+    if (unmatchedWithDataSourceShortName) matchableEntityQueryParameters = matchableEntityQueryParameters.set('unmatchedWithDataSourceShortName', unmatchedWithDataSourceShortName);
+    return this.httpClient.get<MatchableEntity[]>(`${this.matchingApiUrl}/matchable-entities`, { params: matchableEntityQueryParameters });
   }
 
   getClusters(minimumClusterSize = 3): Observable<MatchCluster[]> {
-    return this.http.get<MatchCluster[]>(`${this.matchingApiUrl}/clusters`, { params: { minimumClusterSize: String(minimumClusterSize) } });
-  }
-
-  /** The message of a failed call: the detail of the backend's Problem Details when there is one. */
-  static errorMessage(err: unknown): string {
-    if (err instanceof HttpErrorResponse) {
-      if (err.error && typeof err.error === 'object' && err.error.detail) return err.error.detail;
-      if (typeof err.error === 'string' && err.error) return err.error;
-      if (err.status === 0) return 'The backend is not reachable.';
-      return `${err.status} ${err.statusText}`;
-    }
-    return String(err);
+    return this.httpClient.get<MatchCluster[]>(`${this.matchingApiUrl}/clusters`, { params: { minimumClusterSize: String(minimumClusterSize) } });
   }
 }

@@ -6,7 +6,7 @@ import { Subject }                       from 'rxjs';
 import { takeUntil, finalize }           from 'rxjs/operators';
 
 import { ProjectHttpService } from '../../services/project-http.service';
-import { ProjectDto }     from '../../models/project.model';
+import { Project }     from '../../models/project.model';
 
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -36,13 +36,13 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   // ── State ──────────────────────────────────────────────────────────────────
-  allProjects:          ProjectDto[] = [];
-  projectsMatchingSearchSorted:  ProjectDto[] = [];
-  projectsOnCurrentPage: ProjectDto[] = [];
+  allProjects:          Project[] = [];
+  projectsMatchingSearchSorted:  Project[] = [];
+  projectsOnCurrentPage: Project[] = [];
 
-  activeProject:   ProjectDto | null = null;
-  projectEditedInDetailPanel: ProjectDto | null = null;
-  projectAsLoadedInDetailPanel: ProjectDto | null = null;
+  activeProject:   Project | null = null;
+  projectEditedInDetailPanel: Project | null = null;
+  projectAsLoadedInDetailPanel: Project | null = null;
 
   isProjectRequestRunning = false;
 
@@ -79,9 +79,9 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
   @ViewChild('internalSourceRdfFileInput') internalSourceRdfFileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('backupZipFileInput') backupZipFileInput!: ElementRef<HTMLInputElement>;
 
-  private projectAwaitingRdfFileImport: ProjectDto | null = null;
+  private projectAwaitingRdfFileImport: Project | null = null;
 
-  chooseRdfFileToImportIntoInternalSource(project: ProjectDto): void {
+  chooseRdfFileToImportIntoInternalSource(project: Project): void {
     if (this.activeProject?.name !== project.name) {
       // Import writes into the currently open repository — enforce that here
       // rather than letting the backend fail with a confusing "no project open" error.
@@ -101,7 +101,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
     this.isProjectRequestRunning = true;
 
-    this.projectHttpService.importRdfFileIntoInternalSource(file).subscribe({
+    this.projectHttpService.importRdfFileIntoInternalDataSource(file).subscribe({
       next: (importResult) => {
         this.isProjectRequestRunning = false;
         this.showSnackbar(`${importResult.importedTripleCount.toLocaleString()} statements imported into the internal data source.`, 'success');
@@ -123,7 +123,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
     this.isProjectRequestRunning = true;
 
-    this.projectHttpService.importProjectBackupZip(file).subscribe({
+    this.projectHttpService.restoreProjectBackupZip(file).subscribe({
       next: () => {
         this.isProjectRequestRunning = false;
         this.showSnackbar('Project restored.', 'success');
@@ -145,10 +145,10 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     const buffer = await blob.arrayBuffer();
     const result = await window.electronAPI!.saveFile!(new Uint8Array(buffer), filename, fileType);
 
-    if (!result.success) {
-      if (!result.canceled) {
-        console.error('Save failed:', result.error);
-        this.showSnackbar('The file could not be saved: ' + (result.error ?? 'unknown error'), 'error');
+    if (!result.wasSaved) {
+      if (!result.wasCancelled) {
+        console.error('Save failed:', result.errorMessage);
+        this.showSnackbar('The file could not be saved: ' + (result.errorMessage ?? 'unknown error'), 'error');
       }
       return;
     }
@@ -312,7 +312,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       message: 'The project and all its data sources are deleted from the disk.',
       details: [{ label: 'Project', value: projectName }],
       confirmLabel: 'Delete',
-      warn: true
+      isDestructive: true
     };
     this.matDialog.open(ConfirmDialogComponent, { width: '460px', data: confirmDialogData })
       .afterClosed().subscribe(isConfirmed => {
@@ -353,7 +353,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  openProjectAndGoToEntitiesPage(project: ProjectDto): void {
+  openProjectAndGoToEntitiesPage(project: Project): void {
     if (!project.name || this.isProjectRequestRunning) return;
     this.isProjectRequestRunning = true;
 
@@ -409,7 +409,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
 
   // ── Detail panel ───────────────────────────────────────────────────────────
 
-  toggleProjectDetailPanel(project: ProjectDto): void {
+  toggleProjectDetailPanel(project: Project): void {
     const isSame = this.projectEditedInDetailPanel?.name === project.name;
 
     if (isSame) {

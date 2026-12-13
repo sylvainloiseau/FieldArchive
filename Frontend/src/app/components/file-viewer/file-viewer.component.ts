@@ -28,7 +28,7 @@ export class FileViewerComponent implements OnInit {
   /** Opened on a value the user cannot change (external source): no "Use this file". */
   public isReadOnlyFileLink: boolean = false;
   /** Picking a file needs the Electron bridge (desktop application). */
-  public canChooseFileWithElectron: boolean = !!window.electronAPI?.selectFile;
+  public canChooseFileWithElectron: boolean = !!window.electronAPI?.chooseFilePath;
 
   shownFileUrl: string = '';
   trustedShownFileUrl: SafeResourceUrl | null = null; // important to avoid security errors from Angular when using the URL in an iframe or video/audio tag
@@ -64,7 +64,7 @@ export class FileViewerComponent implements OnInit {
   async showFileOrChooseOne(filePathOrEmptyToChoose: string) {
 
     if (filePathOrEmptyToChoose === '' && !this.canChooseFileWithElectron) return;
-    let filePath = filePathOrEmptyToChoose !== '' ? filePathOrEmptyToChoose : await window.electronAPI?.selectFile();
+    let filePath = filePathOrEmptyToChoose !== '' ? filePathOrEmptyToChoose : await window.electronAPI?.chooseFilePath();
 
     if (filePath) {
       this.shownFilePath = filePath;

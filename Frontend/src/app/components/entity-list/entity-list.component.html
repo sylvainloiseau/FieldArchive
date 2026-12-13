@@ -121,12 +121,12 @@
                 <thead class="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
                     <tr>
                         <!-- Fixed width for Titre column - takes 40% of available space -->
-                        <th (click)="sortEntitySummariesBy('label')" 
+                        <th (click)="sortEntitySummariesBy('displayName')" 
                             class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200 transition-all duration-200"
                             style="width: 40%;">
                             <div class="flex items-center gap-2">
                                 <span>Label</span>
-                                <svg *ngIf="entitySortColumn === 'label'" 
+                                <svg *ngIf="entitySortColumn === 'displayName'" 
                                      class="w-4 h-4 transition-transform duration-200" 
                                      [class.rotate-180]="!isEntitySortAscending" 
                                      fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -177,8 +177,8 @@
                                 </div>
                                 <div class="min-w-0 flex-1">
                                     <span class="text-sm font-medium text-gray-900 block truncate" 
-                                          [title]="entitySummary.label">
-                                        {{ entitySummary.label }}
+                                          [title]="entitySummary.displayName">
+                                        {{ entitySummary.displayName }}
                                     </span>
                                 </div>
                             </div>
@@ -214,8 +214,8 @@
                             </svg>
                         </div>
                         <div class="flex-1 min-w-0">
-                            <h3 class="text-sm font-semibold text-gray-900 truncate" [title]="entitySummary.label">
-                                {{ entitySummary.label }}
+                            <h3 class="text-sm font-semibold text-gray-900 truncate" [title]="entitySummary.displayName">
+                                {{ entitySummary.displayName }}
                             </h3>
                             <p class="text-xs text-gray-500 mt-1 truncate" [title]="entitySummary.createdAt ?? ''">
                                 {{ entitySummary.createdAt | date:'short' }}

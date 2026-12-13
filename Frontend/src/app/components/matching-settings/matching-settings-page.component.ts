@@ -12,13 +12,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, Subject, debounceTime, map, of, switchMap, takeUntil, catchError } from 'rxjs';
 import { MatchingSettingsHttpService } from '../../services/matching-settings-http.service';
 import { MatchingHttpService } from '../../services/matching-http.service';
-import {
-  MatchingConfiguration, MatchingConfigurationEnvelope, TypeCandidate, TypeGroup, ValidationIssue, ValidationReport,
-  compactIri
-} from '../../models/matching.model';
+import { ConfigurationOrigin, MatchingConfiguration, MatchingConfigurationEnvelope, TypeCandidate, TypeGroup, ValidationIssue, ValidationReport } from '../../models/matching.model';
+import { compactIri } from '../../shared/utils/curies';
 import { TypeGroupEditorComponent } from './type-group-editor/type-group-editor.component';
 import { MatchingPreviewPanelComponent } from './matching-preview-panel/matching-preview-panel.component';
 import { ConfirmDialogComponent } from '../../shared/ui/confirm-dialog.component';
+import { backendErrorMessageOrHttpStatusOf } from '../../shared/utils/backend-error-message';
 
 /**
  * Edits the project's data matching configuration (matching-configuration.json): defaults,
@@ -153,7 +152,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
   @ViewChild('configurationFileInput') configurationFileInput!: ElementRef<HTMLInputElement>;
 
   editedConfiguration: MatchingConfiguration | null = null;
-  configurationOrigin: MatchingConfigurationEnvelope['origin'] = 'DEFAULT';
+  configurationOrigin: ConfigurationOrigin = 'DEFAULT';
   validationReport: ValidationReport = { errors: [], warnings: [] };
   typeCandidates: TypeCandidate[] = [];
   dataSourceShortNames: string[] = [];
@@ -187,7 +186,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
       next: typeCandidates => this.typeCandidates = typeCandidates,
       error: () => this.typeCandidates = []
     });
-    this.matchingHttpService.overview().subscribe({
+    this.matchingHttpService.getMatchingOverview().subscribe({
       next: overview => this.dataSourceShortNames = overview.dataSources.map(dataSourceSummary => dataSourceSummary.shortName),
       error: () => this.dataSourceShortNames = []
     });
@@ -228,7 +227,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
         this.isLoading = false;
       },
       error: err => {
-        this.loadErrorMessage = MatchingHttpService.errorMessage(err);
+        this.loadErrorMessage = backendErrorMessageOrHttpStatusOf(err);
         this.isLoading = false;
       }
     });
@@ -352,7 +351,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
       error: err => {
         this.isSaving = false;
         if (err?.error?.validation) this.validationReport = err.error.validation;
-        this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
       }
     });
   }
@@ -374,7 +373,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
           this.showConfigurationEnvelope(configurationEnvelope, true);
           this.snackBar.open('The default configuration applies.', 'Close', { duration: 4000 });
         },
-        error: err => this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 })
+        error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 })
       });
     });
   }
@@ -389,7 +388,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
         downloadLink.click();
         URL.revokeObjectURL(blobUrl);
       },
-      error: err => this.snackBar.open(MatchingHttpService.errorMessage(err), 'Close', { duration: 8000 })
+      error: err => this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 })
     });
   }
 
@@ -431,7 +430,7 @@ export class MatchingSettingsPageComponent implements OnInit, OnDestroy {
           : 'Loaded into the editor; save to apply it.', 'Close', { duration: 5000 });
       },
       error: err => {
-        this.configurationJsonError = MatchingHttpService.errorMessage(err);
+        this.configurationJsonError = backendErrorMessageOrHttpStatusOf(err);
         this.snackBar.open(this.configurationJsonError, 'Close', { duration: 8000 });
       }
     });

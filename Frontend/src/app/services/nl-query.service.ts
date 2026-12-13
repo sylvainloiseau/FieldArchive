@@ -1,94 +1,7 @@
-import { DataSourceKind } from '../models/entity.model';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable } from 'rxjs';
-
-/** An answer the user gave to a CLARIFY round (which entity, or which encoding). */
-export interface QuestionClarification {
-  kind: 'ENTITY' | 'ENCODING';
-  entityIri?: string | null;
-  encodingOptionId?: string | null;
-  statement: string;
-}
-
-/** The question a SPARQL run comes from, sent with the run so that it is recorded in the history. */
-export interface QuestionContext {
-  question: string;
-  clarifications: QuestionClarification[];
-  generatedSparql: string;
-  targetEntityIri: string | null;
-  createdEntityIris: string[];
-  agentId: string;
-  model: string;
-}
-
-/** An entity the agent offers when it asks which entity the question is about. */
-export interface CandidateEntity {
-  iri: string;
-  label: string;
-  typeIris: string[];
-  dataSourceKind: DataSourceKind;
-  dataSourceShortName: string | null;
-}
-
-export interface EncodingOption {
-  id: string;
-  label: string;
-  description: string;
-  basis: string;
-  exampleTriple: string;
-  statement: string;
-}
-
-/** The agent's proposal (or its clarification request). */
-export interface QuestionProposal {
-  proposalKind: 'SELECT' | 'UPDATE' | 'CLARIFY' | 'UNSUPPORTED';
-  sparql: string | null;
-  explanation: string;
-  targetEntityIri: string | null;
-  createdEntityIris: string[];
-  clarificationKind: 'ENTITY' | 'ENCODING' | null;
-  candidateEntities: CandidateEntity[];
-  encodingOptions: EncodingOption[];
-  lookups: string[];
-  exampleQuestions: string[];
-  agentId: string;
-  model: string;
-}
-
-/** Whether an agent can be used now, and why not. */
-export interface AgentStatus {
-  agentId: string;
-  label: string;
-  model: string;
-  isAvailable: boolean;
-  isFree: boolean;
-  apiKeySource: 'ENVIRONMENT' | 'SETTINGS' | null;
-  unavailabilityReason: string | null;
-}
-
-export interface QuestionHistoryEntry {
-  id: string;
-  lastUsedAt: string;
-  question: string;
-  clarifications: QuestionClarification[];
-  /** SELECT | UPDATE: the operation run. */
-  sparqlOperation: 'SELECT' | 'UPDATE';
-  executedSparql: string;
-  wasEditedBeforeRun: boolean;
-  agentId: string;
-  model: string;
-  useCount: number;
-}
-
-/** A proposal handed from the question dialog to the SPARQL page. */
-export interface SparqlHandOff {
-  sparql: string;
-  operationKind: 'SELECT' | 'UPDATE';
-  /** Run at once (SELECT), or only shown (Open in SPARQL editor). */
-  runAtOnce: boolean;
-  questionContext: QuestionContext;
-}
+import { AgentStatus, QuestionClarification, QuestionHistoryEntry, QuestionProposal, SparqlHandOff } from '../models/question.model';
 
 const LAST_USED_AGENT_ID_STORAGE_KEY = 'fieldarchive.nlQuery.lastUsedAgentId';
 /** The key of earlier versions, read once and moved to the new one. */
@@ -108,36 +21,36 @@ export class NlQueryService {
    */
   readonly sparqlHandOffToSparqlPage$ = new BehaviorSubject<SparqlHandOff | null>(null);
 
-  constructor(private http: HttpClient) {}
+  constructor(private httpClient: HttpClient) {}
 
   getAgentStatuses(): Observable<AgentStatus[]> {
-    return this.http.get<AgentStatus[]>(`${this.nlQueryApiUrl}/agents`);
+    return this.httpClient.get<AgentStatus[]>(`${this.nlQueryApiUrl}/agents`);
   }
 
   translateQuestion(translationRequestId: string, agentId: string, question: string,
                     clarifications: QuestionClarification[]): Observable<QuestionProposal> {
-    return this.http.post<QuestionProposal>(`${this.nlQueryApiUrl}/translations`,
+    return this.httpClient.post<QuestionProposal>(`${this.nlQueryApiUrl}/translations`,
       { translationRequestId, agentId, question, clarifications });
   }
 
   cancelTranslation(translationRequestId: string): Observable<void> {
-    return this.http.post<void>(`${this.nlQueryApiUrl}/translations/${encodeURIComponent(translationRequestId)}/cancel`, {});
+    return this.httpClient.post<void>(`${this.nlQueryApiUrl}/translations/${encodeURIComponent(translationRequestId)}/cancel`, {});
   }
 
   saveApiKey(agentId: string, apiKey: string): Observable<void> {
-    return this.http.put<void>(`${this.nlQueryApiUrl}/api-keys`, { agentId, apiKey });
+    return this.httpClient.put<void>(`${this.nlQueryApiUrl}/api-keys`, { agentId, apiKey });
   }
 
   deleteSavedApiKey(agentId: string): Observable<void> {
-    return this.http.delete<void>(`${this.nlQueryApiUrl}/api-keys/${agentId}`);
+    return this.httpClient.delete<void>(`${this.nlQueryApiUrl}/api-keys/${agentId}`);
   }
 
   getQuestionHistory(): Observable<QuestionHistoryEntry[]> {
-    return this.http.get<QuestionHistoryEntry[]>(`${this.nlQueryApiUrl}/history`);
+    return this.httpClient.get<QuestionHistoryEntry[]>(`${this.nlQueryApiUrl}/history`);
   }
 
   deleteQuestionHistoryEntry(historyEntryId: string): Observable<void> {
-    return this.http.delete<void>(`${this.nlQueryApiUrl}/history/${encodeURIComponent(historyEntryId)}`);
+    return this.httpClient.delete<void>(`${this.nlQueryApiUrl}/history/${encodeURIComponent(historyEntryId)}`);
   }
 
   /** The last agent used, remembered in this browser only (the key of earlier versions is moved once). */

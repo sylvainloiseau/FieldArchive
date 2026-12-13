@@ -1,7 +1,5 @@
-// src/app/models/project.model.ts
-
-/** A project, as listed (GET /projects) or as the open one (GET /projects/current). */
-export interface ProjectDto {
+/** A project (backend ProjectDto), as listed (GET /projects) or as the open one (GET /projects/current). */
+export interface Project {
   /** null from GET /projects/current when no project is open. */
   name: string | null;
   description: string | null;

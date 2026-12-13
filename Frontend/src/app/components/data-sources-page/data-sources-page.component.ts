@@ -5,9 +5,9 @@ import { Observable, Subject } from 'rxjs';
 import { map, takeUntil } from 'rxjs/operators';
  
 import { DataSourceHttpService } from '../../services/data-source-http.service';
-import { DataSource, DataSourceFormValue, CreateExternalDataSourceRequest, ImporterSettings } from '../../models/data-source.model';
+import { DataSource, DataSourceFormValue, ExternalDataSourceToCreate, ImporterSettings } from '../../models/data-source.model';
 import { ImporterHttpService } from '../../services/importer-http.service';
-import { Importer, ImporterOption, ImporterCatalog, ImportResult, PluginProblem, RDF_FILE_IMPORTER } from '../../models/importer.model';
+import { Importer, ImporterOption, ImporterCatalog, ImportResult, PluginProblem, RDF_FILE_IMPORTER_ID } from '../../models/importer.model';
  
 // Angular Material Imports
 import { MatButtonModule } from '@angular/material/button';
@@ -102,9 +102,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       ]],
       displayName: ['', Validators.required],
       description: [''],
-      sourceType: ['INTERNAL', Validators.required],
+      dataSourceKind: ['INTERNAL', Validators.required],
       sourceLocation: [''],
-      importerId: [RDF_FILE_IMPORTER],
+      importerId: [RDF_FILE_IMPORTER_ID],
       importBaseIri: [''],
       importerOptions: new FormGroup<Record<string, FormControl>>({})
     });
@@ -116,7 +116,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   // ===== Importers =====
 
   private loadImporters(): void {
-    this.importerHttpService.loadImporters().pipe(takeUntil(this.destroy$)).subscribe({
+    this.importerHttpService.getImporterCatalog().pipe(takeUntil(this.destroy$)).subscribe({
       next: importerCatalog => {
         this.importersAndPluginProblems = importerCatalog;
         this.buildImporterOptionControls(this.dataSourceForm.get('importerId')!.value);
@@ -138,7 +138,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
 
   isPluginChosenInForm(): boolean {
     const importer = this.importerChosenInForm();
-    return !!importer && importer.id !== RDF_FILE_IMPORTER;
+    return !!importer && importer.id !== RDF_FILE_IMPORTER_ID;
   }
 
   sourceLocationFieldLabel(): string {
@@ -185,7 +185,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
 
   /** The importer part of the form, for the backend. */
   importerSettingsFromForm(): ImporterSettings {
-    const chosenImporterId = this.storedImporterWithoutPlugin ?? this.dataSourceForm.get('importerId')!.value ?? RDF_FILE_IMPORTER;
+    const chosenImporterId = this.storedImporterWithoutPlugin ?? this.dataSourceForm.get('importerId')!.value ?? RDF_FILE_IMPORTER_ID;
     if (!this.isPluginChosenInForm()) {
       return { importerId: chosenImporterId };
     }
@@ -234,13 +234,13 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       this.showSnackbar('The plugin directory is unknown (FIELD_ARCHIVE_DATA is not set).', 'error');
       return;
     }
-    const open = window.electronAPI?.openDirectory;
-    if (!open) {
+    const showDirectoryInFileManager = window.electronAPI?.showDirectoryInFileManager;
+    if (!showDirectoryInFileManager) {
       this.copyToClipboard(dir);
       this.showSnackbar(`Plugin directory (copied): ${dir}`, 'info');
       return;
     }
-    const error = await open(dir);
+    const error = await showDirectoryInFileManager(dir);
     if (error) this.showSnackbar(error, 'error');
   }
 
@@ -273,19 +273,19 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     this.storedImporterWithoutPlugin = null;
     const control = this.dataSourceForm.get('importerId')!;
     control.enable();
-    control.setValue(RDF_FILE_IMPORTER);
+    control.setValue(RDF_FILE_IMPORTER_ID);
   }
 
   /** Picks the path a plugin reads (Electron dialogs); when editing, offers to import it right away. */
   async chooseSourceLocationWithElectron(kind: 'file' | 'directory'): Promise<void> {
-    const api = window.electronAPI;
-    const path = kind === 'directory' ? await api?.selectDirectory?.() : await api?.selectFile();
-    if (!path) return;
-    this.dataSourceForm.patchValue({ sourceLocation: path });
+    const electronBridge = window.electronAPI;
+    const chosenPath = kind === 'directory' ? await electronBridge?.chooseDirectoryPath?.() : await electronBridge?.chooseFilePath();
+    if (!chosenPath) return;
+    this.dataSourceForm.patchValue({ sourceLocation: chosenPath });
     const source = this.editedExternalDataSource();
     if (source) {
-      this.confirmReimport(source, path).subscribe(isConfirmed => {
-        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
+      this.confirmReimport(source, chosenPath).subscribe(isConfirmed => {
+        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, chosenPath, this.importerSettingsFromForm());
       });
     }
   }
@@ -370,7 +370,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(sources => {
         this.dataSources = sources;
-        this.hasInternalDataSource = sources.some(dataSource => dataSource.sourceType === 'INTERNAL');
+        this.hasInternalDataSource = sources.some(dataSource => dataSource.dataSourceKind === 'INTERNAL');
       });
   }
  
@@ -381,12 +381,12 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
  
  
   loadDataSources(): void {
-    this.dataSourceHttpService.getAllDataSources()
+    this.dataSourceHttpService.reloadDataSources()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (sources) => {
           this.dataSources = sources;
-        this.hasInternalDataSource = sources.some(dataSource => dataSource.sourceType === 'INTERNAL');
+        this.hasInternalDataSource = sources.some(dataSource => dataSource.dataSourceKind === 'INTERNAL');
         },
         error: (error) => {
           this.showSnackbar('Could not load the data sources', 'error');
@@ -404,16 +404,16 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
  
     // The default kind, given the constraint
     if (this.hasInternalDataSource) {
-      this.dataSourceForm.reset({ sourceType: 'EXTERNAL', importerId: RDF_FILE_IMPORTER });
+      this.dataSourceForm.reset({ dataSourceKind: 'EXTERNAL', importerId: RDF_FILE_IMPORTER_ID });
     } else {
-      this.dataSourceForm.reset({ sourceType: 'INTERNAL', importerId: RDF_FILE_IMPORTER });
+      this.dataSourceForm.reset({ dataSourceKind: 'INTERNAL', importerId: RDF_FILE_IMPORTER_ID });
     }
   }
  
   openDataSourceFormToEdit(dataSource: DataSource): void {
     // The *content* of an external source stays read-only, but its metadata — name,
     // description, and above all the file path used on re-import — must be editable.
-    if (dataSource.sourceType === 'EXTERNAL') {
+    if (dataSource.dataSourceKind === 'EXTERNAL') {
       this.showSnackbar(
         'External data is read-only: you can edit the name, description and file path only.',
         'info'
@@ -432,9 +432,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       shortName: dataSource.shortName,
       displayName: dataSource.displayName,
       description: dataSource.description,
-      sourceType: dataSource.sourceType,
+      dataSourceKind: dataSource.dataSourceKind,
       sourceLocation: dataSource.sourceLocation || '',
-      importerId: dataSource.importerId || RDF_FILE_IMPORTER,
+      importerId: dataSource.importerId || RDF_FILE_IMPORTER_ID,
       importBaseIri: dataSource.importBaseIri || ''
     });
     const importerControl = this.dataSourceForm.get('importerId')!;
@@ -454,7 +454,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     this.isEditingExistingDataSource = false;
     this.shortNameOfEditedDataSource = null;
     this.resetImporterPartOfForm();
-    this.dataSourceForm.reset({ sourceType: 'INTERNAL', importerId: RDF_FILE_IMPORTER });
+    this.dataSourceForm.reset({ dataSourceKind: 'INTERNAL', importerId: RDF_FILE_IMPORTER_ID });
   }
  
   submitDataSourceForm(): void {
@@ -465,7 +465,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       const formValue = this.dataSourceForm.value;
       
       // The INTERNAL constraint
-      if (formValue.sourceType === 'INTERNAL' && this.hasInternalDataSource && !this.isEditingExistingDataSource) {
+      if (formValue.dataSourceKind === 'INTERNAL' && this.hasInternalDataSource && !this.isEditingExistingDataSource) {
         this.showSnackbar('An internal data source already exists.', 'error');
         return;
       }
@@ -475,7 +475,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
 
       if (this.isEditingExistingDataSource && this.shortNameOfEditedDataSource) {
         this.updateDataSourceFromForm(this.shortNameOfEditedDataSource, formValue,
-          formValue.sourceType === 'EXTERNAL' ? this.importerSettingsFromForm() : undefined);
+          formValue.dataSourceKind === 'EXTERNAL' ? this.importerSettingsFromForm() : undefined);
       } else {
         this.createDataSourceFromForm(formValue);
       }
@@ -503,15 +503,15 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
 
   createDataSourceFromForm(dataSourceFormValue: DataSourceFormValue): void {
 
-    if (dataSourceFormValue.sourceType === 'INTERNAL') {
+    if (dataSourceFormValue.dataSourceKind === 'INTERNAL') {
 
-      const createObservable = this.dataSourceHttpService.createInternalSource(dataSourceFormValue);
+      const createObservable = this.dataSourceHttpService.createInternalDataSource(dataSourceFormValue);
 
       createObservable
         .pipe(takeUntil(this.destroy$))
         .subscribe({
           next: (created) => {
-            this.showSnackbar(`Source created: ${created.graphIRI}`, 'success');
+            this.showSnackbar(`Source created: ${created.graphIri}`, 'success');
             this.closeDataSourceForm();
           },
           error: (error) => {
@@ -531,13 +531,13 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
         : 'Select the RDF file, or give its path.', 'error');
       return;
     }
-    const externalData: CreateExternalDataSourceRequest = {
+    const externalData: ExternalDataSourceToCreate = {
       dataSourceFormValue: dataSourceFormValue,
       uploadedRdfFile: file,
       importerSettings: this.importerSettingsFromForm()
     };
 
-    this.dataSourceHttpService.createExternalSource(externalData)
+    this.dataSourceHttpService.createExternalDataSourceAndImport(externalData)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (result) => {
@@ -584,10 +584,10 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       message: 'Its named graph and all its data are deleted.',
       details: [
         { label: 'Name', value: dataSource.displayName },
-        { label: 'Graph', value: dataSource.graphIRI, mono: true }
+        { label: 'Graph', value: dataSource.graphIri, isMonospace: true }
       ],
       confirmLabel: 'Delete',
-      warn: true
+      isDestructive: true
     }).subscribe(isConfirmed => {
       if (!isConfirmed) return;
       this.dataSourceHttpService.deleteDataSource(dataSource.shortName)
@@ -644,7 +644,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
    * (recorded once the import succeeds); from the list, the recorded ones are used.
    */
   private synchronizeExternalDataSource(dataSource: DataSource, file?: File, sourceLocation?: string, settings?: ImporterSettings): void {
-    this.dataSourceHttpService.syncExternalSource(dataSource.shortName, file, sourceLocation, settings)
+    this.dataSourceHttpService.syncExternalDataSource(dataSource.shortName, file, sourceLocation, settings)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (result) => {
@@ -656,7 +656,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
         },
         error: (error) => {
           // The recorded path is unusable — offer the picker rather than dead-ending (RDF files only).
-          const rdfFile = (settings?.importerId ?? dataSource.importerId ?? RDF_FILE_IMPORTER) === RDF_FILE_IMPORTER;
+          const rdfFile = (settings?.importerId ?? dataSource.importerId ?? RDF_FILE_IMPORTER_ID) === RDF_FILE_IMPORTER_ID;
           if (!file && rdfFile && this.isUnusableSourceLocationError(error)) {
             this.confirmWithDialog({
               title: 'Select the RDF file?',
@@ -722,7 +722,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   }
  
   isExternalSourceChosenInForm(): boolean {
-    return this.dataSourceForm.get('sourceType')?.value === 'EXTERNAL';
+    return this.dataSourceForm.get('dataSourceKind')?.value === 'EXTERNAL';
   }
  
   private showSnackbar(message: string, type: 'success' | 'error' | 'info'): void {
@@ -747,7 +747,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       message: 'Its current data will be replaced.',
       details: [
         { label: 'Data source', value: dataSource.displayName },
-        { label: 'Read from', value: readFrom, mono: true }
+        { label: 'Read from', value: readFrom, isMonospace: true }
       ],
       confirmLabel: 'Re-import'
     });
@@ -776,7 +776,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     
     // Filter by kind
     if (this.internalOrExternalFilter !== 'ALL') {
-      filtered = filtered.filter(s => s.sourceType === this.internalOrExternalFilter);
+      filtered = filtered.filter(s => s.dataSourceKind === this.internalOrExternalFilter);
     }
     
     if (this.importerLabelFilter !== 'ALL') {
@@ -828,10 +828,10 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     const rows = data.map(s => [
       s.shortName,
       s.displayName,
-      s.sourceType,
+      s.dataSourceKind,
       s.importerLabel,
       s.isEditable ? 'Yes' : 'No',
-      s.graphIRI
+      s.graphIri
     ]);
     
     // Construction CSV
@@ -859,9 +859,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
         shortName: s.shortName,
         name: s.displayName,
         description: s.description,
-        type: s.sourceType,
+        type: s.dataSourceKind,
         url: s.sourceLocation,
-        graphIRI: s.graphIRI,
+        graphIRI: s.graphIri,
         editable: s.isEditable
       }))
     };
