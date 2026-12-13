@@ -12,7 +12,7 @@ import { displayNameOfEntityNode } from '../../shared/utils/matching-texts';
 import { SourcePairListComponent } from './source-pair-list/source-pair-list.component';
 import { MatchingReviewPanelComponent, ReviewTab } from './matching-review-panel/matching-review-panel.component';
 import { MatchingClustersDialogComponent } from './matching-clusters-dialog/matching-clusters-dialog.component';
-import { backendErrorMessageOrHttpStatusOf } from '../../shared/utils/backend-error-message';
+import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
 
 /**
  * The data matching page: the pairs of data sources on the left, the review of the selected
@@ -119,7 +119,7 @@ export class DataMatchingPageComponent implements OnInit {
       },
       error: err => {
         this.isLoading = false;
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOf(err, 'Cannot load the data matching overview.'), 'Close', { duration: 8000 });
       }
     });
   }
@@ -144,7 +144,7 @@ export class DataMatchingPageComponent implements OnInit {
       },
       error: err => {
         this.isRunningAllSourcePairs = false;
-        this.snackBar.open(backendErrorMessageOrHttpStatusOf(err), 'Close', { duration: 8000 });
+        this.snackBar.open(backendErrorMessageOf(err, 'The matching run failed.'), 'Close', { duration: 8000 });
       }
     });
   }

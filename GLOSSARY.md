@@ -463,8 +463,10 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   file. Absent in a plain browser, where these features are disabled.
 - **Saved file type** (code: `SavedFileType`) — the label and extensions given to the save dialog, so
   that an export keeps its extension.
-- **Backend error message** (code: `shared/utils/backend-error-message.ts`) — the text shown for a failed
-  call: the `detail` of the backend's Problem Details, else a fallback.
+- **Backend error message** (code: `backendErrorMessageOf` in `shared/utils/backend-error-message.ts`) — the
+  text shown for a failed call, the same on every page: the `detail` of the backend's Problem Details,
+  else a text body, else "The backend is not reachable." (no answer), else a fallback saying what
+  failed, with the HTTP status.
 
 ## Dialogs
 

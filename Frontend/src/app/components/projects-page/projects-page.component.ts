@@ -6,6 +6,7 @@ import { Subject }                       from 'rxjs';
 import { takeUntil, finalize }           from 'rxjs/operators';
 
 import { ProjectHttpService } from '../../services/project-http.service';
+import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
 import { Project }     from '../../models/project.model';
 
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -109,7 +110,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.isProjectRequestRunning = false;
         // the detail of a parse error ends with "[line N, column M]" (RDF4J's RDFParseException)
-        this.showSnackbar(err.error?.detail ?? 'Import failed.', 'error');
+        this.showSnackbar(backendErrorMessageOf(err, 'The import failed.'), 'error');
       }
     });
   }
@@ -129,7 +130,7 @@ export class ProjectsPageComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isProjectRequestRunning = false;
-        this.showSnackbar('Error: ' + (err.error?.detail ?? 'Import failed.'), 'error');
+        this.showSnackbar(backendErrorMessageOf(err, 'The backup restore failed.'), 'error');
       }
     });
   }

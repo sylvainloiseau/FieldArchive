@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { backendErrorMessageOf } from '../shared/utils/backend-error-message';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
@@ -222,25 +223,12 @@ export class DataSourceHttpService {
     this.reloadDataSources().subscribe();
   }
 
-  /** An Error carrying the backend's message (the `detail` of its Problem Details) and the HTTP status. */
+  /**
+   * An Error carrying the backend's message (backendErrorMessageOf: the `detail` of its Problem Details,
+   * on which callers branch, e.g. to offer a file picker when no path is recorded) and the HTTP status.
+   */
   private toErrorWithBackendMessage(httpError: HttpErrorResponse): Observable<never> {
-    let errorMessage = 'An error occurred';
-
-    if (httpError.error instanceof ErrorEvent) {
-      // Error on the client side
-      errorMessage = `Error: ${httpError.error.message}`;
-    } else if (httpError.error && typeof httpError.error === 'object' && httpError.error.detail) {
-      // ApiExceptionHandler answers Problem Details — its detail is the useful message,
-      // and callers branch on it (e.g. to offer a file picker when no path is recorded).
-      errorMessage = httpError.error.detail;
-    } else {
-      // Error on the server side
-      errorMessage = `Error ${httpError.status}: ${httpError.message}`;
-
-      if (httpError.error && typeof httpError.error === 'string') {
-        errorMessage += ` - ${httpError.error}`;
-      }
-    }
+    const errorMessage = backendErrorMessageOf(httpError, 'The data source request failed.');
 
     console.error('❌ HTTP Error:', errorMessage, httpError);
     const errorWithStatus = new Error(errorMessage) as Error & { status?: number };
