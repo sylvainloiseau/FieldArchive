@@ -40,6 +40,14 @@ class OntologyServiceTest {
     }
 
     @Test
+    void theRicoEntryCarriesItsDatatypeHintsAndFoafHasNone() {
+        var ontologyCatalog = ONTOLOGY_SERVICE.getOntologyCatalog();
+        var ricoHints = ontologyCatalog.get("https://www.ica.org/standards/RiC/ontology").datatypeChoiceByPropertyLocalName();
+        assertThat(ricoHints).containsEntry("birthDate", "date").containsEntry("normalizedDateValue", "edtfDate");
+        assertThat(ontologyCatalog.get("http://xmlns.com/foaf/0.1/").datatypeChoiceByPropertyLocalName()).isNull();
+    }
+
+    @Test
     void anUnknownPropertyHasNoDefinitionAndCachesNoSchema() {
         assertThat(ONTOLOGY_SERVICE.getPropertyDefinition("http://example.org/unknown#property")).isNull();
         assertThat(ONTOLOGY_SERVICE.getOntologySchema("http://xmlns.com/foaf/0.1").getPropertyDefinitions()).isEmpty();

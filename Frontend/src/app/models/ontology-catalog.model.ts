@@ -57,6 +57,11 @@ export interface OntologyCatalogEntry {
   propertyDefinitions: PropertyDefinition[];
   superclassIrisByClassIri: Record<string, string[]>;
   hiddenPropertyLocalNames: string[] | null;
+  /**
+   * The datatype hints of configuration.json (`datatypeHints`): property local name → the datatype choice
+   * offered first for its new values (a LiteralDatatypeChoiceId: "date", "edtfDate"…).
+   */
+  datatypeChoiceByPropertyLocalName: Record<string, string> | null;
 }
 
 /** The ontology catalog, keyed by the ontology's namespace. */

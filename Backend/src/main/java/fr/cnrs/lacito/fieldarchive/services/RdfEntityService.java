@@ -1,6 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.IriNames;
+import fr.cnrs.lacito.fieldarchive.core.LiteralDatatypes;
 import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
@@ -33,6 +34,8 @@ import java.util.*;
 public class RdfEntityService {
 
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
+    /** A BCP 47 language tag, as RDF accepts it: letters, then subtags of letters or digits (fr, en-GB, fr-CA). */
+    private static final java.util.regex.Pattern LANGUAGE_TAG = java.util.regex.Pattern.compile("^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$");
 
     private final ProjectService projectService;
     private final DataSourceService dataSourceService;
@@ -269,12 +272,21 @@ public class RdfEntityService {
         if (value.value == null) throw new BadRequestException("A value is required for valueKind=LITERAL.");
 
         Literal literal;
+        String datatypeIri = value.datatype == null || value.datatype.isBlank() ? null : expandCurieToIri(value.datatype.trim());
         if (value.languageTag != null && !value.languageTag.isBlank()) {
-            literal = VALUE_FACTORY.createLiteral(value.value, value.languageTag.trim());
-        } else if (value.datatype != null && !value.datatype.isBlank()) {
-            IRI datatypeIri = VALUE_FACTORY.createIRI(expandCurieToIri(value.datatype));
-            literal = VALUE_FACTORY.createLiteral(value.value, datatypeIri);
+            String languageTag = value.languageTag.trim();
+            if (!LANGUAGE_TAG.matcher(languageTag).matches()) {
+                throw new BadRequestException("\"" + languageTag + "\" is not a valid language tag (e.g. fr, en, fr-CA).");
+            }
+            literal = VALUE_FACTORY.createLiteral(value.value, languageTag);
+        } else if (!LiteralDatatypes.isUntypedDatatypeIri(datatypeIri)) {
+            // the backend is the authority on the lexical form: the editor's check is only for comfort
+            LiteralDatatypes.problemOfLexicalForm(value.value, datatypeIri).ifPresent(problem -> {
+                throw new BadRequestException(problem);
+            });
+            literal = VALUE_FACTORY.createLiteral(value.value, VALUE_FACTORY.createIRI(datatypeIri));
         } else {
+            // no datatype, xsd:string or rdfs:Literal (a class, never a datatype): a plain literal
             literal = VALUE_FACTORY.createLiteral(value.value);
         }
 
