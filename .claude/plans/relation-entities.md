@@ -31,6 +31,30 @@ relation entity is a small sub-form under its own bullet.
 | Losing the relation's other values | A confirmation lists them. Cancelling changes nothing. |
 | Symmetry | Extracted at startup for **every property** (`owl:SymmetricProperty`), in every ontology, and not for relation classes. |
 
+## Status (2026-12-16): implemented, phases 0 to 8
+
+On branch `relation-entities`. Backend: 116 unit tests (`RelationClassExtractorTest`, `OntologyServiceTest`,
+`RelationEntityServiceTest` new or extended); frontend: 33 specs (`editable-entity`, `property-sheet`, `relation-rows`,
+`relation-classes` new). Checked in the Electron harness on a scratch backend (port 8090): every scenario of §7, plus
+the inverse switch and an imported relation.
+
+Deviations from the plan below:
+
+- **A fifth catalog field**, `relationValuedPropertyIris`: the backend says which properties are relation-valued (it
+  knows `rico:Relation` and its subclasses), rather than each client working it out.
+- **`isSymmetric` came in phase 0**, with the other schema reading.
+- **`to-direct-links` answers `directLinks`**, each with `isAlreadyPresent`, rather than `directLinksToWrite` without
+  the links already present: the confirmation can then name the link even when it already exists.
+- **Definitions for the entity's types**: a row takes the (property, domain) definition of the entity's own types
+  first (`propertyDefinitionForEntity`), which is what gives the target line its range. Main property rows of ordinary
+  entities may get a narrower range or cardinality than before, when the ontology restricts it for their type.
+- **Target line**: choosing an entity *replaces* the target ("Change the target…"); on a relation with external
+  statements the target line has no drop-down. On a relation entity's own page, the source and target rows replace too.
+- **`mainRelations` content**: PerformanceRelation (`relationCertainty`, `relationHasContext`), CreationRelation
+  (`creationWithRole`), SiblingRelation and SpouseRelation (none). Open point 8.1 (the properties wanted) is still open.
+- **Bundle**: +29 kB (the plan guessed 10–15 kB); the budget warning goes from ~483 kB to ~513 kB over.
+- **The editor** went from ~1360 to ~600 lines (the plan guessed ~700).
+
 ## 1. What RiC-O 1.0.1 says (read in `rico.rdf`)
 
 **48 classes** are subclasses of `rico:Relation`, transitively. A script read them all; the facts below

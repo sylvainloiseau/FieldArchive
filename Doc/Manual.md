@@ -98,6 +98,23 @@ In RDF, each property has a given type of object (= value), declared in the corr
 
 Moreover, properties can have multiple values (if the ontology does not restrict the cardinality explicitly). Several values can then be associated with a property in the application.
 
+#### Relations: links that you can describe
+
+Some links between two entities need more than a line: *who* recorded a session, but also *in which role*, *from when to when*, *how certain* you are. RiC-O offers for this *relation* entities: a `rico:PerformanceRelation` links an Activity (its *source*) to an Agent (its *target*) and can hold its own properties (`relationCertainty`, `relationHasContext`, dates…). Some relations have no direction and simply connect several entities: `rico:SiblingRelation`, `rico:SpouseRelation`, `rico:KnowingRelation`…
+
+The editor shows a relation like a property that can be described:
+
+- the relation's name stands in place of the property name, and each relation is a bullet followed by a small form: its **target** (or, for a relation without direction, the persons it **connects with**), then its own properties, and **+ Add property**;
+- the relations listed in the configuration (`mainRelations` in `configuration.json`, e.g. *Performance Relation* on an Activity, *Sibling Relation* on a Person) are always shown: choose a target in the drop-down and the relation is created;
+- other relations are added with **+ Add property**, where they are marked *relation* (filter *a relation*);
+- ↗ opens the relation itself, × deletes it;
+- on the target's page (e.g. the Agent who performed the session), the relations appear read-only, under the name of the inverse link (*performs or performed*);
+- the relation types have their own section in the Type navigator, *Relation types*; a relation is listed under the names of the entities it links ("Session 3 → Abigael Kelele").
+
+Every relation has an equivalent **direct link** (for a *Performance Relation*, the property *is or was performed by*). The button ⇄ switches between the two: on a direct link, it turns it into a relation, ready to be described; on a relation, it turns it back into a direct link — after asking for confirmation when the relation holds values that a direct link cannot keep. A relation connecting several persons becomes one direct link per pair of persons.
+
+Deleting an entity also deletes the relations it is the source or the target of. Relations imported from an external data source are shown but cannot be deleted nor switched.
+
 ### SPARQL page
 
 The backend exposes a SPARQL endpoint which lets you query and modify the data in the triplestore via SELECT and UPDATE queries. The frontend allows you to enter any SPARQL query and see the results.
