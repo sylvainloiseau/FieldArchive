@@ -39,6 +39,8 @@ export interface PropertySheetOptions {
   hasNameField?: boolean;
   /** The short name of the internal data source, given to the empty name value. */
   internalDataSourceShortName?: string | null;
+  /** Labels replacing those of the ontology in the main property rows ("target" for rico:relationHasTarget). */
+  rowLabelByPredicateIri?: Record<string, string>;
 }
 
 export function emptyPropertySheet(): PropertySheet {
@@ -239,6 +241,7 @@ function buildMainPropertyRows(propertySheet: PropertySheet, ontologyNamespace: 
       const existingPropertyOfEntity = existingPropertyIndex !== -1 ? otherProperties.splice(existingPropertyIndex, 1)[0] : null;
 
       const mainPropertyRowSchema = mainPropertyRowSchemaOf(predicateIri, propertyDefinition);
+      mainPropertyRowSchema.label = options.rowLabelByPredicateIri?.[predicateIri] ?? mainPropertyRowSchema.label;
       if (existingPropertyOfEntity) {
         existingPropertyOfEntity.propertyDefinition = mainPropertyRowSchema;
         mainPropertyRowsOfThisType.push(existingPropertyOfEntity);
@@ -361,4 +364,22 @@ export function allRowsOfPropertySheet(propertySheet: PropertySheet | null | und
   for (const mainPropertyRowsOfOneType of Object.values(propertySheet.mainPropertyRowsByType)) rows.push(...mainPropertyRowsOfOneType);
   rows.push(...propertySheet.otherProperties);
   return rows;
+}
+
+/**
+ * The properties "+ Add property" offers for an entity in one ontology: those whose domain is one of its types or
+ * superclasses, minus those already shown and those never shown (the relation-valued properties).
+ */
+export function addablePropertyDefinitionsOf(ontologyCatalogEntry: any, typeIrisWithSuperclasses: ReadonlySet<string>,
+                                             predicateIrisAlreadyShown: ReadonlySet<string>, hiddenPredicateIris: ReadonlySet<string>): PropertyDefinition[] {
+  return (ontologyCatalogEntry?.propertyDefinitions ?? []).filter((propertyDefinition: PropertyDefinition) =>
+    propertyDefinition.domainIri !== null &&
+    typeIrisWithSuperclasses.has(propertyDefinition.domainIri) &&
+    !predicateIrisAlreadyShown.has(propertyDefinition.iri) &&
+    !hiddenPredicateIris.has(propertyDefinition.iri));
+}
+
+/** The predicates a list of rows shows (for "+ Add property", which does not offer them again). */
+export function predicateIrisOfRows(rows: SheetProperty[]): Set<string> {
+  return new Set(rows.map(row => row?.predicateIri || row?.propertyDefinition?.iri).filter((predicateIri: string) => !!predicateIri));
 }

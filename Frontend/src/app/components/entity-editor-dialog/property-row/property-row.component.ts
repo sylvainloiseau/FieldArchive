@@ -52,6 +52,12 @@ export class PropertyRowComponent implements OnInit {
   @Input() isNameField = false;
   /** The first, disabled option of the drop-down of an object property. */
   @Input() linkPickerPrompt = 'Add a value…';
+  /** Choosing an entity replaces the internal values (the target line of a relation) instead of adding one. */
+  @Input() isChosenEntityReplacingValues = false;
+  /** False on a relation that is not entirely internal: its linked entities cannot be changed here (no drop-down). */
+  @Input() canLinkAnotherEntity = true;
+  /** In a relation sub-form: a narrower label column. */
+  @Input() isInSubForm = false;
   /** False for the target line of a relation: its last value is removed by deleting the relation. */
   @Input() canDeleteLastValue = true;
   /** Values not shown, such as the displayed entity in the "connected with" line of its own relation. */
@@ -110,7 +116,15 @@ export class PropertyRowComponent implements OnInit {
     const chosenRangeCandidate = this.rangeCandidatesOf(this.property)?.allCandidateEntities.find(candidateEntity => candidateEntity.iri === chosenEntityIri);
     (selectChangeEvent.target as HTMLSelectElement).value = '';
     if (!chosenRangeCandidate) return;
-    this.editableEntity.addLinkedEntityValue(this.property, chosenRangeCandidate.iri, chosenRangeCandidate.displayName, this.internalDataSourceShortName);
+    this.linkChosenEntity(chosenRangeCandidate.iri, chosenRangeCandidate.displayName);
+  }
+
+  /** Links a chosen (or created) entity, replacing the internal values when the row asks so, and asks to save. */
+  private linkChosenEntity(chosenEntityIri: string, chosenEntityName: string): void {
+    if (this.isChosenEntityReplacingValues) {
+      this.property.values = (this.property.values ?? []).filter((value: any) => value.dataSourceKind !== 'INTERNAL' || !this.isValueShown(value));
+    }
+    this.editableEntity.addLinkedEntityValue(this.property, chosenEntityIri, chosenEntityName, this.internalDataSourceShortName);
     this.valuesChanged.emit();
   }
 
@@ -146,8 +160,7 @@ export class PropertyRowComponent implements OnInit {
       if (!createdEntity?.iri) return;
       const createdEntityNameProperty = (createdEntity.properties ?? []).find((entityProperty: any) => entityProperty.predicateIri === RICO_NAME_PROPERTY_IRI);
       const createdEntityName = createdEntityNameProperty?.values?.[0]?.value ?? createdEntity.iri;
-      this.editableEntity.addLinkedEntityValue(this.property, createdEntity.iri, createdEntityName, this.internalDataSourceShortName);
-      this.valuesChanged.emit();
+      this.linkChosenEntity(createdEntity.iri, createdEntityName);
       this.rangeCandidatesService.reloadAll(); // the new entity is offered from now on
     });
   }
@@ -156,7 +169,7 @@ export class PropertyRowComponent implements OnInit {
 
   canDeleteValue(propertyValue: any): boolean {
     if (propertyValue?.dataSourceKind !== 'INTERNAL') return false;
-    return this.canDeleteLastValue || (this.property.values ?? []).filter((value: any) => !isBlankValue(value?.value)).length > 1;
+    return this.canDeleteLastValue || (this.property.values ?? []).filter((value: any) => !isBlankValue(value?.value) && this.isValueShown(value)).length > 1;
   }
 
   confirmAndDeleteValue(valueToDelete: any): void {

@@ -17,7 +17,7 @@ import { EntityHttpService } from '../../services/entity-http.service';
 import { OntologyHttpService } from '../../services/ontology-http.service';
 import { SparqlHttpService } from '../../services/sparql-http.service';
 
-/** One section of an ontology in the TypeNavigator: its main types, used types or main terminologies. */
+/** One section of an ontology in the TypeNavigator: its main types, used types, main terminologies or relation types. */
 interface TypeNavigatorSection {
   name: string;
   typeIris: string[];
@@ -100,7 +100,8 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
     return [
       { name: 'Main Types', typeIris: ontologyCatalogEntry.mainTypeIris },
       { name: 'Used Types', typeIris: ontologyCatalogEntry.usedTypeIris },
-      { name: 'Main Terminologies', typeIris: ontologyCatalogEntry.mainTerminologyIris }
+      { name: 'Main Terminologies', typeIris: ontologyCatalogEntry.mainTerminologyIris },
+      { name: 'Relation Types', typeIris: ontologyCatalogEntry.relationTypeIris }
     ].filter(typeNavigatorSection => typeNavigatorSection.typeIris?.length);
   }
 
@@ -115,10 +116,10 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
 
   private readonly typeLocalNameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-  /** Sorts the types of each TypeNavigator section (main / used / terminologies) by their local name, once at load. */
+  /** Sorts the types of each TypeNavigator section (main / used / terminologies / relations) by their local name, once at load. */
   private sortTypeNavigatorSectionsByLocalName(ontologyCatalog: any): any {
     for (const ontologyCatalogEntry of Object.values<any>(ontologyCatalog ?? {})) {
-      for (const sectionKey of ['mainTypeIris', 'usedTypeIris', 'mainTerminologyIris']) {
+      for (const sectionKey of ['mainTypeIris', 'usedTypeIris', 'mainTerminologyIris', 'relationTypeIris']) {
         const typeIrisOfSection = ontologyCatalogEntry?.[sectionKey];
         if (!Array.isArray(typeIrisOfSection)) continue;
         ontologyCatalogEntry[sectionKey] = [...typeIrisOfSection].sort((firstTypeIri, secondTypeIri) =>
@@ -134,7 +135,8 @@ export class EntitiesPageComponent implements OnInit, OnDestroy {
   typeCountInTypeNavigator(ontologyCatalogEntry: any): number {
     return (ontologyCatalogEntry.mainTypeIris?.length ?? 0) +
           (ontologyCatalogEntry.mainTerminologyIris?.length ?? 0) +
-          (ontologyCatalogEntry.usedTypeIris?.length ?? 0);
+          (ontologyCatalogEntry.usedTypeIris?.length ?? 0) +
+          (ontologyCatalogEntry.relationTypeIris?.length ?? 0);
   }
 
   ngOnInit() {

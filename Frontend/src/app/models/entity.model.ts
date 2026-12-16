@@ -86,6 +86,8 @@ export interface DirectLink {
   propertyLabel: string;
   objectIri: string;
   objectName: string;
+  /** The store already has it: it is not written twice. */
+  isAlreadyPresent: boolean;
 }
 
 /** A statement of a relation that turning it into direct links deletes. */
@@ -98,9 +100,9 @@ export interface LostValue {
   isRelationTheObject: boolean;
 }
 
-/** Answer of POST /entities/relations/to-direct-links: what is (or, on a dry run, would be) written and lost. */
+/** Answer of POST /entities/relations/to-direct-links: the direct links (written unless already present) and the values lost. */
 export interface RelationToDirectLinksResult {
-  directLinksToWrite: DirectLink[];
+  directLinks: DirectLink[];
   valuesToLose: LostValue[];
 }
 

@@ -15,17 +15,26 @@ import { Stack } from '../../shared/utils/stack';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/ui/confirm-dialog.component';
 import { SourceBadgeComponent } from '../../shared/ui/source-badge.component';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../type-selector-dialog/type-selector-dialog.component';
-import { PropertySelectorDialogComponent, PropertySelectorDialogData } from '../property-selector-dialog/property-selector-dialog.component';
+import { PropertySelectorDialogComponent, PropertySelectorDialogData, PropertySelectorDialogResult } from '../property-selector-dialog/property-selector-dialog.component';
+import { RelationClass } from '../../models/ontology-catalog.model';
+import {
+  RELATION_HAS_SOURCE_IRI, RELATION_HAS_TARGET_IRI, isEntirelyInternal, relationClassOfDirectProperty, relationClassOfEntityTypes, relationClassesOfferedForTypes,
+  relationDisplayNameOf, relationValuedPropertyIrisOfCatalog
+} from '../../shared/utils/relation-classes';
 import { TypeChip } from '../../models/type-chip.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
 import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
 import { ChangedLiteralValue, EditableEntity, literalProblemOf } from './editable-entity';
 import {
-  PropertySheet, allRowsOfPropertySheet, buildPropertySheets, datatypeOfNewLiteralValue, emptyPropertySheet, hasMainPropertyRows,
-  isBlankValue, typeIrisWithAllSuperclasses
+  PropertySheet, PropertySheetOptions, addablePropertyDefinitionsOf, allRowsOfPropertySheet, buildPropertySheets, datatypeOfNewLiteralValue,
+  emptyPropertySheet, hasMainPropertyRows, isBlankValue, predicateIrisOfRows, typeIrisWithAllSuperclasses
 } from './property-sheet';
-import { PropertyRowComponent, cancelLiteralValueEditing } from './property-row/property-row.component';
+import { DirectLinkConversionRequest, PropertyRowComponent, cancelLiteralValueEditing } from './property-row/property-row.component';
+import {
+  RelationBullet, RelationRow, RelationRowsOfTab, allRelationRowsOfTab, buildRelationRows, emptyRelationRowsOfTab, relationEntitySheetOptions
+} from './relation-rows';
+import { RelationRowComponent } from './relation-row/relation-row.component';
 import { RangeCandidatesService } from './range-candidates.service';
 
 /** What EntityEditorDialogService passes to the entity editor. */
@@ -54,7 +63,8 @@ interface PendingLiteralEdit extends ChangedLiteralValue {
     MatTooltipModule,
     MatProgressSpinnerModule,
     SourceBadgeComponent,
-    PropertyRowComponent
+    PropertyRowComponent,
+    RelationRowComponent
   ],
   providers: [RangeCandidatesService],
   templateUrl: './entity-editor-dialog.component.html',
@@ -69,6 +79,12 @@ export class EntityEditorDialogComponent implements OnInit {
 
   /** The property sheet of the displayed entity in each ontology tab (see property-sheet.ts). */
   propertySheetByNamespace: Record<string, PropertySheet> = {};
+  /** The relation rows of the displayed entity in each ontology tab (see relation-rows.ts). */
+  relationRowsByNamespace: Record<string, RelationRowsOfTab> = {};
+  /** The relation class of the displayed entity when it is a relation entity, else null. */
+  displayedRelationClass: RelationClass | null = null;
+  /** Relation classes chosen in the property selector for the displayed entity: a row with a new-relation bullet. */
+  private relationClassIrisChosenForDisplayedEntity = new Set<string>();
 
   entityNavigationHistory = new Stack<any>();
 
@@ -129,6 +145,7 @@ export class EntityEditorDialogComponent implements OnInit {
 
   /** Shows an entity: its type chips, its property sheets, the range candidates of the active tab. */
   private displayEntity(entity: any): void {
+    if (entity?.iri !== this.displayedEntity?.iri) this.relationClassIrisChosenForDisplayedEntity = new Set();
     this.displayedEntity = entity;
     this.displayedEditableEntity = new EditableEntity(entity);
     this.buildTypeChips(entity.types ?? []);
@@ -138,14 +155,99 @@ export class EntityEditorDialogComponent implements OnInit {
     this.changeDetectorRef.markForCheck();
   }
 
-  /** Builds the property sheets of the displayed entity, after its properties or types changed. */
+  /**
+   * Builds the property sheets and the relation rows of the displayed entity, after its properties or types changed.
+   * A relation entity has no name field, and its source and target (or connected entities) then the configured main
+   * properties of its class as main properties.
+   */
   private rebuildPropertySheets(): void {
-    this.propertySheetByNamespace = buildPropertySheets(this.displayedEntity, this.typeChips.map(typeChip => typeChip.iri), this.ontologyCatalog,
-      { internalDataSourceShortName: this.internalDataSourceShortName });
+    const typeIris = this.typeChips.map(typeChip => typeChip.iri);
+    this.displayedRelationClass = relationClassOfEntityTypes(typeIris, this.ontologyCatalog);
+    const propertySheetOptions: PropertySheetOptions = this.displayedRelationClass
+      ? relationEntitySheetOptions(this.displayedRelationClass, this.ontologyCatalog, true, this.internalDataSourceShortName)
+      : { internalDataSourceShortName: this.internalDataSourceShortName, hiddenPredicateIris: relationValuedPropertyIrisOfCatalog(this.ontologyCatalog) };
+    this.propertySheetByNamespace = buildPropertySheets(this.displayedEntity, typeIris, this.ontologyCatalog, propertySheetOptions);
+
+    const mainPropertyPredicateIrisByNamespace: Record<string, Set<string>> = {};
+    for (const [ontologyNamespace, propertySheet] of Object.entries(this.propertySheetByNamespace)) {
+      mainPropertyPredicateIrisByNamespace[ontologyNamespace] = predicateIrisOfRows(Object.values(propertySheet.mainPropertyRowsByType).flat());
+    }
+    this.relationRowsByNamespace = buildRelationRows(this.displayedEntity, typeIrisWithAllSuperclasses(typeIris, this.ontologyCatalog), this.ontologyCatalog,
+      mainPropertyPredicateIrisByNamespace, this.relationClassIrisChosenForDisplayedEntity, this.internalDataSourceShortName);
   }
 
   propertySheetOf(ontologyNamespace: string): PropertySheet {
     return this.propertySheetByNamespace[ontologyNamespace] ?? emptyPropertySheet();
+  }
+
+  relationRowsOf(ontologyNamespace: string): RelationRowsOfTab {
+    return this.relationRowsByNamespace[ontologyNamespace] ?? emptyRelationRowsOfTab();
+  }
+
+  /** The main relation rows shown right after the main property row of this predicate (its equivalent property). */
+  mainRelationRowsAfterProperty(ontologyNamespace: string, predicateIri: string): RelationRow[] {
+    return this.relationRowsOf(ontologyNamespace).mainRelationRowsByEquivalentPropertyIri[predicateIri] ?? [];
+  }
+
+  /** Whether the "Main properties" block has something to show (property rows or main relations). */
+  hasMainRows(ontologyNamespace: string): boolean {
+    const relationRowsOfTab = this.relationRowsOf(ontologyNamespace);
+    return hasMainPropertyRows(this.propertySheetOf(ontologyNamespace).mainPropertyRowsByType) || relationRowsOfTab.unplacedMainRelationRows.length > 0;
+  }
+
+  /** Reads the displayed entity again (after a relation was created, deleted or converted), staying on it. */
+  private reloadDisplayedEntity(): void {
+    if (!this.displayedEntity?.iri) return;
+    this.entityHttpService.getEntity(this.displayedEntity.iri).subscribe({
+      next: (reloadedEntity) => this.displayEntity(reloadedEntity),
+      error: (err) => console.error('ERROR:', err)
+    });
+  }
+
+  /** A relation was created, deleted or turned into direct links: the pending edits are saved, then the entity read again. */
+  onRelationsChanged(): void {
+    this.savePendingLiteralEditsThen(() => this.reloadDisplayedEntity());
+  }
+
+  /** The values of a relation entity changed in its sub-form: it is saved (the displayed entity is not). */
+  saveRelationEntity(relationBullet: RelationBullet): void {
+    const editableRelationEntity = relationBullet.editableRelationEntity;
+    this.saveEntityToInternalSource(editableRelationEntity, editableRelationEntity.internalTypeIris, relationBullet.relationClassLabel);
+  }
+
+  // ── Direct links and relations ────────────────────────────────────────────
+
+  /** On a directed relation entity's own page, its source or target row: choosing replaces, the last value stays. */
+  isWiringLineOfDisplayedRelation(property: any): boolean {
+    return this.displayedRelationClass?.shape === 'DIRECTED'
+      && (property?.predicateIri === RELATION_HAS_SOURCE_IRI || property?.predicateIri === RELATION_HAS_TARGET_IRI);
+  }
+
+  /** The label of the relation the direct links of a row can turn into (⇄), or null when its property is no direct property. */
+  relationLabelOfDirectLinksOf(property: any): string | null {
+    if (property?.valueKind !== 'IRI' || !property?.predicateIri) return null;
+    return relationClassOfDirectProperty(property.predicateIri, this.ontologyCatalog)?.relationClass.label ?? null;
+  }
+
+  /** ⇄ on a direct link: it is replaced by a relation entity of its class (the backend works out the source and target). */
+  turnDirectLinkIntoRelation(directLinkConversionRequest: DirectLinkConversionRequest): void {
+    const propertyIri = directLinkConversionRequest.property.predicateIri;
+    const relationOfDirectProperty = relationClassOfDirectProperty(propertyIri, this.ontologyCatalog);
+    if (!relationOfDirectProperty) return;
+    this.savePendingLiteralEditsThen(() => {
+      this.entityHttpService.turnDirectLinkIntoRelation({
+        subjectIri: this.displayedEntity.iri, propertyIri, objectIri: directLinkConversionRequest.linkedEntityValue.value
+      }).subscribe({
+        next: () => {
+          const relationLabel = relationOfDirectProperty.relationClass.label;
+          this.showSnackbarMessage(relationOfDirectProperty.direction === 'INVERSE'
+            ? `Turned into a ${relationLabel}, of which ${this.displayedEntityName} is the target. ↗ opens it to describe it.`
+            : `Turned into a ${relationLabel}.`);
+          this.reloadDisplayedEntity();
+        },
+        error: (err) => this.showSnackbarMessage(backendErrorMessageOf(err, 'Could not turn the link into a relation.'))
+      });
+    });
   }
 
   // ── Saving, and leaving the displayed entity ──────────────────────────────
@@ -178,9 +280,20 @@ export class EntityEditorDialogComponent implements OnInit {
 
   /** The entities whose pending literal edits are saved before leaving: the displayed entity (and its relation entities). */
   protected editableEntitiesWithPendingEdits(): { editableEntity: EditableEntity; internalTypeIris: string[]; entityName: string }[] {
-    return this.displayedEditableEntity
-      ? [{ editableEntity: this.displayedEditableEntity, internalTypeIris: this.internalTypeIrisOfDisplayedEntity(), entityName: this.displayedEntityName }]
-      : [];
+    if (!this.displayedEditableEntity) return [];
+    const relationEntities = Object.values(this.relationRowsByNamespace)
+      .flatMap(relationRowsOfTab => allRelationRowsOfTab(relationRowsOfTab))
+      .filter(relationRow => !relationRow.isReadOnly)
+      .flatMap(relationRow => relationRow.bullets)
+      .map(relationBullet => ({
+        editableEntity: relationBullet.editableRelationEntity,
+        internalTypeIris: relationBullet.editableRelationEntity.internalTypeIris,
+        entityName: relationBullet.displayName
+      }));
+    return [
+      { editableEntity: this.displayedEditableEntity, internalTypeIris: this.internalTypeIrisOfDisplayedEntity(), entityName: this.displayedEntityName },
+      ...relationEntities
+    ];
   }
 
   /**
@@ -255,6 +368,7 @@ export class EntityEditorDialogComponent implements OnInit {
    * label properties, else its IRI.
    */
   get displayedEntityName(): string {
+    if (this.displayedRelationClass) return relationDisplayNameOf(this.displayedEntity) ?? this.displayedRelationClass.label;
     for (const propertySheet of Object.values(this.propertySheetByNamespace)) {
       const nameValue = (propertySheet.nameProperty?.values ?? []).find((value: any) => !isBlankValue(value?.value));
       if (nameValue) return nameValue.value;
@@ -275,7 +389,8 @@ export class EntityEditorDialogComponent implements OnInit {
   /** Number of the displayed entity's properties with a value in one ontology tab (shown in the tab label). */
   countPropertiesWithValueInOntologyTab(ontologyNamespace: string): number {
     const propertyHasNonBlankValue = (property: any) => (property?.values ?? []).some((value: any) => !isBlankValue(value?.value));
-    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length;
+    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length
+      + allRelationRowsOfTab(this.relationRowsByNamespace[ontologyNamespace]).filter(relationRow => relationRow.bullets.length > 0).length;
   }
 
   private showSnackbarMessage(message: string): void {
@@ -373,7 +488,12 @@ export class EntityEditorDialogComponent implements OnInit {
   /** Loads in advance the range candidates of the object properties of the active tab. */
   protected preloadRangeCandidatesOfActiveTab(): void {
     if (!this.activeOntologyTab?.value || !this.displayedEntity) return;
-    for (const shownProperty of allRowsOfPropertySheet(this.propertySheetByNamespace[this.activeOntologyTab.key])) {
+    const relationRowsOfActiveTab = allRelationRowsOfTab(this.relationRowsByNamespace[this.activeOntologyTab.key]).filter(relationRow => !relationRow.isReadOnly);
+    const shownProperties = [
+      ...allRowsOfPropertySheet(this.propertySheetByNamespace[this.activeOntologyTab.key]),
+      ...relationRowsOfActiveTab.flatMap(relationRow => relationRow.bullets.flatMap(relationBullet => relationBullet.subFormRows))
+    ];
+    for (const shownProperty of shownProperties) {
       if (shownProperty?.valueKind === 'IRI') this.rangeCandidatesService.loadRangeCandidatesOnce(shownProperty);
     }
   }
@@ -383,11 +503,17 @@ export class EntityEditorDialogComponent implements OnInit {
   confirmAndDeleteDisplayedEntity() {
     if (!this.displayedEntity) return;
     const deletedEntityName = this.displayedEntityName;
+    const deletedRelations = (this.displayedEntity.relations ?? []).filter((relationOfEntity: any) => isEntirelyInternal(relationOfEntity.relationEntity));
+    const deletedRelationCount = deletedRelations.length;
+    const hasConnectingRelation = deletedRelations.some((relationOfEntity: any) => relationOfEntity.sideOfEntity === 'CONNECTED');
     this.matDialog.open(ConfirmDialogComponent, {
       width: '460px',
       data: {
         title: 'Delete this entity?',
-        message: 'Its statements in the internal data source are deleted. This cannot be undone.',
+        message: 'Its statements in the internal data source are deleted'
+          + (deletedRelationCount ? `, and its ${deletedRelationCount === 1 ? 'relation' : deletedRelationCount + ' relations'}` : '')
+          + (hasConnectingRelation ? ' (a relation that still connects two other entities is kept, without it)' : '')
+          + '. This cannot be undone.',
         details: [
           { label: 'Name', value: deletedEntityName },
           { label: 'IRI', value: this.displayedEntity.iri, isMonospace: true }
@@ -427,23 +553,32 @@ export class EntityEditorDialogComponent implements OnInit {
     if (!this.displayedEntityHasTypeInOntology(this.activeOntologyTab?.key)) return;
     const typeIrisWithSuperclasses = typeIrisWithAllSuperclasses(this.typeChips.map(typeChip => typeChip.iri), this.ontologyCatalog);
     const predicateIrisAlreadyShown = this.predicateIrisAlreadyShownInOntologyTab(this.activeOntologyTab.key);
-    const addablePropertyDefinitions = this.activeOntologyTab.value.propertyDefinitions.filter(
-      (propertyDefinition: any) =>
-        propertyDefinition.domainIri !== null &&
-        typeIrisWithSuperclasses.has(propertyDefinition.domainIri) &&
-        !predicateIrisAlreadyShown.has(propertyDefinition.iri)
-    );
+    const addablePropertyDefinitions = addablePropertyDefinitionsOf(this.activeOntologyTab.value, typeIrisWithSuperclasses, predicateIrisAlreadyShown,
+      relationValuedPropertyIrisOfCatalog(this.ontologyCatalog));
+    // relation classes the entity can be the source (or a connected entity) of, not shown yet (main relations always are)
+    const relationClassIrisAlreadyShown = new Set(allRelationRowsOfTab(this.relationRowsByNamespace[this.activeOntologyTab.key])
+      .filter(relationRow => !relationRow.isReadOnly).map(relationRow => relationRow.relationClass.iri));
+    const addableRelationClasses = this.displayedRelationClass ? [] : relationClassesOfferedForTypes(typeIrisWithSuperclasses,
+      (this.activeOntologyTab.value.relationClasses ?? []) as RelationClass[]).filter(relationClass => !relationClassIrisAlreadyShown.has(relationClass.iri));
 
     this.matDialog.open(PropertySelectorDialogComponent, {
       width: '600px',
       maxHeight: '85vh',
       data: {
         addablePropertyDefinitions: addablePropertyDefinitions,
+        addableRelationClasses: addableRelationClasses,
         mainTypeIrisOfOntology: this.activeOntologyTab.value.mainTypeIris ?? [],
         hiddenPropertyLocalNames: this.activeOntologyTab.value.hiddenPropertyLocalNames
       } as PropertySelectorDialogData
-    }).afterClosed().subscribe((chosenPropertyDefinition: any) => {
-      if (chosenPropertyDefinition?.iri) this.addEmptyValueForChosenProperty(chosenPropertyDefinition);
+    }).afterClosed().subscribe((propertySelectorResult: PropertySelectorDialogResult | undefined) => {
+      if (!propertySelectorResult) return;
+      if ('chosenRelationClass' in propertySelectorResult) {
+        // its row, with a new-relation bullet, in "Other properties"
+        this.relationClassIrisChosenForDisplayedEntity.add(propertySelectorResult.chosenRelationClass.iri);
+        this.rebuildPropertySheets();
+      } else if (propertySelectorResult.chosenPropertyDefinition?.iri) {
+        this.addEmptyValueForChosenProperty(propertySelectorResult.chosenPropertyDefinition);
+      }
     });
   }
 

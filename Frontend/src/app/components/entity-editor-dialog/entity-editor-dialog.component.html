@@ -103,8 +103,8 @@
             }"></ng-container>
           </ng-container>
 
-          <!-- Main property rows -->
-          <ng-container *ngIf="hasMainPropertyRows(propertySheetOf(ontologyTab.key).mainPropertyRowsByType)">
+          <!-- Main property rows, each followed by the main relation whose direct property it is; then the other main relations -->
+          <ng-container *ngIf="hasMainRows(ontologyTab.key)">
             <div class="section-label mt-5 mb-1">Main properties</div>
             <ng-container *ngFor="let mainPropertyRowsOfOneType of propertySheetOf(ontologyTab.key).mainPropertyRowsByType | keyvalue">
               <ng-container *ngFor="let property of mainPropertyRowsOfOneType.value">
@@ -115,13 +115,19 @@
                   showLinkPickerWithoutValue: true,
                   isNameField: false
                 }"></ng-container>
+                <ng-container *ngFor="let relationRow of mainRelationRowsAfterProperty(ontologyTab.key, property.predicateIri)">
+                  <ng-container *ngTemplateOutlet="relationRowTemplate; context: { $implicit: relationRow }"></ng-container>
+                </ng-container>
               </ng-container>
+            </ng-container>
+            <ng-container *ngFor="let relationRow of relationRowsOf(ontologyTab.key).unplacedMainRelationRows">
+              <ng-container *ngTemplateOutlet="relationRowTemplate; context: { $implicit: relationRow }"></ng-container>
             </ng-container>
           </ng-container>
 
           <!-- Other properties -->
           <div class="section-label mt-5 mb-1">
-            <span *ngIf="hasMainPropertyRows(propertySheetOf(ontologyTab.key).mainPropertyRowsByType)">Other </span><span>Properties</span>
+            <span *ngIf="hasMainRows(ontologyTab.key)">Other </span><span>Properties</span>
           </div>
           <ng-container *ngFor="let property of propertySheetOf(ontologyTab.key).otherProperties">
             <ng-container *ngTemplateOutlet="propertyRowTemplate; context: {
@@ -132,7 +138,10 @@
               isNameField: false
             }"></ng-container>
           </ng-container>
-          <p *ngIf="!propertySheetOf(ontologyTab.key).otherProperties.length" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
+          <ng-container *ngFor="let relationRow of relationRowsOf(ontologyTab.key).otherRelationRows">
+            <ng-container *ngTemplateOutlet="relationRowTemplate; context: { $implicit: relationRow }"></ng-container>
+          </ng-container>
+          <p *ngIf="!propertySheetOf(ontologyTab.key).otherProperties.length && !relationRowsOf(ontologyTab.key).otherRelationRows.length" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
             No other property.
           </p>
 
@@ -167,7 +176,25 @@
     [entityName]="displayedEntityName"
     [ontologyCatalog]="ontologyCatalog"
     [internalDataSourceShortName]="internalDataSourceShortName"
+    [relationLabelOfDirectLinks]="relationLabelOfDirectLinksOf(property)"
+    [isChosenEntityReplacingValues]="isWiringLineOfDisplayedRelation(property)"
+    [canDeleteLastValue]="!isWiringLineOfDisplayedRelation(property)"
+    [linkPickerPrompt]="isWiringLineOfDisplayedRelation(property) ? 'Change…' : 'Add a value…'"
     (valuesChanged)="saveDisplayedEntityToInternalSource()"
     (entityNavigationRequested)="navigateToEntity($event)"
+    (directLinkConversionRequested)="turnDirectLinkIntoRelation($event)"
   ></app-property-row>
+</ng-template>
+
+<!-- One relation row of the displayed entity (relation-row) -->
+<ng-template #relationRowTemplate let-relationRow>
+  <app-relation-row
+    [relationRow]="relationRow"
+    [displayedEntityIri]="displayedEntity.iri"
+    [ontologyCatalog]="ontologyCatalog"
+    [internalDataSourceShortName]="internalDataSourceShortName"
+    (relationsChanged)="onRelationsChanged()"
+    (relationEntityChanged)="saveRelationEntity($event)"
+    (entityNavigationRequested)="navigateToEntity($event)"
+  ></app-relation-row>
 </ng-template>
