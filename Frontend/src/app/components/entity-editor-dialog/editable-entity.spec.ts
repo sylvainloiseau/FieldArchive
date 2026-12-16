@@ -43,4 +43,15 @@ describe('EditableEntity', () => {
 
     expect(editableEntity.changedLiteralValuesBeingEdited().map(changed => changed.literalValue)).toEqual([changedValue]);
   });
+
+  it('leaves the hidden relation-valued properties out of what it sends', () => {
+    const editableEntity = new EditableEntity({ iri: 'http://ex.org/session', properties: [
+      { predicateIri: RICO + 'thingIsSourceOfRelation', valueKind: 'IRI', values: [{ value: 'http://ex.org/relation', dataSourceKind: 'INTERNAL' }] },
+      { predicateIri: RICO + 'name', valueKind: 'LITERAL', values: [{ value: 'Session 3', dataSourceKind: 'INTERNAL' }] }
+    ] });
+
+    const request = editableEntity.replaceInternalPartRequest([RICO + 'Activity'], new Set([RICO + 'thingIsSourceOfRelation']));
+
+    expect(request.properties.map(property => property.predicateIri)).toEqual([RICO + 'name']);
+  });
 });

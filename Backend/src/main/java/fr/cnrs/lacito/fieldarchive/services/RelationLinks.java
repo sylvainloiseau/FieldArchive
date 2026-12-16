@@ -32,6 +32,15 @@ final class RelationLinks {
     /** The wiring predicates, from the relation and from the entity: never values of the relation. */
     static final Set<IRI> WIRING_PREDICATES_FROM_RELATION = Set.of(RELATION_HAS_SOURCE, RELATION_HAS_TARGET, RELATION_CONNECTS);
     static final Set<IRI> WIRING_PREDICATES_FROM_ENTITY = Set.of(THING_IS_SOURCE_OF_RELATION, THING_IS_TARGET_OF_RELATION, THING_IS_CONNECTED_TO_RELATION);
+    /** Each inverse wiring predicate (asserted from the linked entity) → its forward one (asserted from the relation). */
+    static final Map<IRI, IRI> FORWARD_WIRING_PREDICATE_BY_INVERSE = Map.of(
+            THING_IS_SOURCE_OF_RELATION, RELATION_HAS_SOURCE,
+            THING_IS_TARGET_OF_RELATION, RELATION_HAS_TARGET,
+            THING_IS_CONNECTED_TO_RELATION, RELATION_CONNECTS);
+    static final Map<IRI, IRI> INVERSE_WIRING_PREDICATE_BY_FORWARD = Map.of(
+            RELATION_HAS_SOURCE, THING_IS_SOURCE_OF_RELATION,
+            RELATION_HAS_TARGET, THING_IS_TARGET_OF_RELATION,
+            RELATION_CONNECTS, THING_IS_CONNECTED_TO_RELATION);
 
     private RelationLinks() {}
 

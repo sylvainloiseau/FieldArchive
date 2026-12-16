@@ -142,6 +142,78 @@ class RelationEntityServiceTest extends OpenProjectTestBase {
                 .isInstanceOf(BadRequestException.class);
     }
 
+    /** The values of one predicate of an entity: the IRIs of its linked entities, with their names and kinds. */
+    private static List<String> linkedValuesOf(EntityDto entity, String predicateIri) {
+        return entity.properties.stream().filter(property -> property.predicateIri.equals(predicateIri))
+                .flatMap(property -> property.values.stream())
+                .map(value -> value.linkedEntityName + "|" + value.dataSourceKind).toList();
+    }
+
+    @Test
+    void aRelationWiredFromItsEntitiesReadsLikeOneWiredFromItself() {
+        EntityDto session = createEntity("Activity", "Session 3");
+        EntityDto abigael = createEntity("Person", "Abigael Kelele");
+        String relationIri = "http://ex.org/alpha/relation/inverse";
+        addLink(relationIri, RDF.TYPE.stringValue(), RICO + "PerformanceRelation", internalGraph());
+        addLink(session.iri, RICO + "thingIsSourceOfRelation", relationIri, internalGraph());
+        addLink(abigael.iri, RICO + "thingIsTargetOfRelation", relationIri, EXTERNAL_GRAPH);
+        EntityDto forwardRelation = createPerformance(createEntity("Activity", "Session 4"), abigael);
+
+        EntityDto inverseRelation = entityService.getEntity(relationIri);
+        EntityDto forwardRelationRead = entityService.getEntity(forwardRelation.iri);
+
+        assertThat(linkedValuesOf(inverseRelation, RICO + "relationHasSource")).containsExactly("Session 3|INTERNAL");
+        assertThat(linkedValuesOf(inverseRelation, RICO + "relationHasTarget")).containsExactly("Abigael Kelele|EXTERNAL");
+        assertThat(linkedValuesOf(forwardRelationRead, RICO + "relationHasTarget")).containsExactly("Abigael Kelele|INTERNAL");
+        assertThat(entityService.getEntity(session.iri).relations).singleElement()
+                .satisfies(relationOfEntity -> assertThat(linkedValuesOf(relationOfEntity.relationEntity(), RICO + "relationHasTarget"))
+                        .containsExactly("Abigael Kelele|EXTERNAL"));
+        // the inverse statements are not values of the entities' own properties shown elsewhere twice
+        assertThat(inverseRelation.properties).noneMatch(property -> property.predicateIri.startsWith(RICO + "thingIs"));
+    }
+
+    @Test
+    void savingARelationWiredFromItsEntitiesWritesTheForwardPropertiesOnly() {
+        EntityDto session = createEntity("Activity", "Session 3");
+        EntityDto abigael = createEntity("Person", "Abigael Kelele");
+        String relationIri = "http://ex.org/alpha/relation/inverse";
+        addLink(relationIri, RDF.TYPE.stringValue(), RICO + "PerformanceRelation", internalGraph());
+        addLink(session.iri, RICO + "thingIsSourceOfRelation", relationIri, internalGraph());
+        addLink(abigael.iri, RICO + "thingIsTargetOfRelation", relationIri, internalGraph());
+
+        // what the editor sends: the relation's properties as read, plus a certainty
+        EntityDto relation = entityService.getEntity(relationIri);
+        ReplaceInternalPartOfEntityRequest request = new ReplaceInternalPartOfEntityRequest();
+        request.typeIris = List.of(RICO + "PerformanceRelation");
+        request.properties = new java.util.ArrayList<>(relation.properties);
+        request.properties.add(literalProperty(RICO + "relationCertainty", "probable"));
+        entityService.replaceInternalPartOfEntity(relationIri, request);
+
+        assertThat(hasStatement(relationIri, RICO + "relationHasSource", session.iri)).isTrue();
+        assertThat(hasStatement(relationIri, RICO + "relationHasTarget", abigael.iri)).isTrue();
+        assertThat(hasStatement(session.iri, RICO + "thingIsSourceOfRelation", relationIri)).isFalse();
+        assertThat(hasStatement(abigael.iri, RICO + "thingIsTargetOfRelation", relationIri)).isFalse();
+        assertThat(linkedValuesOf(entityService.getEntity(relationIri), RICO + "relationHasTarget")).containsExactly("Abigael Kelele|INTERNAL");
+    }
+
+    @Test
+    void creatingARelationWritesNoInverseProperty() {
+        EntityDto session = createEntity("Activity", "Session 3");
+        EntityDto abigael = createEntity("Person", "Abigael Kelele");
+        EntityDto cleo = createEntity("Person", "Cleo");
+        EntityDto hugo = createEntity("Person", "Hugo");
+        createPerformance(session, abigael);
+        createSiblings(cleo, hugo);
+        addLink(session.iri, RICO + "isOrWasPerformedBy", cleo.iri, internalGraph());
+        relationEntityService.turnDirectLinkIntoRelation(new DirectLinkToRelationRequest(session.iri, RICO + "isOrWasPerformedBy", cleo.iri));
+
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            for (String inversePredicate : List.of("thingIsSourceOfRelation", "thingIsTargetOfRelation", "thingIsConnectedToRelation")) {
+                assertThat(connection.hasStatement(null, VALUE_FACTORY.createIRI(RICO + inversePredicate), null, false)).as(inversePredicate).isFalse();
+            }
+        }
+    }
+
     // ---------- direct link → relation ----------
 
     @Test

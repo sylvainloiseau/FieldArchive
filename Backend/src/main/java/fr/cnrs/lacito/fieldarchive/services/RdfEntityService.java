@@ -560,9 +560,50 @@ public class RdfEntityService {
             }
         }
 
+        addRelationWiringAssertedFromLinkedEntities(connection, entity, propertyByPredicateIri, internalGraph, internalDataSourceShortName, dataSourceShortNameByGraph);
+
         entityDto.types.addAll(entityTypeByTypeIriAndKind.values());
         entityDto.properties.addAll(propertyByPredicateIri.values());
         return entityDto;
+    }
+
+    /**
+     * A relation's source, target or connected entities may be asserted from those entities
+     * ({@code <entity> rico:thingIsSourceOfRelation <relation>}) instead of from the relation: they are read as values
+     * of the forward property ({@code rico:relationHasSource}…), each with the data source of its statement, so that a
+     * relation reads the same whichever way it is wired. Saving the relation writes them back in the forward form.
+     */
+    private void addRelationWiringAssertedFromLinkedEntities(RepositoryConnection connection, IRI relationEntity,
+                                                            Map<String, EntityPropertyDto> propertyByPredicateIri, IRI internalGraph,
+                                                            String internalDataSourceShortName, Map<Resource, String> dataSourceShortNameByGraph) {
+        IRI sameAsGraph = VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
+        RelationLinks.FORWARD_WIRING_PREDICATE_BY_INVERSE.forEach((inversePredicate, forwardPredicate) -> {
+            try (var statements = connection.getStatements(null, inversePredicate, relationEntity)) {
+                for (Statement statement : statements) {
+                    if (!(statement.getSubject() instanceof IRI linkedEntity) || sameAsGraph.equals(statement.getContext())) continue;
+                    boolean isFromInternalGraph = internalGraph.equals(statement.getContext());
+                    DataSourceKind dataSourceKind = DataSourceKind.fromIsInternal(isFromInternalGraph);
+                    EntityPropertyDto forwardProperty = propertyByPredicateIri.computeIfAbsent(forwardPredicate.stringValue(), absentKey -> {
+                        EntityPropertyDto newProperty = new EntityPropertyDto();
+                        newProperty.predicateIri = forwardPredicate.stringValue();
+                        newProperty.valueKind = ValueKind.IRI;
+                        newProperty.propertyDefinition = ontologyService.getPropertyDefinition(forwardPredicate.stringValue());
+                        return newProperty;
+                    });
+                    boolean isAlreadyRead = forwardProperty.values.stream().anyMatch(value ->
+                            linkedEntity.stringValue().equals(value.value) && value.dataSourceKind == dataSourceKind);
+                    if (isAlreadyRead) continue;
+                    EntityPropertyValueDto value = new EntityPropertyValueDto();
+                    value.value = linkedEntity.stringValue();
+                    value.linkedEntityName = nameOrEmptyOf(connection, linkedEntity);
+                    value.dataSourceKind = dataSourceKind;
+                    value.dataSourceShortName = isFromInternalGraph ? internalDataSourceShortName
+                            : (statement.getContext() instanceof IRI graph ? dataSourceShortNameByGraph.computeIfAbsent(graph,
+                            graphOfStatement -> dataSourceService.dataSourceShortNameOfGraph((IRI) graphOfStatement)) : null);
+                    forwardProperty.values.add(value);
+                }
+            }
+        });
     }
 
     /** One {@code owl:toSameAsDto} target: its name and the data sources holding it. */
@@ -622,6 +663,7 @@ public class RdfEntityService {
 
                     IRI predicate = VALUE_FACTORY.createIRI(expandCurieToIri(property.predicateIri));
                     connection.remove(entity, predicate, null, internalGraph);
+                    removeInternalWiringAssertedFromLinkedEntities(connection, entity, predicate, internalGraph);
                     if (property.values != null && !property.values.isEmpty()) {
                         addPropertyValues(connection, entity, property);
                     }
@@ -695,6 +737,29 @@ public class RdfEntityService {
             connection.commit();
         }
         applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
+    }
+
+    /**
+     * Replacing the values of a relation's wiring property (rico:relationHasSource…) also replaces those asserted, in
+     * the internal graph, from the linked entities with the inverse property (they were read as its values): the
+     * application writes the forward form only. The linked entities get their modification date.
+     */
+    private void removeInternalWiringAssertedFromLinkedEntities(RepositoryConnection connection, IRI relationEntity, IRI forwardPredicate, IRI internalGraph) {
+        IRI inversePredicate = RelationLinks.INVERSE_WIRING_PREDICATE_BY_FORWARD.get(forwardPredicate);
+        if (inversePredicate == null) return;
+        List<Resource> linkedEntities = new ArrayList<>();
+        try (var statements = connection.getStatements(null, inversePredicate, relationEntity, internalGraph)) {
+            for (Statement statement : statements) linkedEntities.add(statement.getSubject());
+        }
+        if (linkedEntities.isEmpty()) return;
+        connection.remove((Resource) null, inversePredicate, relationEntity, internalGraph);
+        IRI dctermsModified = VALUE_FACTORY.createIRI(InternalDataBookkeeping.DCTERMS_MODIFIED);
+        Literal modifiedAt = InternalDataBookkeeping.nowLiteral();
+        for (Resource linkedEntity : linkedEntities) {
+            if (!connection.hasStatement(linkedEntity, null, null, false, internalGraph)) continue;
+            connection.remove(linkedEntity, dctermsModified, null, internalGraph);
+            connection.add(linkedEntity, dctermsModified, modifiedAt, internalGraph);
+        }
     }
 
     /**

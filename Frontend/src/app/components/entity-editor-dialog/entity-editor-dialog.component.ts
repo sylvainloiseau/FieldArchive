@@ -265,7 +265,8 @@ export class EntityEditorDialogComponent implements OnInit {
 
   /** Saves the internal part of an entity (the displayed one, or a relation entity); `onSaved` runs on success. */
   saveEntityToInternalSource(editableEntity: EditableEntity, internalTypeIris: string[], entityName: string, onSaved?: () => void): void {
-    this.entityHttpService.replaceInternalPartOfEntity(editableEntity.iri, editableEntity.replaceInternalPartRequest(internalTypeIris)).subscribe({
+    const request = editableEntity.replaceInternalPartRequest(internalTypeIris, relationValuedPropertyIrisOfCatalog(this.ontologyCatalog));
+    this.entityHttpService.replaceInternalPartOfEntity(editableEntity.iri, request).subscribe({
       next: () => {
         this.showSnackbarMessage(`${entityName} updated.`);
         onSaved?.();

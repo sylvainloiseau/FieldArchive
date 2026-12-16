@@ -127,12 +127,14 @@ export class EditableEntity {
   /**
    * The body of PUT /entities/by-iri: the internal types and, one entry per predicate (the backend replaces a
    * predicate's values entry by entry, so two entries would let the last erase the first), the internal values,
-   * empty literals left out.
+   * empty literals left out. The predicates of `predicateIrisLeftUnchanged` are not sent: the backend keeps them as
+   * they are (the relation-valued properties, never shown, such as rico:thingIsSourceOfRelation).
    */
-  replaceInternalPartRequest(internalTypeIris: string[]): ReplaceInternalPartOfEntityRequest {
+  replaceInternalPartRequest(internalTypeIris: string[], predicateIrisLeftUnchanged: ReadonlySet<string> = new Set()): ReplaceInternalPartOfEntityRequest {
     const internalValuesByPredicateIri = new Map<string, EntityProperty>();
     for (const entityProperty of this.entity.properties) {
       if (!entityProperty || !entityProperty.predicateIri || !entityProperty.valueKind) continue; // drop anything malformed
+      if (predicateIrisLeftUnchanged.has(entityProperty.predicateIri)) continue;
       const internalValuesToSave = (entityProperty.values || [])
         .filter((value: any) => value && value.value != null && value.dataSourceKind != 'EXTERNAL')
         .filter((value: any) => entityProperty.valueKind !== 'LITERAL' || String(value.value).trim() !== '')
