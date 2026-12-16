@@ -178,8 +178,8 @@ public class RelationEntityService {
      * Turns a relation entity into direct links of its class's equivalent property: {@code source P target}
      * for each pair of a directed relation; for a connecting relation, one link per pair of connected entities
      * when P is symmetric (both directions when not), the entity {@code fromEntityIri} first, then the others
-     * by name. Then deletes every internal statement with the relation as subject or object. With
-     * {@code isDryRun}, writes nothing: the answer says what would be written and what would be lost.
+     * by name (a link already in the store is not written twice). Then deletes every internal statement with the
+     * relation as subject or object. With {@code isDryRun}, writes nothing: the answer says what would be written and lost.
      */
     public RelationToDirectLinksResultDto turnRelationIntoDirectLinks(String relationIri, String fromEntityIri, boolean isDryRun) {
         requireProjectOpen();
@@ -201,16 +201,17 @@ public class RelationEntityService {
             IRI equivalentProperty = VALUE_FACTORY.createIRI(relationClass.equivalentPropertyIri());
             String equivalentPropertyLabel = propertyLabelOf(relationClass.equivalentPropertyIri());
             List<IRI[]> subjectObjectPairs = directLinkPairsOf(connection, relationEntity, relationClass, fromEntityIri);
-            List<DirectLinkDto> directLinksToWrite = new ArrayList<>();
+            List<DirectLinkDto> directLinks = new ArrayList<>();
             for (IRI[] subjectObjectPair : subjectObjectPairs) {
-                if (connection.hasStatement(subjectObjectPair[0], equivalentProperty, subjectObjectPair[1], false)) continue;
-                directLinksToWrite.add(new DirectLinkDto(
+                directLinks.add(new DirectLinkDto(
                         subjectObjectPair[0].stringValue(), nameOf(subjectObjectPair[0]),
                         equivalentProperty.stringValue(), equivalentPropertyLabel,
-                        subjectObjectPair[1].stringValue(), nameOf(subjectObjectPair[1])));
+                        subjectObjectPair[1].stringValue(), nameOf(subjectObjectPair[1]),
+                        connection.hasStatement(subjectObjectPair[0], equivalentProperty, subjectObjectPair[1], false)));
             }
+            List<DirectLinkDto> directLinksToWrite = directLinks.stream().filter(directLink -> !directLink.isAlreadyPresent()).toList();
             List<LostValueDto> valuesToLose = valuesLostWithRelation(connection, relationEntity, relationClass, internalGraph);
-            RelationToDirectLinksResultDto result = new RelationToDirectLinksResultDto(directLinksToWrite, valuesToLose);
+            RelationToDirectLinksResultDto result = new RelationToDirectLinksResultDto(directLinks, valuesToLose);
             if (isDryRun) return result;
 
             Set<Resource> changedSubjects = new LinkedHashSet<>();

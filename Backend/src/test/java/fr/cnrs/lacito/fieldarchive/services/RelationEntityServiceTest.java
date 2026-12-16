@@ -229,10 +229,11 @@ class RelationEntityServiceTest extends OpenProjectTestBase {
 
         RelationToDirectLinksResultDto dryRun = relationEntityService.turnRelationIntoDirectLinks(relation.iri, session.iri, true);
 
-        assertThat(dryRun.directLinksToWrite()).singleElement().satisfies(directLink -> {
+        assertThat(dryRun.directLinks()).singleElement().satisfies(directLink -> {
             assertThat(directLink.subjectIri()).isEqualTo(session.iri);
             assertThat(directLink.propertyIri()).isEqualTo(RICO + "isOrWasPerformedBy");
             assertThat(directLink.objectName()).isEqualTo("Abigael Kelele");
+            assertThat(directLink.isAlreadyPresent()).isFalse();
         });
         assertThat(dryRun.valuesToLose()).extracting(LostValueDto::propertyIri)
                 .containsExactlyInAnyOrder(RICO + "relationCertainty", RICO + "evidences");
@@ -257,13 +258,28 @@ class RelationEntityServiceTest extends OpenProjectTestBase {
 
         RelationToDirectLinksResultDto result = relationEntityService.turnRelationIntoDirectLinks(siblings.iri, cleo.iri, false);
 
-        assertThat(result.directLinksToWrite()).extracting(directLink -> directLink.subjectName() + ">" + directLink.objectName())
+        assertThat(result.directLinks()).extracting(directLink -> directLink.subjectName() + ">" + directLink.objectName())
                 .containsExactly("Cleo>Ada", "Cleo>Bea", "Ada>Bea");
         assertThat(result.valuesToLose()).isEmpty();
+        assertThat(result.directLinks()).noneMatch(DirectLinkDto::isAlreadyPresent);
         assertThat(hasStatement(cleo.iri, RICO + "hasSibling", ada.iri)).isTrue();
         assertThat(hasStatement(ada.iri, RICO + "hasSibling", bea.iri)).isTrue();
         assertThat(hasStatement(bea.iri, RICO + "hasSibling", ada.iri)).isFalse();
         assertThat(isMentioned(siblings.iri)).isFalse();
+    }
+
+    @Test
+    void aDirectLinkAlreadyPresentIsMarkedAndNotWrittenTwice() {
+        EntityDto session = createEntity("Activity", "Session 3");
+        EntityDto abigael = createEntity("Person", "Abigael Kelele");
+        EntityDto relation = createPerformance(session, abigael);
+        addLink(session.iri, RICO + "isOrWasPerformedBy", abigael.iri, internalGraph());
+
+        RelationToDirectLinksResultDto result = relationEntityService.turnRelationIntoDirectLinks(relation.iri, session.iri, false);
+
+        assertThat(result.directLinks()).singleElement().satisfies(directLink -> assertThat(directLink.isAlreadyPresent()).isTrue());
+        assertThat(hasStatement(session.iri, RICO + "isOrWasPerformedBy", abigael.iri)).isTrue();
+        assertThat(isMentioned(relation.iri)).isFalse();
     }
 
     @Test
