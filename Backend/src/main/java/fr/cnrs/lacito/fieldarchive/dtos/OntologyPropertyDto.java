@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.dtos;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.util.List;
 
 /** The definition of a property in an ontology, for one of its domains (one per (property, domain) pair). */
@@ -25,6 +27,8 @@ public class OntologyPropertyDto {
     private String language;
 
     private CardinalityDto cardinality;
+    /** Declared {@code owl:SymmetricProperty}: {@code A P B} means {@code B P A}. A property of the property, the same for every domain. */
+    private boolean isSymmetric;
 
     public String getIri() { return iri; }
     public void setIri(String iri) { this.iri = iri; }
@@ -46,6 +50,9 @@ public class OntologyPropertyDto {
     public void setDatatypeIri(String datatypeIri) { this.datatypeIri = datatypeIri; }
     public String getLanguage() { return language; }
     public void setLanguage(String language) { this.language = language; }
+    @JsonProperty("isSymmetric")
+    public boolean isSymmetric() { return isSymmetric; }
+    public void setSymmetric(boolean isSymmetric) { this.isSymmetric = isSymmetric; }
     public CardinalityDto getCardinality() { return cardinality; }
     public void setCardinality(CardinalityDto cardinality) { this.cardinality = cardinality; }
 }
