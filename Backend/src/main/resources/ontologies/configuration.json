@@ -117,47 +117,23 @@
         "hasSuccessor",
         "hasPredecessor"
       ],
-      "contextProperty": {
+      "mainRelations": {
         "PerformanceRelation": {
-          "displayName": "Participation (with role)",
-          "mainProperty": [
-            "performanceWithRole"
-          ],
-          "domain": "Activity",
-          "range": "Agent"
+          "mainProperties": [
+            "https://www.ica.org/standards/RiC/ontology#relationCertainty",
+            "https://www.ica.org/standards/RiC/ontology#relationHasContext"
+          ]
         },
         "CreationRelation": {
-          "displayName": "Creation (with role)",
-          "mainProperty": [
-            "creationWithRole"
-          ],
-          "domain": "RecordResource",
-          "range": "Agent"
+          "mainProperties": [
+            "https://www.ica.org/standards/RiC/ontology#creationWithRole"
+          ]
         },
-        "SequentialRelation": {
-          "displayName": "Sequence relation",
-          "mainProperty": [
-            "follows",
-            "precedes"
-          ],
-          "domain": "Activity",
-          "range": "Activity"
+        "SiblingRelation": {
+          "mainProperties": []
         },
-        "TypeRelation": {
-          "displayName": "Typing relation",
-          "mainProperty": [
-            "hasType"
-          ],
-          "domain": "Record",
-          "range": "Type"
-        },
-        "ActivityDocumentationRelation": {
-          "displayName": "Activity documentation",
-          "mainProperty": [
-            "documents"
-          ],
-          "domain": "Record",
-          "range": "Activity"
+        "SpouseRelation": {
+          "mainProperties": []
         }
       }
     },
@@ -189,25 +165,7 @@
       "hiddenPropertyLocalNames": [
         "depiction",
         "thumbnail"
-      ],
-      "contextProperty": {
-        "MembershipRelation": {
-          "displayName": "Membership",
-          "mainProperty": [
-            "member"
-          ],
-          "domain": "Organization",
-          "range": "Person"
-        },
-        "SocialRelation": {
-          "displayName": "Knows (with context)",
-          "mainProperty": [
-            "knows"
-          ],
-          "domain": "Person",
-          "range": "Person"
-        }
-      }
+      ]
     }
   }
 }

@@ -1,0 +1,96 @@
+<div class="grid grid-cols-[12rem_1fr] gap-3 py-2 border-t border-gray-100">
+  <!-- Label column: the relation class (or, on the target side, the inverse direction) -->
+  <div class="min-w-0">
+    <div class="text-sm font-medium text-gray-800 break-words" [matTooltip]="relationRow.relationClass.iri" matTooltipShowDelay="600">{{ relationRow.label }}</div>
+    <div class="text-xs text-violet-600">relation</div>
+  </div>
+
+  <div class="min-w-0 space-y-2">
+    <!-- Target side: a read-only list of the relations' sources -->
+    <ng-container *ngIf="relationRow.isReadOnly">
+      <div *ngFor="let relationBullet of relationRow.bullets; trackBy: trackBulletByIri" class="group flex items-center gap-2 min-w-0">
+        <span class="w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0"></span>
+        <ng-container *ngIf="relationBullet.sources.length; else relationWithoutSource">
+          <a *ngFor="let source of relationBullet.sources"
+             (click)="entityNavigationRequested.emit(source.iri)"
+             class="cursor-pointer text-sm text-blue-700 hover:underline truncate"
+             [title]="source.iri"
+          >{{ source.name }}</a>
+        </ng-container>
+        <ng-template #relationWithoutSource><span class="text-sm italic text-gray-500 truncate">{{ relationBullet.displayName }}</span></ng-template>
+        <app-source-badge *ngIf="relationBullet.editableRelationEntity.entity.dataSourceKind !== 'INTERNAL'" dataSourceKind="EXTERNAL"
+                          [dataSourceShortName]="relationBullet.editableRelationEntity.entity.types?.[0]?.dataSourceShortName ?? null"></app-source-badge>
+        <span class="flex-1"></span>
+        <button type="button" class="icon-action-button text-gray-600"
+                (click)="entityNavigationRequested.emit(relationBullet.editableRelationEntity.iri)"
+                [matTooltip]="'Open the ' + relationRow.relationClass.label" [attr.aria-label]="'Open the ' + relationRow.relationClass.label">↗</button>
+      </div>
+    </ng-container>
+
+    <!-- Source (or connected) side: one sub-form per relation entity -->
+    <ng-container *ngIf="!relationRow.isReadOnly">
+      <div *ngFor="let relationBullet of relationRow.bullets; trackBy: trackBulletByIri" class="flex items-start gap-2 min-w-0">
+        <span class="w-1.5 h-1.5 mt-3 rounded-full bg-violet-500 shrink-0"></span>
+        <div class="flex-1 min-w-0 pl-2 border-l-2 border-violet-100">
+          <app-property-row
+            *ngFor="let subFormRow of relationBullet.subFormRows; let rowIndex = index"
+            [property]="subFormRow"
+            [editableEntity]="relationBullet.editableRelationEntity"
+            [propertyLabel]="rowLabelOf(subFormRow)"
+            [rangeLocalNameLabel]="rangeLabelOf(subFormRow)"
+            [showLinkPickerWithoutValue]="rowIndex < relationBullet.subFormMainRowCount"
+            [canDeleteLastValue]="!isTargetLine(subFormRow)"
+            [isChosenEntityReplacingValues]="isTargetLine(subFormRow) && relationRow.relationClass.shape === 'DIRECTED'"
+            [canLinkAnotherEntity]="!isTargetLine(subFormRow) || relationBullet.isEntirelyInternal"
+            [linkPickerPrompt]="isTargetLine(subFormRow) ? (relationRow.relationClass.shape === 'DIRECTED' ? 'Change the target…' : 'Connect another…') : 'Add a value…'"
+            [hiddenValueIris]="displayedEntityIris"
+            [isInSubForm]="true"
+            [entityName]="relationBullet.displayName"
+            [ontologyCatalog]="ontologyCatalog"
+            [internalDataSourceShortName]="internalDataSourceShortName"
+            (valuesChanged)="relationEntityChanged.emit(relationBullet)"
+            (entityNavigationRequested)="entityNavigationRequested.emit($event)"
+          ></app-property-row>
+          <div class="flex justify-end py-1">
+            <button mat-button type="button" class="!text-xs" (click)="openPropertySelectorDialogForRelation(relationBullet)">+ Add property</button>
+          </div>
+        </div>
+        <div class="flex flex-col items-center gap-1 pt-1 shrink-0">
+          <app-source-badge *ngIf="!relationBullet.isEntirelyInternal" dataSourceKind="EXTERNAL"
+                            [dataSourceShortName]="relationBullet.editableRelationEntity.entity.types?.[0]?.dataSourceShortName ?? null"></app-source-badge>
+          <button type="button" class="icon-action-button text-gray-600"
+                  (click)="entityNavigationRequested.emit(relationBullet.editableRelationEntity.iri)"
+                  [matTooltip]="'Open the ' + relationRow.relationClass.label" [attr.aria-label]="'Open the ' + relationRow.relationClass.label">↗</button>
+          <button *ngIf="relationBullet.isEntirelyInternal && relationRow.relationClass.equivalentPropertyIri" type="button" class="icon-action-button text-violet-700"
+                  (click)="turnRelationIntoDirectLinks(relationBullet)"
+                  [matTooltip]="'Turn into a direct link: ' + directLinkLabel" [attr.aria-label]="'Turn into a direct link: ' + directLinkLabel">⇄</button>
+          <button *ngIf="relationBullet.isEntirelyInternal" type="button" class="icon-action-button text-red-600"
+                  (click)="confirmAndDeleteRelation(relationBullet)"
+                  [matTooltip]="'Delete this ' + relationRow.relationClass.label" [attr.aria-label]="'Delete this ' + relationRow.relationClass.label">×</button>
+        </div>
+      </div>
+
+      <!-- New relation: only the target drop-down; choosing a target creates the relation -->
+      <div *ngIf="relationRow.isNewRelationBulletShown" class="flex items-start gap-2 min-w-0">
+        <span class="w-1.5 h-1.5 mt-3 rounded-full bg-violet-300 shrink-0"></span>
+        <div class="flex-1 min-w-0 pl-2 border-l-2 border-violet-100">
+          <app-property-row
+            [property]="newRelationTargetLine"
+            [editableEntity]="newRelationDraft"
+            [propertyLabel]="targetLineLabel"
+            [rangeLocalNameLabel]="rangeLabelOf(newRelationTargetLine)"
+            [showLinkPickerWithoutValue]="true"
+            [linkPickerPrompt]="newRelationPrompt"
+            [isInSubForm]="true"
+            [ontologyCatalog]="ontologyCatalog"
+            [internalDataSourceShortName]="internalDataSourceShortName"
+            (valuesChanged)="createRelationWithChosenTarget()"
+          ></app-property-row>
+        </div>
+      </div>
+
+      <button *ngIf="!relationRow.isNewRelationBulletShown" type="button" class="icon-action-button text-violet-700"
+              (click)="showNewRelationBullet()" [matTooltip]="'Add a ' + relationRow.relationClass.label" [attr.aria-label]="'Add a ' + relationRow.relationClass.label">+</button>
+    </ng-container>
+  </div>
+</div>

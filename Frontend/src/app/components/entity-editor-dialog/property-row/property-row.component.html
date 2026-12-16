@@ -1,0 +1,141 @@
+<div class="grid gap-3" [ngClass]="isInSubForm ? 'grid-cols-[9rem_1fr] py-1' : 'grid-cols-[12rem_1fr] py-2 border-t border-gray-100'">
+  <!-- Label column: name, range, cardinality -->
+  <div class="min-w-0">
+    <div class="font-medium text-gray-800 break-words" [ngClass]="isInSubForm ? 'text-xs pt-1' : 'text-sm'">{{ propertyLabel }}</div>
+    <ng-container *ngIf="!isNameField">
+      <div *ngIf="property.valueKind === 'IRI'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
+        {{ rangeLocalNameLabel || 'Cannot find range name' }}
+      </div>
+      <div *ngIf="property.propertyDefinition?.cardinality?.min || property.propertyDefinition?.cardinality?.max" class="text-[11px] text-gray-500">
+        <span *ngIf="property.propertyDefinition?.cardinality?.min"
+              [ngClass]="property.values?.length >= property.propertyDefinition?.cardinality?.min ? 'text-emerald-700' : 'text-red-600'"
+        >min {{ property.propertyDefinition?.cardinality?.min ?? 0 }}</span>
+        <span *ngIf="property.propertyDefinition?.cardinality?.min && property.propertyDefinition?.cardinality?.max"> · </span>
+        <span *ngIf="property.propertyDefinition?.cardinality?.max"
+              [ngClass]="property.values?.length <= property.propertyDefinition?.cardinality?.max ? 'text-emerald-700' : 'text-red-600'"
+        >max {{ property.propertyDefinition?.cardinality?.max ?? 0 }}</span>
+      </div>
+    </ng-container>
+  </div>
+
+  <div class="min-w-0 space-y-1">
+    <!-- Object property: linked entities, then the drop-down of range candidates to add one -->
+    <ng-container *ngIf="property.valueKind === 'IRI' && (showLinkPickerWithoutValue || property.values?.length)">
+      <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
+      <div *ngIf="canLinkAnotherEntity && rangeTypeIrisOf(property).length" class="flex items-center gap-2">
+        <select
+          (focus)="loadRangeCandidatesOnce(property)"
+          (change)="onRangeCandidateChosen($event)"
+          class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white cursor-pointer border-gray-200"
+          [attr.aria-label]="'Add a value to ' + propertyLabel"
+        >
+          <option value="" selected disabled>{{ linkPickerPrompt }}</option>
+          <option *ngIf="rangeCandidatesOf(property)?.isLoading" value="" disabled>Loading…</option>
+          <optgroup *ngFor="let rangeCandidateGroup of rangeCandidatesOf(property)?.candidateGroupsByType ?? []" [label]="rangeCandidateGroup.typeLabel">
+            <option *ngFor="let rangeCandidate of rangeCandidateGroup.candidateEntities; trackBy: trackRangeCandidateByIri" [value]="rangeCandidate.iri">{{ rangeCandidate.displayName }}</option>
+          </optgroup>
+        </select>
+        <button
+          mat-stroked-button
+          type="button"
+          (click)="createEntityOfRangeAndLinkIt()"
+          matTooltip="Create a new entity of this type and link it"
+        >Create</button>
+      </div>
+    </ng-container>
+
+    <!-- Literal property -->
+    <ng-container *ngIf="property.valueKind === 'LITERAL'">
+      <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
+    </ng-container>
+  </div>
+</div>
+
+<!-- The values of the property -->
+<ng-template #valueListTemplate>
+  <ng-container *ngFor="let propertyValue of property.values">
+
+    <!-- IRI value: link to the linked entity (its name, else its IRI) -->
+    <div *ngIf="property.valueKind === 'IRI' && propertyValue.value && isValueShown(propertyValue)" class="group flex items-center gap-2 min-w-0">
+      <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
+      <a
+        (click)="entityNavigationRequested.emit(propertyValue.value)"
+        class="cursor-pointer text-sm text-blue-700 hover:underline truncate"
+        [ngClass]="propertyValue.linkedEntityName ? '' : 'italic text-gray-500'"
+        [title]="propertyValue.value"
+      >{{ propertyValue.linkedEntityName || propertyValue.value }}</a>
+      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [dataSourceShortName]="propertyValue.dataSourceShortName"></app-source-badge>
+      <span class="flex-1"></span>
+      <button
+        *ngIf="relationLabelOfDirectLinks && propertyValue.dataSourceKind === 'INTERNAL'"
+        type="button"
+        class="icon-action-button text-violet-700 opacity-0 group-hover:opacity-100 focus:opacity-100"
+        (click)="directLinkConversionRequested.emit({ property: property, linkedEntityValue: propertyValue }); $event.stopPropagation()"
+        [matTooltip]="'Turn into a ' + relationLabelOfDirectLinks + ', to describe it further (role, dates, context…)'"
+        [attr.aria-label]="'Turn into a ' + relationLabelOfDirectLinks"
+      >⇄</button>
+      <button
+        *ngIf="canDeleteValue(propertyValue)"
+        type="button"
+        class="icon-action-button text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+        (click)="confirmAndDeleteValue(propertyValue); $event.stopPropagation()"
+        matTooltip="Delete"
+        aria-label="Delete"
+      >×</button>
+    </div>
+
+    <!-- Literal value: its text and datatype chip, or in edit mode the input of its datatype (literal-value-input) -->
+    <div *ngIf="property.valueKind !== 'IRI'" class="group flex items-start gap-2 min-w-0">
+      <app-literal-value-input
+        class="flex flex-1 min-w-0"
+        [value]="propertyValue.value"
+        [datatypeIri]="propertyValue.datatype"
+        [languageTag]="propertyValue.languageTag"
+        [fixedDatatypeIri]="fixedDatatypeIriOf(property)"
+        [isEditing]="!!propertyValue.isBeingEdited"
+        (literalChange)="applyLiteralChange(propertyValue, $event)"
+        (editingFinished)="finishLiteralValueEditingAndSave(propertyValue)"
+        (editingCancelled)="cancelLiteralValueEditing(propertyValue)"
+      ></app-literal-value-input>
+
+      <button
+        *ngIf="looksLikeLocalFilePath(propertyValue.value)"
+        type="button"
+        class="icon-action-button text-gray-600"
+        (click)="openFileViewerForFileLink(propertyValue)"
+        matTooltip="View the file"
+        aria-label="View file"
+      >👁</button>
+
+      <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL'">
+        <button
+          type="button"
+          class="icon-action-button"
+          [ngClass]="propertyValue.isBeingEdited ? 'text-emerald-700' : 'text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100'"
+          (click)="toggleLiteralValueEditing(propertyValue)"
+          [disabled]="propertyValue.isBeingEdited && !!literalProblemOf(propertyValue)"
+          [matTooltip]="propertyValue.isBeingEdited ? (literalProblemOf(propertyValue) ?? 'Save') : 'Edit'"
+          [attr.aria-label]="propertyValue.isBeingEdited ? 'Confirm' : 'Edit'"
+        >{{ propertyValue.isBeingEdited ? '✓' : '✎' }}</button>
+        <button
+          type="button"
+          class="icon-action-button text-red-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+          (click)="confirmAndDeleteValue(propertyValue)"
+          matTooltip="Delete"
+          aria-label="Delete"
+        >×</button>
+      </ng-container>
+      <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [dataSourceShortName]="propertyValue.dataSourceShortName"></app-source-badge>
+    </div>
+
+  </ng-container>
+
+  <button
+    *ngIf="property.valueKind !== 'IRI' && canAddLiteralValue && canAddEmptyLiteralValue()"
+    type="button"
+    class="icon-action-button text-blue-700"
+    (click)="addEmptyLiteralValue()"
+    matTooltip="Add a value"
+    aria-label="Add a value"
+  >+</button>
+</ng-template>

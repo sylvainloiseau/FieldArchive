@@ -1,10 +1,8 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
-import fr.cnrs.lacito.fieldarchive.dtos.CreateEntityRequest;
-import fr.cnrs.lacito.fieldarchive.dtos.EntityDto;
-import fr.cnrs.lacito.fieldarchive.dtos.EntitySummaryDto;
-import fr.cnrs.lacito.fieldarchive.dtos.ReplaceInternalPartOfEntityRequest;
+import fr.cnrs.lacito.fieldarchive.dtos.*;
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
+import fr.cnrs.lacito.fieldarchive.services.RelationEntityService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,9 +13,11 @@ import java.util.List;
 public class EntityController {
 
     private final RdfEntityService rdfEntityService;
+    private final RelationEntityService relationEntityService;
 
-    public EntityController(RdfEntityService rdfEntityService) {
+    public EntityController(RdfEntityService rdfEntityService, RelationEntityService relationEntityService) {
         this.rdfEntityService = rdfEntityService;
+        this.relationEntityService = relationEntityService;
     }
 
     /** The entity summaries of the given types; without {@code typeIri}, the entities without rdf:type. */
@@ -57,5 +57,28 @@ public class EntityController {
     public ResponseEntity<Void> deleteEntityFromInternalSource(@RequestParam("iri") String entityIri) {
         rdfEntityService.deleteEntityFromInternalSource(entityIri);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Creates a relation entity (its type and the entities it links), in the internal data source. */
+    @PostMapping("/relations")
+    public EntityDto createRelation(@RequestBody CreateRelationRequest request) {
+        return relationEntityService.createRelation(request);
+    }
+
+    /** Replaces an internal direct link by a relation entity of its class; answers the relation. */
+    @PostMapping("/relations/from-direct-link")
+    public EntityDto turnDirectLinkIntoRelation(@RequestBody DirectLinkToRelationRequest request) {
+        return relationEntityService.turnDirectLinkIntoRelation(request);
+    }
+
+    /**
+     * Replaces a relation entity by direct links of its class's equivalent property; with {@code dryRun},
+     * only says what would be written and lost.
+     */
+    @PostMapping("/relations/to-direct-links")
+    public RelationToDirectLinksResultDto turnRelationIntoDirectLinks(@RequestParam("iri") String relationIri,
+                                                                      @RequestParam(value = "fromEntityIri", required = false) String fromEntityIri,
+                                                                      @RequestParam(value = "dryRun", required = false, defaultValue = "false") boolean isDryRun) {
+        return relationEntityService.turnRelationIntoDirectLinks(relationIri, fromEntityIri, isDryRun);
     }
 }

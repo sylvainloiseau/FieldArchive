@@ -35,6 +35,31 @@ export interface PropertyDefinition {
   /** "*" for rdf:langString. */
   language: string | null;
   cardinality: Cardinality | null;
+  /** Declared owl:SymmetricProperty: `A P B` means `B P A`. */
+  isSymmetric: boolean;
+}
+
+/** How a relation class links entities: a source and a target, or connected entities. */
+export type RelationShape = 'DIRECTED' | 'CONNECTING';
+
+/** A relation class of RiC-O (a subclass of rico:Relation), read from its class definition (backend RelationClassDto). */
+export interface RelationClass {
+  iri: string;
+  localName: string;
+  /** The label configured in mainRelations, else the class's rdfs:label. */
+  label: string;
+  shape: RelationShape;
+  /** DIRECTED: the types of the source; else empty. */
+  sourceTypeIris: string[];
+  /** DIRECTED: the types of the target; else empty. */
+  targetTypeIris: string[];
+  /** CONNECTING: the types of the connected entities; else empty. */
+  connectedTypeIris: string[];
+  /** The equivalent direct property (source → target, or between connected entities); null when none. */
+  equivalentPropertyIri: string | null;
+  /** DIRECTED: the direct property from the target to the source; null when none. */
+  inverseEquivalentPropertyIri: string | null;
+  rolePropertyIri: string | null;
 }
 
 /** A type defined by an ontology file. */
@@ -62,6 +87,16 @@ export interface OntologyCatalogEntry {
    * offered first for its new values (a LiteralDatatypeChoiceId: "date", "edtfDate"…).
    */
   datatypeChoiceByPropertyLocalName: Record<string, string> | null;
+  /** The relation classes of the ontology (RiC-O only), with the configured labels. */
+  relationClasses: RelationClass[];
+  /** The main relations of configuration.json (`mainRelations`), in configuration order; null when absent. */
+  mainRelationClassIris: string[] | null;
+  /** The configured main properties of each main relation (full IRIs); null when absent. */
+  mainPropertiesByRelationClassLocalName: Record<string, string[]> | null;
+  /** The "Relation types" section of the TypeNavigator: the main relations, then the relation types used in the project. */
+  relationTypeIris: string[];
+  /** The properties the relation rows replace (role properties, properties whose range is a relation): never shown nor offered. */
+  relationValuedPropertyIris: string[];
 }
 
 /** The ontology catalog, keyed by the ontology's namespace. */

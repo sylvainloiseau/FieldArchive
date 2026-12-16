@@ -252,9 +252,13 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   *datatype choice* offered first for its new values when its range leaves the datatype free (`rdfs:Literal`):
   the RiC-O date properties (`birthDate`, `beginningDate`, `date`…) get *Date*, `normalizedDateValue` gets
   *EDTF date*. A hint, not a constraint: the value's datatype can still be changed. Applies to every project.
-- **contextProperty** — the description of RiC-O relation classes (e.g. a participation
-  with a role) meant to be offered as a single property; declared in the file but not used
-  by the application yet.
+- **mainRelations** (code: `mainRelationClassIris`, `mainPropertiesByRelationClassLocalName`) — the *relation
+  classes* shown on every page whose entity can be their source (or one of their connected entities), even with no
+  *relation entity* yet, keyed by class local name or IRI: `{ "PerformanceRelation": { "mainProperties": [...],
+  "label": "…" } }`. `mainProperties` are the *main properties of the relation*, shown in its *relation sub-form*
+  and, when the relation entity is opened by itself, instead of the mainProperties of its types; `label` replaces
+  the class's `rdfs:label`. Checked at startup (an unknown class or property is logged and skipped). Replaces the
+  former *contextProperty*, which nothing read. These classes also form the *Relation types* of the TypeNavigator.
 
 ## Entities and editing
 
@@ -266,8 +270,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Name** — the label of an entity, read from `rico:name`, `rdfs:label`, `dcterms:title` or
   `foaf:name`, in that order (code: `NAME_PREDICATES`); shown in the editor header and the entity
   choices.
-- **Display name** (code: `displayNameOf`) — the *name*, else any literal that is not a date, else
-  the IRI: what lists show.
+- **Display name** (code: `displayNameOf`) — the *name*, else for a *relation entity* the names of the entities
+  it links ("Session 3 → Abigael Kelele", "Cleo — Hugo"), else any literal that is not a date, else the IRI: what
+  lists show.
 - **Internal / external value** — a value stored in the internal data source (editable) or
   in an external one (read-only, with the *source badge* of its source).
 - **Source badge** — the small label next to a value or a type naming the data source it
@@ -330,10 +335,41 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   receives when it creates an entity: *preselected* when it comes from the type chosen in the
   TypeNavigator (it can still be removed and others added), *fixed* when it comes from
   *Create* next to a property (the type chosen among the property's range, not editable).
-- **Value-kind filter** — the filter of the *PropertySelectorDialog*: *a literal*, or *an
-  entity of type X* (the main types first, then the other range types).
+- **Value-kind filter** — the filter of the *PropertySelectorDialog*: *a literal*, *a relation* (the relation
+  classes the entity can be the source of), or *an entity of type X* (the main types first, then the other range
+  types).
 - **Range type** — one of the types in the range of an object property; *Choose a type* asks
   for one when there are several.
+- **Relation class** (code: `RelationClassDto`, `RelationClass`; `RelationClassExtractor`) — a subclass of
+  `rico:Relation` whose shape is known, read once from RiC-O. *Directed*: it has a **source type** and a
+  **target type** (its `owl:Restriction`s on `rico:relationHasSource` / `relationHasTarget`); *connecting*: it has
+  **connected types** (`rico:relationConnects`, e.g. SiblingRelation, KnowingRelation). RiC-O 1.0.1 has 36 directed
+  and 11 connecting ones; `rico:Relation` itself is neither.
+- **Relation entity** — an instance of a relation class, an unnamed holder of statements about a link between
+  entities (like an RDF-star annotation): its **source** and **target**, or its **connected entities**, then its own
+  values (a certainty, a role, dates, a context).
+- **Side of an entity in a relation** (code: `RelationSide`) — `SOURCE`, `TARGET` or `CONNECTED`. The relations
+  linking an entity come with it (`EntityDto.relations`), whichever side it is on, asserted from the relation or
+  from the entity (`thingIsSourceOfRelation`…).
+- **Equivalent property** (of a relation class) — the direct property its `owl:propertyChainAxiom` says is
+  equivalent (`rico:isOrWasPerformedBy` for PerformanceRelation); the **inverse equivalent property** goes from the
+  target to the source (`rico:performsOrPerformed`). Every RiC-O relation class has one.
+- **Direct link** — a triple whose predicate is the equivalent (or inverse equivalent) property of a relation
+  class. **Turning a direct link into a relation** replaces it by a relation entity linking the same entities (the
+  object becomes the source for an inverse property); **turning a relation into direct links** writes one direct
+  link per pair of linked entities and deletes the relation (and the values it held, after a confirmation). Both
+  are the ⇄ button of the entity editor.
+- **Symmetric property** (code: `isSymmetric`) — a property declared `owl:SymmetricProperty` (`rico:hasSibling`):
+  `A P B` means `B P A`. Read for every property of every DefinedOntology; the equivalent properties of the
+  connecting relation classes are all symmetric.
+- **Relation-valued property** (code: `relationValuedPropertyIris`) — a role property of a relation class
+  (`performanceRelation_role`) or a property whose range is a relation (`thingIsSourceOfRelation`, `evidences`):
+  never shown nor offered, since the *relation rows* replace them.
+- **Relation row** — in the entity editor, the row of one relation class on an entity's page: the class label,
+  then one bullet per relation entity with its **relation sub-form** (the target line, or "connected with", then the
+  relation's main and other properties, "+ Add property"). A **new-relation bullet** has only the target drop-down:
+  choosing a target creates the relation. On the target's page, the row is read-only and named after the inverse
+  equivalent property.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
   (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,
   properties and *class hierarchy*. It feeds the TypeNavigator and the entity editor; an ontology's

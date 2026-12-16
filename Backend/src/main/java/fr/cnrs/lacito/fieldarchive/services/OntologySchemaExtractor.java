@@ -74,6 +74,10 @@ public final class OntologySchemaExtractor {
                 .filter(subject -> subject instanceof IRI)
                 .map(subject -> (IRI) subject)
                 .collect(Collectors.toSet());
+        Set<IRI> symmetricProperties = model.filter(null, RDF.TYPE, OWL.SYMMETRICPROPERTY).subjects().stream()
+                .filter(subject -> subject instanceof IRI)
+                .map(subject -> (IRI) subject)
+                .collect(Collectors.toSet());
 
         Map<PropertyAndDomainKey, CardinalityDto> cardinalityByPropertyAndDomain = new LinkedHashMap<>();
         Map<PropertyAndDomainKey, List<IRI>> rangeOverrideByPropertyAndDomain = new LinkedHashMap<>();
@@ -94,7 +98,7 @@ public final class OntologySchemaExtractor {
             List<IRI> declaredRangeIris = new ArrayList<>();
             for (Value value : model.filter(propertyIri, RDFS.RANGE, null).objects()) {
                 if (value instanceof Resource rangeNode) {
-                    declaredRangeIris.addAll(resolveRangeIris(model, rangeNode));
+                    declaredRangeIris.addAll(OwlClassExpressions.namedClassIrisOf(model, rangeNode));
                 }
             }
             IRI firstDeclaredRangeIri = declaredRangeIris.isEmpty() ? null : declaredRangeIris.get(0);
@@ -121,6 +125,7 @@ public final class OntologySchemaExtractor {
                 propertyDefinition.setLocalName(IriNames.localNameOf(propertyIri.stringValue()));
                 propertyDefinition.setLabel(label);
                 propertyDefinition.setKind(kind);
+                propertyDefinition.setSymmetric(symmetricProperties.contains(propertyIri));
 
                 if (domainClass != null) {
                     propertyDefinition.setDomainIri(domainClass.stringValue());
@@ -177,7 +182,7 @@ public final class OntologySchemaExtractor {
             if (!(statement.getObject() instanceof Resource restriction)) continue;
             if (!model.contains(restriction, RDF.TYPE, OWL.RESTRICTION)) continue;
 
-            IRI onProperty = firstIriObject(model, restriction, OWL.ONPROPERTY);
+            IRI onProperty = OwlClassExpressions.firstIriObject(model, restriction, OWL.ONPROPERTY).orElse(null);
             if (onProperty == null) continue;
 
             PropertyAndDomainKey propertyAndDomainKey = new PropertyAndDomainKey(onProperty, restrictedClass);
@@ -193,9 +198,9 @@ public final class OntologySchemaExtractor {
 
             // onClass / allValuesFrom may itself be a union -> resolve to a list
             List<IRI> onClassRanges = new ArrayList<>();
-            Resource onClassNode = firstResourceObject(model, restriction, OWL_ON_CLASS);
-            if (onClassNode == null) onClassNode = firstResourceObject(model, restriction, OWL.ALLVALUESFROM);
-            if (onClassNode != null) onClassRanges.addAll(resolveRangeIris(model, onClassNode));
+            Resource onClassNode = OwlClassExpressions.firstResourceObject(model, restriction, OWL_ON_CLASS)
+                    .or(() -> OwlClassExpressions.firstResourceObject(model, restriction, OWL.ALLVALUESFROM)).orElse(null);
+            if (onClassNode != null) onClassRanges.addAll(OwlClassExpressions.namedClassIrisOf(model, onClassNode));
             if (!onClassRanges.isEmpty()) rangeOverrideByPropertyAndDomain.put(propertyAndDomainKey, onClassRanges);
         }
     }
@@ -223,50 +228,6 @@ public final class OntologySchemaExtractor {
                         cardinality.setMax(cardinalityValue);
                     } catch (NumberFormatException ignored) {}
                 });
-    }
-
-    // ================= RANGE / UNION RESOLUTION =================
-
-    /**
-     * Resolves a range node into a flat list of IRIs.
-     * - Plain IRI -> singleton list.
-     * - Blank node owl:Class with owl:unionOf -> walks the RDF collection,
-     *   flattening nested unions.
-     * - Anything else -> empty list.
-     */
-    private static List<IRI> resolveRangeIris(Model model, Resource rangeNode) {
-        Optional<Resource> unionListHead = model.filter(rangeNode, OWL.UNIONOF, null).objects().stream()
-                .filter(v -> v instanceof Resource).map(v -> (Resource) v).findFirst();
-
-        if (unionListHead.isPresent()) {
-            List<IRI> result = new ArrayList<>();
-            for (Resource member : readRdfCollection(model, unionListHead.get())) {
-                result.addAll(resolveRangeIris(model, member)); // flatten nested unions
-            }
-            return result;
-        }
-
-        if (rangeNode instanceof IRI iri) {
-            return Collections.singletonList(iri);
-        }
-        return Collections.emptyList();
-    }
-
-    /** Reads an rdf:List (rdf:first/rdf:rest/rdf:nil) into an ordered list of its member resources. */
-    private static List<Resource> readRdfCollection(Model model, Resource listHead) {
-        List<Resource> items = new ArrayList<>();
-        Resource current = listHead;
-        Set<Resource> visited = new HashSet<>(); // guard against malformed cyclic lists
-        while (current != null && !current.equals(RDF.NIL) && visited.add(current)) {
-            model.filter(current, RDF.FIRST, null).objects().stream()
-                    .filter(v -> v instanceof Resource).map(v -> (Resource) v).findFirst()
-                    .ifPresent(items::add);
-
-            current = model.filter(current, RDF.REST, null).objects().stream()
-                    .filter(v -> v instanceof Resource).map(v -> (Resource) v).findFirst()
-                    .orElse(null);
-        }
-        return items;
     }
 
     // ================= DATATYPES =================
@@ -325,16 +286,6 @@ public final class OntologySchemaExtractor {
     }
 
     // ================= UTILITAIRES =================
-
-    private static IRI firstIriObject(Model model, Resource subject, IRI predicate) {
-        return model.filter(subject, predicate, null).objects().stream()
-                .filter(v -> v instanceof IRI).map(v -> (IRI) v).findFirst().orElse(null);
-    }
-
-    private static Resource firstResourceObject(Model model, Resource subject, IRI predicate) {
-        return model.filter(subject, predicate, null).objects().stream()
-                .filter(v -> v instanceof Resource).map(v -> (Resource) v).findFirst().orElse(null);
-    }
 
     private static Optional<String> firstEnglishOrFrenchLabel(Model model, IRI subject) {
         return model.filter(subject, RDFS.LABEL, null).objects().stream()

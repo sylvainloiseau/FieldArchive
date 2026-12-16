@@ -20,6 +20,15 @@ import java.util.Map;
  * @param datatypeChoiceByPropertyLocalName the configured datatype hints ({@code datatypeHints}): the datatype
  *                            choice of the entity editor ("date", "edtfDate", "integer"…) offered first for the
  *                            new values of a property whose range does not fix a datatype; null when absent
+ * @param relationClasses     the relation classes of the ontology (RiC-O only; empty for the others), with the
+ *                            configured labels
+ * @param mainRelationClassIris the configured main relations ({@code mainRelations}), in configuration order; null when absent
+ * @param mainPropertiesByRelationClassLocalName the configured main properties of each main relation (full IRIs);
+ *                            null when absent
+ * @param relationTypeIris    the "Relation types" section of the TypeNavigator: the main relations, then the
+ *                            relation types used in the project (left out of {@code usedTypeIris})
+ * @param relationValuedPropertyIris the properties never shown nor offered because the relation rows replace them:
+ *                            role properties and object properties whose range is a relation type
  */
 public record OntologyCatalogEntryDto(
         String name,
@@ -33,5 +42,10 @@ public record OntologyCatalogEntryDto(
         List<OntologyPropertyDto> propertyDefinitions,
         Map<String, List<String>> superclassIrisByClassIri,
         List<String> hiddenPropertyLocalNames,
-        Map<String, String> datatypeChoiceByPropertyLocalName
+        Map<String, String> datatypeChoiceByPropertyLocalName,
+        List<RelationClassDto> relationClasses,
+        List<String> mainRelationClassIris,
+        Map<String, List<String>> mainPropertiesByRelationClassLocalName,
+        List<String> relationTypeIris,
+        List<String> relationValuedPropertyIris
 ) {}

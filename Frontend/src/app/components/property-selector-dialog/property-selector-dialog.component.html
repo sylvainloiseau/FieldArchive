@@ -4,6 +4,7 @@
   <div class="section-label mb-1">The value is</div>
   <mat-chip-listbox aria-label="Kind of value" [value]="valueKindFilter" (change)="applyValueKindFilter($event.value)">
     <mat-chip-option value="literal">a literal</mat-chip-option>
+    <mat-chip-option *ngIf="addableRelationClasses.length" value="relation">a relation</mat-chip-option>
     <mat-chip-option *ngFor="let mainTypeIri of mainTypeIrisInRanges" [value]="mainTypeIri" [matTooltip]="mainTypeIri">
       {{ localNameOfIri(mainTypeIri) }}
     </mat-chip-option>
@@ -19,7 +20,7 @@
     </select>
   </div>
 
-  <div class="section-label mt-4 mb-1">Property ({{ propertyDefinitionsPassingValueKindFilter.length }})</div>
+  <div class="section-label mt-4 mb-1">Property ({{ propertyDefinitionsPassingValueKindFilter.length + relationClassesPassingValueKindFilter.length }})</div>
   <div class="border rounded-lg divide-y max-h-[40vh] overflow-y-auto border-gray-200 divide-gray-200">
     <button
       *ngFor="let propertyDefinition of propertyDefinitionsPassingValueKindFilter"
@@ -37,7 +38,20 @@
         {{ propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'entity' : 'literal' }}
       </span>
     </button>
-    <p *ngIf="!propertyDefinitionsPassingValueKindFilter.length" class="px-3 py-2 text-xs text-gray-500 italic">No property for this filter.</p>
+    <button
+      *ngFor="let relationClass of relationClassesPassingValueKindFilter"
+      type="button"
+      (click)="closeWithChosenRelationClass(relationClass)"
+      class="w-full text-left px-3 py-1.5 hover:bg-blue-50 flex items-center gap-2"
+      [matTooltip]="relationClass.iri"
+    >
+      <span class="flex-1 min-w-0">
+        <span class="font-medium">{{ relationClass.label }}</span>
+        <span class="ml-1 text-xs text-gray-400">{{ relationClass.localName }}</span>
+      </span>
+      <span class="px-1 rounded text-[10px] bg-violet-100 text-violet-700">relation</span>
+    </button>
+    <p *ngIf="!propertyDefinitionsPassingValueKindFilter.length && !relationClassesPassingValueKindFilter.length" class="px-3 py-2 text-xs text-gray-500 italic">No property for this filter.</p>
   </div>
 </mat-dialog-content>
 

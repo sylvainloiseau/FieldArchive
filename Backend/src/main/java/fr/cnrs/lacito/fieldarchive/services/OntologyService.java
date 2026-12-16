@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.NamedGraphs;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
+import fr.cnrs.lacito.fieldarchive.core.RicoRelationTerms;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
@@ -100,6 +101,8 @@ public class OntologyService {
         preloadOntologySchemas();
         indexPropertyDefinitions();
         buildDirectSubclassIndex();
+        indexRelationClasses();
+        readMainRelations();
     }
 
 
@@ -178,8 +181,19 @@ public class OntologyService {
                     .filter(typeIri -> !mainTypeAndTerminologyIris.contains(typeIri))
                     .collect(Collectors.toList());
 
+            // Relation classes (configured, or used in the project) have their own section, "Relation types"
+            Map<String, MainRelation> mainRelationByClassIri = mainRelationsByNamespaceKey.getOrDefault(namespaceKey, Map.of());
+            List<String> relationTypeIris = new ArrayList<>(mainRelationByClassIri.keySet());
+            usedTypeIrisNotConfigured.stream()
+                    .filter(usedTypeIri -> relationTypeIriSet.contains(usedTypeIri) && !relationTypeIris.contains(usedTypeIri))
+                    .forEach(relationTypeIris::add);
+            usedTypeIrisNotConfigured = usedTypeIrisNotConfigured.stream()
+                    .filter(usedTypeIri -> !relationTypeIris.contains(usedTypeIri))
+                    .collect(Collectors.toList());
+
             Set<String> alreadyCoveredLocalNames = new HashSet<>();
             usedTypeIrisOfOntology.forEach(usedTypeIri -> alreadyCoveredLocalNames.add(IriNames.localNameOf(usedTypeIri)));
+            relationTypeIris.forEach(relationTypeIri -> alreadyCoveredLocalNames.add(IriNames.localNameOf(relationTypeIri)));
             alreadyCoveredLocalNames.addAll(configuredLocalNamesOf(ontologyParameters, "mainTypes"));
             alreadyCoveredLocalNames.addAll(configuredLocalNamesOf(ontologyParameters, "mainTerminologies"));
 
@@ -203,7 +217,12 @@ public class OntologyService {
                     ontologySchemaDto.getPropertyDefinitions(),
                     superclassIrisByClassIri != null ? superclassIrisByClassIri : Map.of(),
                     configuredValuesOrNullWhenAbsent(ontologyParameters, "hiddenPropertyLocalNames"),
-                    datatypeChoiceByPropertyLocalNameOrNullWhenAbsent(ontologyParameters)));
+                    datatypeChoiceByPropertyLocalNameOrNullWhenAbsent(ontologyParameters),
+                    relationClassesOfOntology(normalizedNamespace, mainRelationByClassIri),
+                    ontologyParameters.containsKey("mainRelations") ? List.copyOf(mainRelationByClassIri.keySet()) : null,
+                    ontologyParameters.containsKey("mainRelations") ? mainPropertiesByRelationClassLocalName(mainRelationByClassIri) : null,
+                    relationTypeIris,
+                    relationValuedPropertyIris.stream().filter(propertyIri -> IriNames.normalizedNamespaceOf(propertyIri).equals(normalizedNamespace)).sorted().toList()));
         });
 
         return ontologyCatalog;
@@ -355,4 +374,179 @@ public class OntologyService {
         return typeIriAndSubtypeIris;
     }
 
+
+    // =============================
+    // RELATION CLASSES (RiC-O)
+    // =============================
+
+    /** A configured main relation ({@code mainRelations}), its main properties as full IRIs. */
+    private record MainRelation(String relationClassIri, List<String> mainPropertyIris, String label) {}
+
+    /** The relation classes of RiC-O, sorted by local name; filled once by {@link #indexRelationClasses()}. */
+    private List<RelationClassDto> relationClasses = List.of();
+    private Map<String, RelationClassDto> relationClassByIri = Map.of();
+    private Map<String, DirectLinkKind> directLinkKindByPropertyIri = Map.of();
+    /** {@code rico:Relation} and all its subclasses, with or without a known shape. */
+    private Set<String> relationTypeIriSet = Set.of();
+    /** The role properties of the relation classes, and the object properties whose range is a relation type. */
+    private Set<String> relationValuedPropertyIris = Set.of();
+    /** Namespace key → the configured main relations, by relation class IRI, in configuration order. */
+    private Map<String, Map<String, MainRelation>> mainRelationsByNamespaceKey = Map.of();
+
+    private void indexRelationClasses() {
+        try {
+            relationClasses = RelationClassExtractor.extractRelationClasses(ricoOntologyModel.model());
+        } catch (RuntimeException e) {
+            LOGGER.error("Cannot read the relation classes of RiC-O: none is offered", e);
+            relationClasses = List.of();
+        }
+        Map<String, RelationClassDto> relationClassesByIri = new LinkedHashMap<>();
+        Map<String, DirectLinkKind> directLinkKindsByPropertyIri = new HashMap<>();
+        Set<String> relationValuedProperties = new HashSet<>();
+        for (RelationClassDto relationClass : relationClasses) {
+            relationClassesByIri.put(relationClass.iri(), relationClass);
+            if (relationClass.equivalentPropertyIri() != null) {
+                directLinkKindsByPropertyIri.putIfAbsent(relationClass.equivalentPropertyIri(), new DirectLinkKind(relationClass.iri(),
+                        relationClass.shape() == RelationShape.DIRECTED ? DirectLinkKind.Direction.FORWARD : DirectLinkKind.Direction.CONNECTING));
+            }
+            if (relationClass.inverseEquivalentPropertyIri() != null) {
+                directLinkKindsByPropertyIri.putIfAbsent(relationClass.inverseEquivalentPropertyIri(), new DirectLinkKind(relationClass.iri(), DirectLinkKind.Direction.INVERSE));
+            }
+            if (relationClass.rolePropertyIri() != null) relationValuedProperties.add(relationClass.rolePropertyIri());
+        }
+        relationTypeIriSet = Set.copyOf(typeIriAndSubtypeIris(RicoRelationTerms.RELATION_CLASS_IRI));
+        for (String namespaceKey : getOntologyParametersByNamespaceKey().keySet()) {
+            for (OntologyPropertyDto propertyDefinition : getOntologySchema(namespaceKey).getPropertyDefinitions()) {
+                List<RangeTypeDto> rangeTypes = propertyDefinition.getRangeTypes();
+                if (propertyDefinition.getKind() == PropertyKind.OBJECT_PROPERTY && rangeTypes != null && !rangeTypes.isEmpty()
+                        && rangeTypes.stream().allMatch(rangeType -> relationTypeIriSet.contains(rangeType.getIri()))) {
+                    relationValuedProperties.add(propertyDefinition.getIri());
+                }
+            }
+        }
+        relationClassByIri = Collections.unmodifiableMap(relationClassesByIri);
+        directLinkKindByPropertyIri = Map.copyOf(directLinkKindsByPropertyIri);
+        relationValuedPropertyIris = Set.copyOf(relationValuedProperties);
+        LOGGER.info("RiC-O relation classes: {} ({} direct properties)", relationClasses.size(), directLinkKindByPropertyIri.size());
+    }
+
+    /**
+     * Reads and checks the {@code mainRelations} section of each ontology: a key that is not a relation
+     * class, or a main property that is not defined with the relation class (or a superclass) as domain,
+     * is logged and skipped.
+     */
+    @SuppressWarnings("unchecked")
+    private void readMainRelations() {
+        Map<String, Map<String, MainRelation>> mainRelationsOfAllOntologies = new HashMap<>();
+        getOntologyParametersByNamespaceKey().forEach((namespaceKey, ontologyParameters) -> {
+            if (!(ontologyParameters.get("mainRelations") instanceof Map<?, ?> rawMainRelations)) return;
+            String normalizedNamespace = IriNames.withoutTrailingSeparator(namespaceKey);
+            Map<String, MainRelation> mainRelationByClassIri = new LinkedHashMap<>();
+            rawMainRelations.forEach((rawRelationClassKey, rawMainRelation) -> {
+                String relationClassKey = String.valueOf(rawRelationClassKey);
+                RelationClassDto relationClass = relationClasses.stream()
+                        .filter(candidateClass -> candidateClass.iri().equals(relationClassKey)
+                                || (candidateClass.localName().equals(relationClassKey) && IriNames.normalizedNamespaceOf(candidateClass.iri()).equals(normalizedNamespace)))
+                        .findFirst().orElse(null);
+                if (relationClass == null) {
+                    LOGGER.warn("configuration.json, {} mainRelations: '{}' is not a relation class of a known shape, skipped", namespaceKey, relationClassKey);
+                    return;
+                }
+                Map<String, Object> mainRelationParameters = rawMainRelation instanceof Map<?, ?> rawParameters ? (Map<String, Object>) rawParameters : Map.of();
+                Set<String> relationClassAndSuperclassIris = typeIriAndSuperclassIris(relationClass.iri());
+                List<String> mainPropertyIris = new ArrayList<>();
+                for (String configuredProperty : configuredSectionValues(mainRelationParameters.get("mainProperties"))) {
+                    Optional<String> mainPropertyIri = getOntologySchema(namespaceKey).getPropertyDefinitions().stream()
+                            .filter(definition -> definition.getIri().equals(configuredProperty) || definition.getLocalName().equals(configuredProperty))
+                            .filter(definition -> definition.getDomainIri() == null || relationClassAndSuperclassIris.contains(definition.getDomainIri()))
+                            .map(OntologyPropertyDto::getIri)
+                            .findFirst();
+                    if (mainPropertyIri.isEmpty()) {
+                        LOGGER.warn("configuration.json, mainRelations {}: '{}' is not a property defined for this relation class, skipped", relationClass.localName(), configuredProperty);
+                    } else if (!mainPropertyIris.contains(mainPropertyIri.get())) {
+                        mainPropertyIris.add(mainPropertyIri.get());
+                    }
+                }
+                String configuredLabel = mainRelationParameters.get("label") instanceof String label && !label.isBlank() ? label : null;
+                mainRelationByClassIri.put(relationClass.iri(), new MainRelation(relationClass.iri(), List.copyOf(mainPropertyIris), configuredLabel));
+            });
+            mainRelationsOfAllOntologies.put(namespaceKey, Collections.unmodifiableMap(mainRelationByClassIri));
+        });
+        mainRelationsByNamespaceKey = Map.copyOf(mainRelationsOfAllOntologies);
+    }
+
+    /** A class and all its superclasses known from the loaded ontology schemas. */
+    private Set<String> typeIriAndSuperclassIris(String typeIri) {
+        Map<String, List<String>> superclassIrisByClassIri = new HashMap<>();
+        getOntologyParametersByNamespaceKey().keySet().forEach(namespaceKey ->
+                superclassIrisByClassIri.putAll(getOntologySchema(namespaceKey).getSuperclassIrisByClassIri()));
+        Set<String> typeIriAndSuperclassIris = new LinkedHashSet<>(List.of(typeIri));
+        Deque<String> classIrisToVisit = new ArrayDeque<>(List.of(typeIri));
+        while (!classIrisToVisit.isEmpty()) {
+            for (String superclassIri : superclassIrisByClassIri.getOrDefault(classIrisToVisit.pop(), List.of())) {
+                if (typeIriAndSuperclassIris.add(superclassIri)) classIrisToVisit.push(superclassIri);
+            }
+        }
+        return typeIriAndSuperclassIris;
+    }
+
+    /** The relation classes of one ontology for its catalog entry, with the configured labels. */
+    private List<RelationClassDto> relationClassesOfOntology(String normalizedNamespace, Map<String, MainRelation> mainRelationByClassIri) {
+        return relationClasses.stream()
+                .filter(relationClass -> IriNames.normalizedNamespaceOf(relationClass.iri()).equals(normalizedNamespace))
+                .map(relationClass -> {
+                    MainRelation mainRelation = mainRelationByClassIri.get(relationClass.iri());
+                    return mainRelation != null && mainRelation.label() != null ? relationClass.withLabel(mainRelation.label()) : relationClass;
+                })
+                .toList();
+    }
+
+    private static Map<String, List<String>> mainPropertiesByRelationClassLocalName(Map<String, MainRelation> mainRelationByClassIri) {
+        Map<String, List<String>> mainPropertiesByRelationClassLocalName = new LinkedHashMap<>();
+        mainRelationByClassIri.values().forEach(mainRelation ->
+                mainPropertiesByRelationClassLocalName.put(IriNames.localNameOf(mainRelation.relationClassIri()), mainRelation.mainPropertyIris()));
+        return mainPropertiesByRelationClassLocalName;
+    }
+
+    /** Every relation class of a known shape (RiC-O), sorted by local name. */
+    public List<RelationClassDto> getRelationClasses() {
+        return relationClasses;
+    }
+
+    /** The relation class of this IRI, or empty. */
+    public Optional<RelationClassDto> getRelationClass(String relationClassIri) {
+        return Optional.ofNullable(relationClassByIri.get(relationClassIri));
+    }
+
+    /** The most specific relation class among an entity's types (one that is not a superclass of another), or empty. */
+    public Optional<RelationClassDto> relationClassOfTypes(Collection<String> typeIris) {
+        List<RelationClassDto> relationClassesOfTypes = typeIris.stream().distinct()
+                .map(relationClassByIri::get).filter(Objects::nonNull).toList();
+        return relationClassesOfTypes.stream()
+                .filter(candidateClass -> relationClassesOfTypes.stream().noneMatch(otherClass -> otherClass != candidateClass
+                        && typeIriAndSubtypeIris(candidateClass.iri()).contains(otherClass.iri())))
+                .findFirst()
+                .or(() -> relationClassesOfTypes.stream().findFirst());
+    }
+
+    /** Whether this type is {@code rico:Relation} or one of its subclasses. */
+    public boolean isRelationType(String typeIri) {
+        return relationTypeIriSet.contains(typeIri);
+    }
+
+    /** A role property of a relation class, or an object property whose range is a relation type: never offered to the user. */
+    public boolean isRelationValuedProperty(String propertyIri) {
+        return relationValuedPropertyIris.contains(propertyIri);
+    }
+
+    /** What a direct property is for the relation classes, or empty when it is the equivalent property of none. */
+    public Optional<DirectLinkKind> directLinkKindOf(String propertyIri) {
+        return Optional.ofNullable(directLinkKindByPropertyIri.get(propertyIri));
+    }
+
+    /** Whether the property is declared {@code owl:SymmetricProperty} in its ontology file. */
+    public boolean isSymmetricProperty(String propertyIri) {
+        OntologyPropertyDto propertyDefinition = getPropertyDefinition(propertyIri);
+        return propertyDefinition != null && propertyDefinition.isSymmetric();
+    }
 }
