@@ -1,0 +1,270 @@
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CommonModule } from '@angular/common';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatTooltipModule } from '@angular/material/tooltip';
+
+import { EntitySummary } from '../../../models/entity-summary.model';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/ui/confirm-dialog.component';
+import { SourceBadgeComponent } from '../../../shared/ui/source-badge.component';
+import { localNameOfIri } from '../../../shared/utils/iri-names';
+import { FileViewerComponent } from '../../file-viewer/file-viewer.component';
+import { RangeTypeChoiceDialogComponent, RangeTypeChoiceDialogData } from '../../range-type-choice-dialog/range-type-choice-dialog.component';
+import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../../type-selector-dialog/type-selector-dialog.component';
+import { EditableEntity, literalProblemOf } from '../editable-entity';
+import { LiteralChange, LiteralValueInputComponent } from '../literal-value-input/literal-value-input.component';
+import { RICO_NAME_PROPERTY_IRI, datatypeOfNewLiteralValue, fixedDatatypeIriOf, isBlankValue } from '../property-sheet';
+import { RangeCandidates, RangeCandidatesService, rangeTypeIrisOf } from '../range-candidates.service';
+
+/** A direct link of a row whose switch to a relation was asked (⇄). */
+export interface DirectLinkConversionRequest {
+  property: any;
+  linkedEntityValue: any;
+}
+
+/**
+ * One property row of the entity editor, for the displayed entity or for a relation entity of a relation sub-form:
+ * the label column (name, range, cardinality) and the values: links to entities, literals (literal-value-input),
+ * ✎ / ✓ / ×, the file viewer of a file path, "Add a value…" with the range candidates, and "Create". The row edits
+ * its entity (`editableEntity`) and emits `valuesChanged` when it must be saved: its owner saves it.
+ */
+@Component({
+  selector: 'app-property-row',
+  standalone: true,
+  imports: [CommonModule, MatButtonModule, MatDialogModule, MatTooltipModule, SourceBadgeComponent, LiteralValueInputComponent],
+  templateUrl: './property-row.component.html'
+})
+export class PropertyRowComponent implements OnInit {
+
+  /** The row: the entity's property object, or a main property placeholder. */
+  @Input({ required: true }) property: any;
+  /** The entity the row edits. */
+  @Input({ required: true }) editableEntity!: EditableEntity;
+  @Input() propertyLabel: string | null = null;
+  /** Under the label, for an object property: its range. */
+  @Input() rangeLocalNameLabel: any = null;
+  /** An object property without value still shows its drop-down (main property rows). */
+  @Input() showLinkPickerWithoutValue = false;
+  /** False for the name field: no "+" to add a value. */
+  @Input() canAddLiteralValue = true;
+  /** The name field: no range nor cardinality under the label. */
+  @Input() isNameField = false;
+  /** The first, disabled option of the drop-down of an object property. */
+  @Input() linkPickerPrompt = 'Add a value…';
+  /** False for the target line of a relation: its last value is removed by deleting the relation. */
+  @Input() canDeleteLastValue = true;
+  /** Values not shown, such as the displayed entity in the "connected with" line of its own relation. */
+  @Input() hiddenValueIris: ReadonlySet<string> = new Set();
+  /** The name of the entity, in the delete confirmation. */
+  @Input() entityName = '';
+  @Input({ required: true }) ontologyCatalog: any;
+  @Input() internalDataSourceShortName: string | null = null;
+  /** The label of the relation a direct link of this row can turn into ("Performance Relation"), or null: no ⇄. */
+  @Input() relationLabelOfDirectLinks: string | null = null;
+
+  /** The entity's values changed: its owner saves it. */
+  @Output() valuesChanged = new EventEmitter<void>();
+  @Output() entityNavigationRequested = new EventEmitter<string>();
+  /** ⇄ on a direct link: the owner turns it into a relation. */
+  @Output() directLinkConversionRequested = new EventEmitter<DirectLinkConversionRequest>();
+
+  private matDialog = inject(MatDialog);
+  private rangeCandidatesService = inject(RangeCandidatesService);
+  private changeDetectorRef = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
+
+  readonly literalProblemOf = literalProblemOf;
+  readonly fixedDatatypeIriOf = fixedDatatypeIriOf;
+
+  ngOnInit(): void {
+    this.rangeCandidatesService.rangeCandidatesLoaded$.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.changeDetectorRef.markForCheck());
+  }
+
+  // ── Object properties ──────────────────────────────────────────────────────
+
+  rangeTypeIrisOf(objectProperty: any): string[] {
+    return rangeTypeIrisOf(objectProperty);
+  }
+
+  rangeCandidatesOf(objectProperty: any): RangeCandidates | undefined {
+    return this.rangeCandidatesService.rangeCandidatesOf(objectProperty);
+  }
+
+  loadRangeCandidatesOnce(objectProperty: any): void {
+    this.rangeCandidatesService.loadRangeCandidatesOnce(objectProperty);
+  }
+
+  trackRangeCandidateByIri(_index: number, rangeCandidate: EntitySummary): string {
+    return rangeCandidate.iri;
+  }
+
+  isValueShown(propertyValue: any): boolean {
+    return !this.hiddenValueIris.has(propertyValue?.value);
+  }
+
+  onRangeCandidateChosen(selectChangeEvent: Event): void {
+    const chosenEntityIri = (selectChangeEvent.target as HTMLSelectElement).value;
+    if (!chosenEntityIri) return;
+    const chosenRangeCandidate = this.rangeCandidatesOf(this.property)?.allCandidateEntities.find(candidateEntity => candidateEntity.iri === chosenEntityIri);
+    (selectChangeEvent.target as HTMLSelectElement).value = '';
+    if (!chosenRangeCandidate) return;
+    this.editableEntity.addLinkedEntityValue(this.property, chosenRangeCandidate.iri, chosenRangeCandidate.displayName, this.internalDataSourceShortName);
+    this.valuesChanged.emit();
+  }
+
+  /** "Create" next to an object property's drop-down: creates an entity of its range and links it. */
+  createEntityOfRangeAndLinkIt(): void {
+    const rangeTypeIris: string[] = this.rangeTypeIrisOf(this.property);
+    const rangeLocalNameOrNames = this.property.propertyDefinition?.rangeLocalNameOrNames ?? this.property.rangeLocalNameOrNames;
+    const rangeTypeLocalNames: string[] = Array.isArray(rangeLocalNameOrNames) ? rangeLocalNameOrNames : [rangeLocalNameOrNames];
+    if (!rangeTypeIris.length || !rangeTypeIris[0]) return;
+
+    if (rangeTypeIris.length === 1) {
+      this.openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIris[0]);
+      return;
+    }
+    // several possible types: the user picks one first
+    const rangeTypeChoices = rangeTypeIris.map((rangeTypeIri, index) => ({ iri: rangeTypeIri, localName: rangeTypeLocalNames[index] || localNameOfIri(rangeTypeIri) }));
+    this.matDialog.open(RangeTypeChoiceDialogComponent, { width: '450px', data: { rangeTypeChoices } as RangeTypeChoiceDialogData })
+      .afterClosed().subscribe((chosenRangeType: any) => {
+        if (chosenRangeType?.iri) this.openTypeSelectorDialogToCreateLinkedEntity(chosenRangeType.iri);
+      });
+  }
+
+  private openTypeSelectorDialogToCreateLinkedEntity(rangeTypeIri: string): void {
+    this.matDialog.open(TypeSelectorDialogComponent, {
+      width: '600px',
+      data: {
+        typeIriOfNewEntity: rangeTypeIri,
+        ontologyCatalog: this.ontologyCatalog,
+        internalDataSourceShortName: this.internalDataSourceShortName
+      } as TypeSelectorDialogData
+    }).afterClosed().subscribe((createdEntity: any) => {
+      // the dialog closes with the created entity on success
+      if (!createdEntity?.iri) return;
+      const createdEntityNameProperty = (createdEntity.properties ?? []).find((entityProperty: any) => entityProperty.predicateIri === RICO_NAME_PROPERTY_IRI);
+      const createdEntityName = createdEntityNameProperty?.values?.[0]?.value ?? createdEntity.iri;
+      this.editableEntity.addLinkedEntityValue(this.property, createdEntity.iri, createdEntityName, this.internalDataSourceShortName);
+      this.valuesChanged.emit();
+      this.rangeCandidatesService.reloadAll(); // the new entity is offered from now on
+    });
+  }
+
+  // ── Deleting a value ───────────────────────────────────────────────────────
+
+  canDeleteValue(propertyValue: any): boolean {
+    if (propertyValue?.dataSourceKind !== 'INTERNAL') return false;
+    return this.canDeleteLastValue || (this.property.values ?? []).filter((value: any) => !isBlankValue(value?.value)).length > 1;
+  }
+
+  confirmAndDeleteValue(valueToDelete: any): void {
+    const valueText: string = valueToDelete?.value ?? '';
+    // a value that was never saved (empty, or being typed) is just dropped
+    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && this.property.valueKind === 'LITERAL')) {
+      this.property.values = this.property.values.filter((value: any) => value !== valueToDelete);
+      return;
+    }
+    const propertyLabelForConfirmation = this.property.predicateLocalName ?? this.property.propertyDefinition?.label ?? localNameOfIri(this.property.predicateIri);
+    this.matDialog.open(ConfirmDialogComponent, {
+      width: '460px',
+      data: {
+        title: 'Delete this value?',
+        message: 'The value is removed from the internal data source.',
+        details: [
+          { label: 'Entity', value: this.entityName },
+          { label: 'Property', value: propertyLabelForConfirmation },
+          { label: 'Value', value: valueToDelete?.linkedEntityName || valueText }
+        ],
+        confirmLabel: 'Delete',
+        isDestructive: true
+      } as ConfirmDialogData
+    }).afterClosed().subscribe((isConfirmed: boolean) => {
+      if (!isConfirmed) return;
+      this.property.values = this.property.values.filter((value: any) => value !== valueToDelete);
+      this.valuesChanged.emit();
+    });
+  }
+
+  // ── Literal values ─────────────────────────────────────────────────────────
+
+  /** A new empty value can be added once every existing value of the property is filled in. */
+  canAddEmptyLiteralValue(): boolean {
+    return !(this.property.values ?? []).some((existingValue: any) => isBlankValue(existingValue.value));
+  }
+
+  addEmptyLiteralValue(): void {
+    this.editableEntity.addEmptyLiteralValue(this.property, datatypeOfNewLiteralValue(this.property, this.ontologyCatalog));
+  }
+
+  /** Applies what the literal input sends (the text, the datatype, the language tag) to the value. */
+  applyLiteralChange(literalValue: any, literalChange: LiteralChange): void {
+    literalValue.value = literalChange.value;
+    literalValue.datatype = literalChange.datatypeIri;
+    literalValue.languageTag = literalChange.languageTag;
+  }
+
+  /** ✓ (or Enter): ends the edit and saves; a blank value is removed rather than saved. */
+  finishLiteralValueEditingAndSave(literalValue: any): void {
+    literalValue.isBeingEdited = false;
+    delete literalValue.savedLiteral;
+    if (isBlankValue(literalValue.value)) {
+      this.property.values = this.property.values.filter((value: any) => value !== literalValue);
+    }
+    this.valuesChanged.emit();
+  }
+
+  toggleLiteralValueEditing(literalValue: any): void {
+    if (literalValue.isBeingEdited) {
+      this.finishLiteralValueEditingAndSave(literalValue);
+    } else {
+      // what Escape, or discarding the change on leaving, restores
+      literalValue.savedLiteral = { value: literalValue.value, datatype: literalValue.datatype ?? null, languageTag: literalValue.languageTag ?? null };
+      literalValue.isBeingEdited = true;
+    }
+  }
+
+  cancelLiteralValueEditing(literalValue: any): void {
+    cancelLiteralValueEditing(literalValue);
+  }
+
+  // ── File paths ─────────────────────────────────────────────────────────────
+
+  looksLikeLocalFilePath(text: string): boolean {
+    if (!text) return false;
+    const windowsDrivePathPattern = /^[a-zA-Z]:\\.*$/;             // C:\...
+    const windowsUncPathPattern = /^\\\\[^\\]+\\[^\\]+/;           // \\Server\Share
+    const unixPathPattern = /^\/(Users|home|tmp|var|etc|opt)/;     // /Users/... or /home/...
+    const fileUrlPattern = /^file:\/\/\/.+/;                       // file:///...
+    return windowsDrivePathPattern.test(text) || windowsUncPathPattern.test(text) || unixPathPattern.test(text) || fileUrlPattern.test(text);
+  }
+
+  /** Previews the file a file link points to; for an internal value, the chosen file replaces it. */
+  openFileViewerForFileLink(fileLinkValue: any): void {
+    const filePath = fileLinkValue?.value;
+    if (!filePath) return;
+    const isInternalValue = fileLinkValue.dataSourceKind === 'INTERNAL';
+    this.matDialog.open(FileViewerComponent, { width: '1000px', maxWidth: '95vw', data: { path: filePath, readOnly: !isInternalValue } })
+      .afterClosed().subscribe((chosenFilePath) => {
+        if (isInternalValue && chosenFilePath && chosenFilePath !== fileLinkValue.value) {
+          fileLinkValue.value = chosenFilePath;
+          this.valuesChanged.emit();
+          this.changeDetectorRef.markForCheck();
+        }
+      });
+  }
+}
+
+/** Escape in a value: back to its saved text, datatype and language tag (a new value is emptied). */
+export function cancelLiteralValueEditing(literalValue: any): void {
+  if (literalValue.savedLiteral) {
+    literalValue.value = literalValue.savedLiteral.value;
+    literalValue.datatype = literalValue.savedLiteral.datatype;
+    literalValue.languageTag = literalValue.savedLiteral.languageTag;
+  } else {
+    literalValue.value = '';
+  }
+  delete literalValue.savedLiteral;
+  literalValue.isBeingEdited = false;
+}

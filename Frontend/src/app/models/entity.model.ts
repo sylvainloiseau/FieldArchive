@@ -48,6 +48,60 @@ export interface Entity {
   isEditable: boolean;
   properties: EntityProperty[];
   sameAs: SameAs[];
+  /** The relation entities linking this entity; read one level deep (empty on a relation entity read this way). */
+  relations: RelationOfEntity[];
+}
+
+/** The side of an entity in a relation entity that links it. */
+export type RelationSide = 'SOURCE' | 'TARGET' | 'CONNECTED';
+
+/** A relation entity linking an entity (backend RelationOfEntityDto). */
+export interface RelationOfEntity {
+  sideOfEntity: RelationSide;
+  /** The most specific relation class of the relation entity. */
+  relationClassIri: string;
+  relationEntity: Entity;
+}
+
+/** Body of POST /entities/relations: sourceIri and targetIri for a DIRECTED class, connectedIris for a CONNECTING one. */
+export interface CreateRelationRequest {
+  relationClassIri: string;
+  sourceIri: string | null;
+  targetIri: string | null;
+  connectedIris: string[] | null;
+}
+
+/** Body of POST /entities/relations/from-direct-link: the internal direct link to turn into a relation. */
+export interface DirectLinkToRelationRequest {
+  subjectIri: string;
+  propertyIri: string;
+  objectIri: string;
+}
+
+/** A direct link between two entities, with their names. */
+export interface DirectLink {
+  subjectIri: string;
+  subjectName: string;
+  propertyIri: string;
+  propertyLabel: string;
+  objectIri: string;
+  objectName: string;
+}
+
+/** A statement of a relation that turning it into direct links deletes. */
+export interface LostValue {
+  propertyIri: string;
+  propertyLabel: string;
+  /** The literal, or the IRI of the linked entity (the subject when isRelationTheObject). */
+  value: string;
+  linkedEntityName: string | null;
+  isRelationTheObject: boolean;
+}
+
+/** Answer of POST /entities/relations/to-direct-links: what is (or, on a dry run, would be) written and lost. */
+export interface RelationToDirectLinksResult {
+  directLinksToWrite: DirectLink[];
+  valuesToLose: LostValue[];
 }
 
 /** Body of POST /entities: the types (only their IRI is read) and the properties of the new entity. */

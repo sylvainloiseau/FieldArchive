@@ -2,7 +2,9 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { EntitySummary } from '../models/entity-summary.model';
-import { CreateEntityRequest, Entity, ReplaceInternalPartOfEntityRequest } from '../models/entity.model';
+import {
+  CreateEntityRequest, CreateRelationRequest, DirectLinkToRelationRequest, Entity, RelationToDirectLinksResult, ReplaceInternalPartOfEntityRequest
+} from '../models/entity.model';
 
 /** The entities of the open project: their summaries, one entity, and the writes in the internal data source. */
 @Injectable({
@@ -36,7 +38,6 @@ export class EntityHttpService {
     return this.httpClient.get<Entity>(`${this.entitiesApiUrl}/by-iri`, { params: entityQueryParameters });
   }
 
-  /** POST /entities: creates an entity in the internal data source. */
   /** POST /entities: creates an entity in the internal data source; answers it. */
   createEntityInInternalDataSource(createEntityRequest: CreateEntityRequest): Observable<Entity> {
     return this.httpClient.post<Entity>(this.entitiesApiUrl, createEntityRequest);
@@ -52,5 +53,24 @@ export class EntityHttpService {
   replaceInternalPartOfEntity(entityIri: string, replaceInternalPartOfEntityRequest: ReplaceInternalPartOfEntityRequest): Observable<Entity> {
     const entityQueryParameters = new HttpParams().set('iri', entityIri);
     return this.httpClient.put<Entity>(`${this.entitiesApiUrl}/by-iri`, replaceInternalPartOfEntityRequest, { params: entityQueryParameters });
+  }
+
+  /** POST /entities/relations: creates a relation entity (its type and the entities it links); answers it. */
+  createRelation(createRelationRequest: CreateRelationRequest): Observable<Entity> {
+    return this.httpClient.post<Entity>(`${this.entitiesApiUrl}/relations`, createRelationRequest);
+  }
+
+  /** POST /entities/relations/from-direct-link: replaces an internal direct link by a relation entity; answers the relation. */
+  turnDirectLinkIntoRelation(directLinkToRelationRequest: DirectLinkToRelationRequest): Observable<Entity> {
+    return this.httpClient.post<Entity>(`${this.entitiesApiUrl}/relations/from-direct-link`, directLinkToRelationRequest);
+  }
+
+  /**
+   * POST /entities/relations/to-direct-links: replaces a relation entity by direct links of its class's equivalent
+   * property (`fromEntityIri` is the subject of its pairs in a connecting relation). With `isDryRun`, writes nothing.
+   */
+  turnRelationIntoDirectLinks(relationIri: string, fromEntityIri: string, isDryRun: boolean): Observable<RelationToDirectLinksResult> {
+    const relationQueryParameters = new HttpParams().set('iri', relationIri).set('fromEntityIri', fromEntityIri).set('dryRun', String(isDryRun));
+    return this.httpClient.post<RelationToDirectLinksResult>(`${this.entitiesApiUrl}/relations/to-direct-links`, null, { params: relationQueryParameters });
   }
 }
