@@ -140,7 +140,11 @@ public class RdfEntityService {
             }
         }
 
-        // 4) fallback: ANY literal except dates
+        // 4) a relation entity has no name: its linked entities ("Session 3 → Abigael Kelele", "Cleo — Hugo")
+        Optional<String> relationDisplayName = relationDisplayNameOf(connection, entity);
+        if (relationDisplayName.isPresent()) return relationDisplayName.get();
+
+        // 5) fallback: ANY literal except dates
         try (var statements = connection.getStatements(entity, null, null)) {
             while (statements.hasNext()) {
                 Value object = statements.next().getObject();
@@ -150,8 +154,33 @@ public class RdfEntityService {
             }
         }
 
-        // 5) final fallback
+        // 6) final fallback
         return entity.stringValue();
+    }
+
+    /**
+     * The display name of a relation entity, from the names of the entities it links: "source → target"
+     * (several joined by ", "), or the connected entities joined by " — "; empty when it links nothing.
+     * The linked entities are named by {@link #NAME_PREDICATES} only (no recursion), else by their IRI.
+     */
+    private Optional<String> relationDisplayNameOf(RepositoryConnection connection, IRI entity) {
+        List<IRI> sources = RelationLinks.sourcesOf(connection, entity);
+        List<IRI> targets = RelationLinks.targetsOf(connection, entity);
+        if (!sources.isEmpty() && !targets.isEmpty()) {
+            return Optional.of(namesOrIrisOf(connection, sources, ", ") + " → " + namesOrIrisOf(connection, targets, ", "));
+        }
+        List<IRI> connectedEntities = RelationLinks.connectedEntitiesOf(connection, entity);
+        if (!connectedEntities.isEmpty()) return Optional.of(namesOrIrisOf(connection, connectedEntities, " — "));
+        return Optional.empty();
+    }
+
+    private String namesOrIrisOf(RepositoryConnection connection, List<IRI> entities, String separator) {
+        return entities.stream()
+                .map(linkedEntity -> {
+                    String name = namePredicateValueOrEmptyOf(connection, linkedEntity);
+                    return name.isEmpty() ? linkedEntity.stringValue() : name;
+                })
+                .collect(java.util.stream.Collectors.joining(separator));
     }
 
     private String readModifiedAt(RepositoryConnection connection, IRI entity) {
@@ -394,10 +423,17 @@ public class RdfEntityService {
 
     /**
      * Name of a linked entity, for display: the first literal of {@link #NAME_PREDICATES}, in
-     * any graph (the entity may come from an external source); "" when it has none, or when the
-     * IRI has no statement at all (a dangling link must not prevent opening the entity).
+     * any graph (the entity may come from an external source), else for a relation entity the
+     * names of the entities it links; "" when it has none, or when the IRI has no statement at
+     * all (a dangling link must not prevent opening the entity).
      */
     private String nameOrEmptyOf(RepositoryConnection connection, IRI entity) {
+        String name = namePredicateValueOrEmptyOf(connection, entity);
+        return name.isEmpty() ? relationDisplayNameOf(connection, entity).orElse("") : name;
+    }
+
+    /** The first non-blank literal of {@link #NAME_PREDICATES}, in any graph; "" when none. */
+    private String namePredicateValueOrEmptyOf(RepositoryConnection connection, IRI entity) {
         for (String labelPredicate : NAME_PREDICATES) {
             try (var statements = connection.getStatements(entity, VALUE_FACTORY.createIRI(labelPredicate), null)) {
                 while (statements.hasNext()) {
@@ -428,94 +464,105 @@ public class RdfEntityService {
             }
             if (!entityHasStatements) throw new NotFoundException("Entity not found: " + entity.stringValue());
 
-            boolean isInternal = isInternalEntity(connection, entity);
-            IRI internalGraph = internalGraph();
-            String internalDataSourceShortName = dataSourceService.internalDataSourceShortName();
-
-            EntityDto entityDto = new EntityDto();
-            entityDto.iri = entity.stringValue();
-            entityDto.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
-            entityDto.isEditable = isInternal;
-
-            Map<String, EntityPropertyDto> propertyByPredicateIri = new LinkedHashMap<>();
-            // cache graph -> shortName resolution within this call, avoid re-querying per triple
-            Map<Resource, String> dataSourceShortNameByGraph = new HashMap<>();
-            // de-dupe (type, source) pairs in case the same type is asserted in multiple graphs
-            Map<String, EntityTypeDto> entityTypeByTypeIriAndKind = new LinkedHashMap<>();
-
-            IRI sameAsGraph = VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
-            try (var statements = connection.getStatements(entity, null, null)) {
-                while (statements.hasNext()) {
-                    Statement statement = statements.next();
-                    IRI predicate = statement.getPredicate();
-                    Value object = statement.getObject();
-                    Resource graph = statement.getContext();
-                    if (sameAsGraph.equals(graph)) {
-                        if (object instanceof IRI sameAsEntity) entityDto.sameAs.add(toSameAsDto(connection, sameAsEntity, dataSourceShortNameByGraph));
-                        continue;
-                    }
-
-                    boolean isFromInternalGraph = graph != null && graph.equals(internalGraph);
-                    DataSourceKind dataSourceKind = DataSourceKind.fromIsInternal(isFromInternalGraph);
-                    String dataSourceShortName = isFromInternalGraph
-                            ? internalDataSourceShortName
-                            : (graph instanceof IRI ? dataSourceShortNameByGraph.computeIfAbsent(
-                            graph, graphOfStatement -> dataSourceService.dataSourceShortNameOfGraph((IRI) graphOfStatement))
-                            : null);
-
-                    if (predicate.equals(RDF.TYPE)) {
-                        if (!object.isIRI()) continue; // ignore malformed type triples
-
-                        String typeIri = object.stringValue();
-                        // key by type+source so the same type from two different graphs
-                        // of the same "kind" collapses, but internal vs external stays distinct
-                        String typeIriAndKindKey = typeIri + "|" + dataSourceKind;
-
-                        entityTypeByTypeIriAndKind.computeIfAbsent(typeIriAndKindKey, absentKey -> {
-                            EntityTypeDto entityType = new EntityTypeDto();
-                            entityType.iri = typeIri;
-                            entityType.dataSourceKind = dataSourceKind;
-                            entityType.dataSourceShortName = dataSourceShortName;
-                            return entityType;
-                        });
-                        continue;
-                    }
-
-                    String predicateIri = predicate.stringValue();
-                    EntityPropertyDto property = propertyByPredicateIri.computeIfAbsent(predicateIri, absentKey -> {
-                        EntityPropertyDto newProperty = new EntityPropertyDto();
-                        newProperty.predicateIri = predicateIri;
-                        newProperty.propertyDefinition = ontologyService.getPropertyDefinition(predicateIri);
-                        return newProperty;
-                    });
-
-                    EntityPropertyValueDto value = new EntityPropertyValueDto();
-                    value.dataSourceKind = dataSourceKind;
-                    value.dataSourceShortName = dataSourceShortName;
-
-                    if (object.isIRI()) {
-                        if (property.valueKind == null) property.valueKind = ValueKind.IRI;
-                        value.value = object.stringValue();
-                        value.linkedEntityName = nameOrEmptyOf(connection, (IRI) object);
-                    } else if (object.isLiteral()) {
-                        Literal literal = (Literal) object;
-                        if (property.valueKind == null) property.valueKind = ValueKind.LITERAL;
-                        value.value = literal.getLabel();
-                        value.datatype = literal.getDatatype() != null ? literal.getDatatype().stringValue() : null;
-                        value.languageTag = literal.getLanguage().orElse(null);
-                    } else {
-                        if (property.valueKind == null) property.valueKind = ValueKind.OTHER;
-                        value.value = object.stringValue();
-                    }
-
-                    property.values.add(value);
-                }
+            EntityDto entityDto = readEntity(connection, entity);
+            // the relation entities that link it, each read like an entity (one level deep)
+            for (RelationLinks.RelationLink relationLink : RelationLinks.relationsLinking(connection, entity, ontologyService)) {
+                entityDto.relations.add(new RelationOfEntityDto(relationLink.sideOfEntity(), relationLink.relationClass().iri(),
+                        readEntity(connection, relationLink.relationEntity())));
             }
-
-            entityDto.types.addAll(entityTypeByTypeIriAndKind.values());
-            entityDto.properties.addAll(propertyByPredicateIri.values());
             return entityDto;
         }
+    }
+
+    /** One entity, its statements of every graph merged, without its relations. */
+    private EntityDto readEntity(RepositoryConnection connection, IRI entity) {
+        boolean isInternal = isInternalEntity(connection, entity);
+        IRI internalGraph = internalGraph();
+        String internalDataSourceShortName = dataSourceService.internalDataSourceShortName();
+
+        EntityDto entityDto = new EntityDto();
+        entityDto.iri = entity.stringValue();
+        entityDto.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
+        entityDto.isEditable = isInternal;
+
+        Map<String, EntityPropertyDto> propertyByPredicateIri = new LinkedHashMap<>();
+        // cache graph -> shortName resolution within this call, avoid re-querying per triple
+        Map<Resource, String> dataSourceShortNameByGraph = new HashMap<>();
+        // de-dupe (type, source) pairs in case the same type is asserted in multiple graphs
+        Map<String, EntityTypeDto> entityTypeByTypeIriAndKind = new LinkedHashMap<>();
+
+        IRI sameAsGraph = VALUE_FACTORY.createIRI(NamedGraphs.SAME_AS_GRAPH_IRI);
+        try (var statements = connection.getStatements(entity, null, null)) {
+            while (statements.hasNext()) {
+                Statement statement = statements.next();
+                IRI predicate = statement.getPredicate();
+                Value object = statement.getObject();
+                Resource graph = statement.getContext();
+                if (sameAsGraph.equals(graph)) {
+                    if (object instanceof IRI sameAsEntity) entityDto.sameAs.add(toSameAsDto(connection, sameAsEntity, dataSourceShortNameByGraph));
+                    continue;
+                }
+
+                boolean isFromInternalGraph = graph != null && graph.equals(internalGraph);
+                DataSourceKind dataSourceKind = DataSourceKind.fromIsInternal(isFromInternalGraph);
+                String dataSourceShortName = isFromInternalGraph
+                        ? internalDataSourceShortName
+                        : (graph instanceof IRI ? dataSourceShortNameByGraph.computeIfAbsent(
+                        graph, graphOfStatement -> dataSourceService.dataSourceShortNameOfGraph((IRI) graphOfStatement))
+                        : null);
+
+                if (predicate.equals(RDF.TYPE)) {
+                    if (!object.isIRI()) continue; // ignore malformed type triples
+
+                    String typeIri = object.stringValue();
+                    // key by type+source so the same type from two different graphs
+                    // of the same "kind" collapses, but internal vs external stays distinct
+                    String typeIriAndKindKey = typeIri + "|" + dataSourceKind;
+
+                    entityTypeByTypeIriAndKind.computeIfAbsent(typeIriAndKindKey, absentKey -> {
+                        EntityTypeDto entityType = new EntityTypeDto();
+                        entityType.iri = typeIri;
+                        entityType.dataSourceKind = dataSourceKind;
+                        entityType.dataSourceShortName = dataSourceShortName;
+                        return entityType;
+                    });
+                    continue;
+                }
+
+                String predicateIri = predicate.stringValue();
+                EntityPropertyDto property = propertyByPredicateIri.computeIfAbsent(predicateIri, absentKey -> {
+                    EntityPropertyDto newProperty = new EntityPropertyDto();
+                    newProperty.predicateIri = predicateIri;
+                    newProperty.propertyDefinition = ontologyService.getPropertyDefinition(predicateIri);
+                    return newProperty;
+                });
+
+                EntityPropertyValueDto value = new EntityPropertyValueDto();
+                value.dataSourceKind = dataSourceKind;
+                value.dataSourceShortName = dataSourceShortName;
+
+                if (object.isIRI()) {
+                    if (property.valueKind == null) property.valueKind = ValueKind.IRI;
+                    value.value = object.stringValue();
+                    value.linkedEntityName = nameOrEmptyOf(connection, (IRI) object);
+                } else if (object.isLiteral()) {
+                    Literal literal = (Literal) object;
+                    if (property.valueKind == null) property.valueKind = ValueKind.LITERAL;
+                    value.value = literal.getLabel();
+                    value.datatype = literal.getDatatype() != null ? literal.getDatatype().stringValue() : null;
+                    value.languageTag = literal.getLanguage().orElse(null);
+                } else {
+                    if (property.valueKind == null) property.valueKind = ValueKind.OTHER;
+                    value.value = object.stringValue();
+                }
+
+                property.values.add(value);
+            }
+        }
+
+        entityDto.types.addAll(entityTypeByTypeIriAndKind.values());
+        entityDto.properties.addAll(propertyByPredicateIri.values());
+        return entityDto;
     }
 
     /** One {@code owl:toSameAsDto} target: its name and the data sources holding it. */
@@ -634,18 +681,44 @@ public class RdfEntityService {
             }
             IRI internalGraph = internalGraph();
             connection.begin();
-            // 3. Delete in the internal source ONLY:
+            // 3. Its relation entities, which would be left without a source or target
+            deleteInternalRelationsLinking(connection, entity, internalGraph);
+            // 4. Delete in the internal source ONLY:
             //    every statement whose SUBJECT is the entity, e.g. Jean Dupont → rico:name → "Jean"
             connection.remove(entity, null, null, internalGraph);
             //    and every statement whose object is the entity, e.g. Photo-001 → rico:creator → Jean Dupont
             connection.remove((Resource) null, null, entity, internalGraph);
 
-            // 4. The modification dates
+            // 5. The modification dates
             internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);
 
             connection.commit();
         }
         applicationEventPublisher.publishEvent(new ProjectDataChangedEvent(ProjectContext.getOpenProjectName()));
+    }
+
+    /**
+     * Deletes the relation entities that link an entity about to be deleted: a directed relation of which
+     * it is the source or the target, a connecting relation left with fewer than two entities without it
+     * (else only its link to the entity is removed). A relation with statements in an external source is
+     * left as it is: only the internal statements pointing to the entity are removed, as for any entity.
+     */
+    private void deleteInternalRelationsLinking(RepositoryConnection connection, IRI entity, IRI internalGraph) {
+        for (RelationLinks.RelationLink relationLink : RelationLinks.relationsLinking(connection, entity, ontologyService)) {
+            IRI relationEntity = relationLink.relationEntity();
+            if (RelationLinks.hasStatementOutsideInternalGraph(connection, relationEntity, internalGraph)) continue;
+            if (relationLink.relationClass().shape() == RelationShape.CONNECTING) {
+                long otherConnectedEntityCount = RelationLinks.connectedEntitiesOf(connection, relationEntity).stream()
+                        .filter(connectedEntity -> !connectedEntity.equals(entity)).count();
+                if (otherConnectedEntityCount >= 2) {
+                    connection.remove(relationEntity, RelationLinks.RELATION_CONNECTS, entity, internalGraph);
+                    connection.remove(entity, RelationLinks.THING_IS_CONNECTED_TO_RELATION, relationEntity, internalGraph);
+                    continue;
+                }
+            }
+            connection.remove(relationEntity, null, null, internalGraph);
+            connection.remove((Resource) null, null, relationEntity, internalGraph);
+        }
     }
 
     // =========================

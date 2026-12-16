@@ -33,6 +33,7 @@ abstract class OpenProjectTestBase {
     /** Built before projectService, so without it (the @Lazy cycle of the application): no import. */
     DataSourceService dataSourceService;
     InternalDataBookkeeping internalDataBookkeeping;
+    OntologyService ontologyService;
     RdfEntityService entityService;
     final List<Object> events = new ArrayList<>();
 
@@ -47,8 +48,8 @@ abstract class OpenProjectTestBase {
         dataSourceService = new DataSourceService(null, importerRegistry, events::add);
         projectService = new ProjectService(new RicoOntologyGraphService(new RicoOntologyModel()), dataSourceService, applicationConfigurationDirectory, events::add);
         internalDataBookkeeping = new InternalDataBookkeeping();
-        entityService = new RdfEntityService(projectService, dataSourceService, new OntologyService(new RicoOntologyModel()),
-                internalDataBookkeeping, events::add);
+        ontologyService = new OntologyService(new RicoOntologyModel());
+        entityService = new RdfEntityService(projectService, dataSourceService, ontologyService, internalDataBookkeeping, events::add);
         projectService.createProject("alpha", null, "http://ex.org/alpha");
     }
 

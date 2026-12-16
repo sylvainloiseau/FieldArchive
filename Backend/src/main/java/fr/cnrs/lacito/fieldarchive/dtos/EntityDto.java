@@ -13,4 +13,6 @@ public class EntityDto {
     public List<EntityPropertyDto> properties = new ArrayList<>();
     /** Same entity in other data sources, from the data matching (read-only). */
     public List<SameAsDto> sameAs = new ArrayList<>();
+    /** The relation entities that link this entity (as source, target or connected entity); read one level deep only. */
+    public List<RelationOfEntityDto> relations = new ArrayList<>();
 }
