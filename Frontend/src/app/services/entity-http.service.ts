@@ -3,7 +3,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { EntitySummary } from '../models/entity-summary.model';
 import {
-  CreateEntityRequest, CreateRelationRequest, DirectLinkToRelationRequest, Entity, RelationToDirectLinksResult, ReplaceInternalPartOfEntityRequest
+  CreateEntityRequest, CreateRelationRequest, DirectLinkToRelationRequest, Entity, IncomingStatementPage, IncomingStatements, RelationToDirectLinksResult,
+  ReplaceInternalPartOfEntityRequest
 } from '../models/entity.model';
 
 /** The entities of the open project: their summaries, one entity, and the writes in the internal data source. */
@@ -36,6 +37,19 @@ export class EntityHttpService {
   getEntity(entityIri: string): Observable<Entity> {
     const entityQueryParameters = new HttpParams().set('iri', entityIri);
     return this.httpClient.get<Entity>(`${this.entitiesApiUrl}/by-iri`, { params: entityQueryParameters });
+  }
+
+  /**
+   * GET /entities/by-iri/incoming-statements: the triples of the data sources whose object is the entity, grouped by
+   * predicate, the first statements of each; with `page`, one page of one predicate.
+   */
+  getIncomingStatementsOfEntity(entityIri: string, page?: IncomingStatementPage): Observable<IncomingStatements> {
+    let incomingStatementQueryParameters = new HttpParams().set('iri', entityIri);
+    if (page) {
+      incomingStatementQueryParameters = incomingStatementQueryParameters
+        .set('predicateIri', page.predicateIri).set('offset', page.offset).set('limit', page.limit);
+    }
+    return this.httpClient.get<IncomingStatements>(`${this.entitiesApiUrl}/by-iri/incoming-statements`, { params: incomingStatementQueryParameters });
   }
 
   /** POST /entities: creates an entity in the internal data source; answers it. */

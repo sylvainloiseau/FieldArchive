@@ -1,8 +1,9 @@
 <div class="grid gap-3" [ngClass]="isInSubForm ? 'grid-cols-[9rem_1fr] py-1' : 'grid-cols-[12rem_1fr] py-2 border-t border-gray-100'">
   <!-- Label column: name, range, cardinality -->
   <div class="min-w-0">
-    <div class="font-medium text-gray-800 break-words" [ngClass]="isInSubForm ? 'text-xs pt-1' : 'text-sm'">{{ propertyLabel }}</div>
-    <ng-container *ngIf="!isNameField">
+    <div class="font-medium text-gray-800 break-words" [ngClass]="isInSubForm ? 'text-xs pt-1' : 'text-sm'" [matTooltip]="isDeleteOnly ? property.predicateIri : ''">{{ propertyLabel }}</div>
+    <div *ngIf="isDeleteOnly && secondaryLabel" class="text-xs text-gray-400 truncate" [title]="secondaryLabel">{{ secondaryLabel }}</div>
+    <ng-container *ngIf="!isNameField && !isDeleteOnly">
       <div *ngIf="property.valueKind === 'IRI'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
         {{ rangeLocalNameLabel || 'Cannot find range name' }}
       </div>
@@ -22,7 +23,7 @@
     <!-- Object property: linked entities, then the drop-down of range candidates to add one -->
     <ng-container *ngIf="property.valueKind === 'IRI' && (showLinkPickerWithoutValue || property.values?.length)">
       <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
-      <div *ngIf="canLinkAnotherEntity && rangeTypeIrisOf(property).length" class="flex items-center gap-2">
+      <div *ngIf="canLinkAnotherEntity && !isDeleteOnly && rangeTypeIrisOf(property).length" class="flex items-center gap-2">
         <select
           (focus)="loadRangeCandidatesOnce(property)"
           (change)="onRangeCandidateChosen($event)"
@@ -109,6 +110,7 @@
 
       <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL'">
         <button
+          *ngIf="!isDeleteOnly"
           type="button"
           class="icon-action-button"
           [ngClass]="propertyValue.isBeingEdited ? 'text-emerald-700' : 'text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100'"
@@ -131,7 +133,7 @@
   </ng-container>
 
   <button
-    *ngIf="property.valueKind !== 'IRI' && canAddLiteralValue && canAddEmptyLiteralValue()"
+    *ngIf="property.valueKind !== 'IRI' && canAddLiteralValue && !isDeleteOnly && canAddEmptyLiteralValue()"
     type="button"
     class="icon-action-button text-blue-700"
     (click)="addEmptyLiteralValue()"

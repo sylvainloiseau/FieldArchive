@@ -1,4 +1,4 @@
-import { buildPropertySheets, RICO_NAME_PROPERTY_IRI } from './property-sheet';
+import { buildPropertySheets, RICO_NAME_PROPERTY_IRI, UNKNOWN_ONTOLOGIES_TAB_KEY, unknownOntologyPropertyLabelOf } from './property-sheet';
 
 describe('buildPropertySheets', () => {
   const RICO_NAMESPACE = 'https://www.ica.org/standards/RiC/ontology';
@@ -65,5 +65,21 @@ describe('buildPropertySheets', () => {
       { hiddenPredicateIris: new Set([RICO + 'thingIsSourceOfRelation']) })[RICO_NAMESPACE];
 
     expect(propertySheet.otherProperties).toEqual([]);
+  });
+
+  it('puts the properties of no defined ontology, bookkeeping dates included, in the unknown-ontologies sheet when asked', () => {
+    const DCTERMS = 'http://purl.org/dc/terms/';
+    const entity: any = { iri: 'http://ex.org/session', properties: [
+      { predicateIri: DCTERMS + 'modified', valueKind: 'LITERAL', values: [{ value: '2026-12-18T10:00:00Z', dataSourceKind: 'INTERNAL' }] },
+      { predicateIri: DCTERMS + 'created', valueKind: 'LITERAL', values: [{ value: '2026-12-01T10:00:00Z', dataSourceKind: 'INTERNAL' }] },
+      { predicateIri: 'http://example.org/vocabulary#mentions', valueKind: 'IRI', values: [{ value: 'http://ex.org/ada', dataSourceKind: 'EXTERNAL' }] },
+      { predicateIri: RICO + 'isOrWasPerformedBy', valueKind: 'IRI', values: [{ value: 'http://ex.org/ada' }] }
+    ] };
+
+    const propertySheets = buildPropertySheets(entity, [RICO + 'Activity'], ontologyCatalog, { hasUnknownOntologiesSheet: true });
+
+    expect(propertySheets[UNKNOWN_ONTOLOGIES_TAB_KEY].otherProperties.map((row: any) => unknownOntologyPropertyLabelOf(row.predicateIri)))
+      .toEqual(['dcterms:created', 'dcterms:modified', 'mentions']);
+    expect(buildPropertySheets(entity, [RICO + 'Activity'], ontologyCatalog)[UNKNOWN_ONTOLOGIES_TAB_KEY]).toBeUndefined();
   });
 });

@@ -2,13 +2,31 @@
 // its other properties. Pure functions over an entity and the ontology catalog, used for the displayed entity and for
 // each relation entity of a relation sub-form.
 import { OntologyCatalog, PropertyDefinition } from '../../models/ontology-catalog.model';
-import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
+import { compactIri } from '../../shared/utils/curies';
+import { isIriInNamespace, localNameOfIri, namespaceWithSeparatorOf } from '../../shared/utils/iri-names';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import {
   RDFS_LITERAL_IRI, RDF_LANG_STRING_IRI, datatypeIriOfChoice, isLiteralDatatypeChoiceId, isUntypedDatatypeIri
 } from '../../shared/utils/literal-datatypes';
 
 export const RICO_NAME_PROPERTY_IRI = 'https://www.ica.org/standards/RiC/ontology#name';
+
+/**
+ * The key of the unknown-ontologies tab among the ontology namespaces (it cannot be one): the properties of no defined
+ * ontology, outgoing and incoming (incoming-statements-section.md §5.4).
+ */
+export const UNKNOWN_ONTOLOGIES_TAB_KEY = 'urn:fieldarchive:unknown-ontologies';
+
+/** The label of a property of no defined ontology: its CURIE when its namespace has a standard prefix, else its local name. */
+export function unknownOntologyPropertyLabelOf(predicateIri: string): string {
+  const curieOrIri = compactIri(predicateIri, {});
+  return curieOrIri !== predicateIri ? curieOrIri : localNameOfIri(predicateIri);
+}
+
+/** The namespace shown under the label of a property of no defined ontology. */
+export function unknownOntologyNamespaceOf(predicateIri: string): string {
+  return namespaceWithSeparatorOf(predicateIri);
+}
 
 /**
  * One property row of a sheet: an entity property (or an empty placeholder of a main property) with what the
@@ -41,6 +59,11 @@ export interface PropertySheetOptions {
   internalDataSourceShortName?: string | null;
   /** Labels replacing those of the ontology in the main property rows ("target" for rico:relationHasTarget). */
   rowLabelByPredicateIri?: Record<string, string>;
+  /**
+   * The displayed entity only: its properties of no defined ontology go to a sheet under UNKNOWN_ONTOLOGIES_TAB_KEY
+   * (in otherProperties), bookkeeping dates included. Without it they are in no sheet.
+   */
+  hasUnknownOntologiesSheet?: boolean;
 }
 
 export function emptyPropertySheet(): PropertySheet {
@@ -134,14 +157,26 @@ export function buildPropertySheets(entity: any, entityTypeIris: string[], ontol
   const hiddenPredicateIris = options.hiddenPredicateIris ?? new Set<string>();
 
   // 1. distribute
+  const unknownOntologiesSheet = emptyPropertySheet();
   for (const entityProperty of entityProperties) {
     if (hiddenPredicateIris.has(entityProperty.predicateIri)) continue;
+    let isInDefinedOntology = false;
     for (const ontologyNamespace of Object.keys(ontologyCatalog)) {
       if (isIriInNamespace(entityProperty.predicateIri, ontologyNamespace)) {
         entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
         propertySheetByNamespace[ontologyNamespace].otherProperties.push(entityProperty);
+        isInDefinedOntology = true;
       }
     }
+    if (!isInDefinedOntology && entityProperty.predicateIri) {
+      entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
+      unknownOntologiesSheet.otherProperties.push(entityProperty);
+    }
+  }
+  if (options.hasUnknownOntologiesSheet && unknownOntologiesSheet.otherProperties.length) {
+    unknownOntologiesSheet.otherProperties.sort((firstProperty, secondProperty) =>
+      unknownOntologyPropertyLabelOf(firstProperty.predicateIri).localeCompare(unknownOntologyPropertyLabelOf(secondProperty.predicateIri)));
+    propertySheetByNamespace[UNKNOWN_ONTOLOGIES_TAB_KEY] = unknownOntologiesSheet;
   }
 
   // 2. attach the definitions

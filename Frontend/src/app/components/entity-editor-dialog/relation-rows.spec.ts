@@ -58,13 +58,14 @@ describe('buildRelationRows', () => {
     expect(relationBullet.displayName).toBe('Session → Abigael');
   });
 
-  it('lists the relations of which the entity is the target as read-only rows named after the inverse property', () => {
+  it('puts the relations of which the entity is the target in read-only rows of the incoming statements section, named after the inverse property', () => {
     const displayedEntity = { iri: 'http://ex.org/Abigael', relations: [{ sideOfEntity: 'TARGET', relationClassIri: RICO + 'CreationRelation', relationEntity: relationEntity(RICO + 'CreationRelation', 'Record12', 'Abigael') }] };
     const relationRows = buildRelationRows(displayedEntity, new Set([RICO + 'Person']), ontologyCatalog, {}, new Set(), null)[RICO_NAMESPACE];
 
-    expect(relationRows.otherRelationRows.length).toBe(1);
-    expect(relationRows.otherRelationRows[0].isReadOnly).toBeTrue();
-    expect(relationRows.otherRelationRows[0].label).toBe('is creator of');
-    expect(relationRows.otherRelationRows[0].bullets[0].sources).toEqual([{ iri: 'http://ex.org/Record12', name: 'Record12' }]);
+    expect(relationRows.otherRelationRows).toEqual([]);
+    expect(relationRows.targetRelationRows.length).toBe(1);
+    expect(relationRows.targetRelationRows[0].isReadOnly).toBeTrue();
+    expect(relationRows.targetRelationRows[0].label).toBe('is creator of');
+    expect(relationRows.targetRelationRows[0].bullets[0].sources).toEqual([{ iri: 'http://ex.org/Record12', name: 'Record12' }]);
   });
 });

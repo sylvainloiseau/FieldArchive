@@ -47,12 +47,14 @@ export interface RelationRowsOfTab {
   mainRelationRowsByEquivalentPropertyIri: Record<string, RelationRow[]>;
   /** The other main relation rows, after the main property rows. */
   unplacedMainRelationRows: RelationRow[];
-  /** Relations that are not main relations, and the read-only rows of the target side, in "Other properties". */
+  /** Relations that are not main relations, in "Other properties". */
   otherRelationRows: RelationRow[];
+  /** The read-only rows of the relations of which the entity is the target, in the incoming statements section. */
+  targetRelationRows: RelationRow[];
 }
 
 export function emptyRelationRowsOfTab(): RelationRowsOfTab {
-  return { mainRelationRowsByEquivalentPropertyIri: {}, unplacedMainRelationRows: [], otherRelationRows: [] };
+  return { mainRelationRowsByEquivalentPropertyIri: {}, unplacedMainRelationRows: [], otherRelationRows: [], targetRelationRows: [] };
 }
 
 /** The predicate of the first line of a relation's sub-form: its target, or its connected entities. */
@@ -113,7 +115,7 @@ export function buildRelationBullet(relationEntity: any, relationClass: Relation
  *   the row of their equivalent property when it is shown, with a new-relation bullet when they have no entity;
  * - the other relations of which the entity is the source or a connected entity, and those chosen in the property
  *   selector (`addedRelationClassIris`, with a new-relation bullet): in "Other properties";
- * - the relations of which it is the target: read-only rows in "Other properties".
+ * - the relations of which it is the target: read-only rows, in the incoming statements section of the tab.
  */
 export function buildRelationRows(displayedEntity: any, typeIrisWithSuperclasses: ReadonlySet<string>, ontologyCatalog: Record<string, any>,
                                   mainPropertyPredicateIrisByNamespace: Record<string, ReadonlySet<string>>,
@@ -163,6 +165,10 @@ export function buildRelationRows(displayedEntity: any, typeIrisWithSuperclasses
     const ontologyNamespace = ontologyNamespaceOfType(relationRow.relationClass.iri, ontologyCatalog);
     if (!ontologyNamespace) continue;
     const relationRowsOfTab = relationRowsByNamespace[ontologyNamespace];
+    if (relationRow.isReadOnly) {
+      relationRowsOfTab.targetRelationRows.push(relationRow);
+      continue;
+    }
     if (!relationRow.isMainRelation) {
       relationRowsOfTab.otherRelationRows.push(relationRow);
       continue;
@@ -175,8 +181,8 @@ export function buildRelationRows(displayedEntity: any, typeIrisWithSuperclasses
     }
   }
   for (const relationRowsOfTab of Object.values(relationRowsByNamespace)) {
-    relationRowsOfTab.otherRelationRows.sort((firstRow, secondRow) =>
-      Number(firstRow.isReadOnly) - Number(secondRow.isReadOnly) || firstRow.label.localeCompare(secondRow.label));
+    relationRowsOfTab.otherRelationRows.sort((firstRow, secondRow) => firstRow.label.localeCompare(secondRow.label));
+    relationRowsOfTab.targetRelationRows.sort((firstRow, secondRow) => firstRow.label.localeCompare(secondRow.label));
   }
   return relationRowsByNamespace;
 }
@@ -184,6 +190,7 @@ export function buildRelationRows(displayedEntity: any, typeIrisWithSuperclasses
 /** Every relation row of a tab. */
 export function allRelationRowsOfTab(relationRowsOfTab: RelationRowsOfTab | null | undefined): RelationRow[] {
   if (!relationRowsOfTab) return [];
-  return [...Object.values(relationRowsOfTab.mainRelationRowsByEquivalentPropertyIri).flat(), ...relationRowsOfTab.unplacedMainRelationRows, ...relationRowsOfTab.otherRelationRows];
+  return [...Object.values(relationRowsOfTab.mainRelationRowsByEquivalentPropertyIri).flat(), ...relationRowsOfTab.unplacedMainRelationRows,
+    ...relationRowsOfTab.otherRelationRows, ...relationRowsOfTab.targetRelationRows];
 }
 

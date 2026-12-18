@@ -76,7 +76,7 @@ export function relationValuedPropertyIrisOfCatalog(ontologyCatalog: Record<stri
 }
 
 /** The label of the property of this IRI in the catalog, or null. */
-function propertyLabelOf(propertyIri: string | null, ontologyCatalog: Record<string, any>): string | null {
+export function propertyLabelOf(propertyIri: string | null, ontologyCatalog: Record<string, any>): string | null {
   if (!propertyIri) return null;
   for (const ontologyCatalogEntry of Object.values<any>(ontologyCatalog ?? {})) {
     const propertyDefinition = (ontologyCatalogEntry?.propertyDefinitions ?? []).find((definition: any) => definition.iri === propertyIri);

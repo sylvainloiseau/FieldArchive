@@ -37,6 +37,8 @@ export interface PropertyDefinition {
   cardinality: Cardinality | null;
   /** Declared owl:SymmetricProperty: `A P B` means `B P A`. */
   isSymmetric: boolean;
+  /** The owl:inverseOf of the property (declared either way), null when none. */
+  inversePropertyIri?: string | null;
 }
 
 /** How a relation class links entities: a source and a target, or connected entities. */

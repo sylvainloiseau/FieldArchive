@@ -26,7 +26,8 @@ export interface DirectLinkConversionRequest {
 /**
  * One property row of the entity editor, for the displayed entity or for a relation entity of a relation sub-form:
  * the label column (name, range, cardinality) and the values: links to entities, literals (literal-value-input),
- * ✎ / ✓ / ×, the file viewer of a file path, "Add a value…" with the range candidates, and "Create". The row edits
+ * ✎ / ✓ / ×, the file viewer of a file path, "Add a value…" with the range candidates, and "Create" (× only for a
+ * delete-only row, `isDeleteOnly`). The row edits
  * its entity (`editableEntity`) and emits `valuesChanged` when it must be saved: its owner saves it.
  */
 @Component({
@@ -66,6 +67,13 @@ export class PropertyRowComponent implements OnInit {
   @Input() entityName = '';
   @Input({ required: true }) ontologyCatalog: any;
   @Input() internalDataSourceShortName: string | null = null;
+  /**
+   * A row of a property of no defined ontology (the unknown-ontologies tab): its values are shown, the internal ones with
+   * their × only; no edit, no datatype choice, no "Add a value…", no "Create", no range nor cardinality.
+   */
+  @Input() isDeleteOnly = false;
+  /** A delete-only row: the grey line under its label (the namespace of the property). */
+  @Input() secondaryLabel: string | null = null;
   /** The label of the relation a direct link of this row can turn into ("Performance Relation"), or null: no ⇄. */
   @Input() relationLabelOfDirectLinks: string | null = null;
 
