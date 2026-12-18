@@ -20,6 +20,8 @@ import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.sail.SailRepository;
 import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import fr.cnrs.lacito.fieldarchive.core.ProjectOpenedEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,8 @@ import java.util.*;
 
 @Service
 public class ProjectService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ProjectService.class);
 
     private final DataSourceService dataSourceService;
     private final ApplicationConfigurationDirectory applicationConfigurationDirectory;
@@ -206,11 +210,36 @@ public class ProjectService {
         }
     }
 
+    /**
+     * The triple indexes of a project store: RDF4J's default (spoc, posc) plus ospc, for the statements whose object
+     * is given (the incoming statements of an entity, the deletion of an entity), which would otherwise scan the store.
+     * A store opened with other indexes is re-indexed once, at its opening; a store opened without indexes (the read
+     * of a closed project's properties) keeps those it has.
+     */
+    static final String PROJECT_STORE_TRIPLE_INDEXES = "spoc,posc,ospc";
+
     /** The project's NativeStore, in projects/<projectName>/store (a project is a directory with a store/). */
     private Repository createProjectStoreRepository(String projectName) {
         File storeDirectory = applicationConfigurationDirectory.projectStoreDirectoryOf(projectName).toFile();
         storeDirectory.mkdirs();
-        return new SailRepository(new NativeStore(storeDirectory));
+        logIfProjectStoreIsReindexed(projectName, storeDirectory);
+        return new SailRepository(new NativeStore(storeDirectory, PROJECT_STORE_TRIPLE_INDEXES));
+    }
+
+    /** An existing store whose indexes are not PROJECT_STORE_TRIPLE_INDEXES is re-indexed at its opening, which may take a while. */
+    private static void logIfProjectStoreIsReindexed(String projectName, File storeDirectory) {
+        File triplePropertiesFile = new File(storeDirectory, "triples.prop");
+        if (!triplePropertiesFile.isFile()) return;
+        Properties tripleProperties = new Properties();
+        try (var reader = Files.newBufferedReader(triplePropertiesFile.toPath())) {
+            tripleProperties.load(reader);
+        } catch (IOException e) {
+            return;
+        }
+        String storedTripleIndexes = tripleProperties.getProperty("triple-indexes");
+        if (storedTripleIndexes != null && !storedTripleIndexes.replace(" ", "").equals(PROJECT_STORE_TRIPLE_INDEXES)) {
+            LOGGER.info("Building the triple indexes {} of project {} (was {}); this happens once.", PROJECT_STORE_TRIPLE_INDEXES, projectName, storedTripleIndexes);
+        }
     }
 
     public void deleteProject(String projectName) throws IOException {

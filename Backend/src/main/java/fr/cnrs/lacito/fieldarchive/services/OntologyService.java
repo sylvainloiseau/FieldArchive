@@ -544,6 +544,12 @@ public class OntologyService {
         return Optional.ofNullable(directLinkKindByPropertyIri.get(propertyIri));
     }
 
+    /** The {@code owl:inverseOf} of a property of a defined ontology (declared either way), or null. */
+    public String inversePropertyIriOf(String propertyIri) {
+        OntologyPropertyDto propertyDefinition = getPropertyDefinition(propertyIri);
+        return propertyDefinition != null ? propertyDefinition.getInversePropertyIri() : null;
+    }
+
     /** Whether the property is declared {@code owl:SymmetricProperty} in its ontology file. */
     public boolean isSymmetricProperty(String propertyIri) {
         OntologyPropertyDto propertyDefinition = getPropertyDefinition(propertyIri);

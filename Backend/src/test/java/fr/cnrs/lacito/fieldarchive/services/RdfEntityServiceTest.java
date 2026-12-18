@@ -42,6 +42,27 @@ class RdfEntityServiceTest extends OpenProjectTestBase {
     }
 
     @Test
+    void aValueOfAPropertyOfNoDefinedOntologyIsDeletedBySendingTheOthers() {
+        String dctermsTitle = "http://purl.org/dc/terms/title";
+        EntityDto created = createPersonNamed("Ada");
+        EntityPropertyDto twoTitles = literalProperty(dctermsTitle, "First title");
+        EntityPropertyValueDto secondTitle = new EntityPropertyValueDto();
+        secondTitle.value = "Second title";
+        twoTitles.values.add(secondTitle);
+        ReplaceInternalPartOfEntityRequest addTitles = new ReplaceInternalPartOfEntityRequest();
+        addTitles.properties = List.of(twoTitles);
+        addTitles.typeIris = List.of(RICO_PERSON);
+        assertThat(propertyOf(entityService.replaceInternalPartOfEntity(created.iri, addTitles), dctermsTitle).values).hasSize(2);
+
+        ReplaceInternalPartOfEntityRequest deleteFirstTitle = new ReplaceInternalPartOfEntityRequest();
+        deleteFirstTitle.properties = List.of(literalProperty(dctermsTitle, "Second title"));
+        deleteFirstTitle.typeIris = List.of(RICO_PERSON);
+        EntityDto replaced = entityService.replaceInternalPartOfEntity(created.iri, deleteFirstTitle);
+
+        assertThat(propertyOf(replaced, dctermsTitle).values).extracting(value -> value.value).containsExactly("Second title");
+    }
+
+    @Test
     void internalValuesAndTypesCarryTheShortNameOfTheInternalSource() {
         EntityDto created = createPersonNamed("Ada");
 

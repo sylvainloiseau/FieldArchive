@@ -1,6 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.controllers;
 
 import fr.cnrs.lacito.fieldarchive.dtos.*;
+import fr.cnrs.lacito.fieldarchive.services.IncomingStatementService;
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
 import fr.cnrs.lacito.fieldarchive.services.RelationEntityService;
 import org.springframework.http.ResponseEntity;
@@ -14,10 +15,13 @@ public class EntityController {
 
     private final RdfEntityService rdfEntityService;
     private final RelationEntityService relationEntityService;
+    private final IncomingStatementService incomingStatementService;
 
-    public EntityController(RdfEntityService rdfEntityService, RelationEntityService relationEntityService) {
+    public EntityController(RdfEntityService rdfEntityService, RelationEntityService relationEntityService,
+                            IncomingStatementService incomingStatementService) {
         this.rdfEntityService = rdfEntityService;
         this.relationEntityService = relationEntityService;
+        this.incomingStatementService = incomingStatementService;
     }
 
     /** The entity summaries of the given types; without {@code typeIri}, the entities without rdf:type. */
@@ -37,6 +41,18 @@ public class EntityController {
     @GetMapping("/by-iri")
     public EntityDto getEntity(@RequestParam("iri") String entityIri) {
         return rdfEntityService.getEntity(entityIri);
+    }
+
+    /**
+     * The incoming statements of an entity (the triples of the data sources whose object it is), grouped by predicate;
+     * each group paged by {@code offset} and {@code limit}. With {@code predicateIri}, that predicate only.
+     */
+    @GetMapping("/by-iri/incoming-statements")
+    public IncomingStatementsDto getIncomingStatements(@RequestParam("iri") String entityIri,
+                                                       @RequestParam(value = "predicateIri", required = false) String predicateIri,
+                                                       @RequestParam(value = "offset", required = false, defaultValue = "0") int offset,
+                                                       @RequestParam(value = "limit", required = false, defaultValue = "" + IncomingStatementService.DEFAULT_STATEMENT_LIMIT) int limit) {
+        return incomingStatementService.getIncomingStatements(entityIri, predicateIri, offset, limit);
     }
 
     /** Creates an entity, always in the internal data source of the open project. */

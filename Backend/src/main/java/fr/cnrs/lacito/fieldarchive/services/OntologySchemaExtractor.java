@@ -79,6 +79,8 @@ public final class OntologySchemaExtractor {
                 .map(subject -> (IRI) subject)
                 .collect(Collectors.toSet());
 
+        Map<IRI, IRI> inversePropertyByProperty = inversePropertyByProperty(model);
+
         Map<PropertyAndDomainKey, CardinalityDto> cardinalityByPropertyAndDomain = new LinkedHashMap<>();
         Map<PropertyAndDomainKey, List<IRI>> rangeOverrideByPropertyAndDomain = new LinkedHashMap<>();
         collectRestrictions(model, cardinalityByPropertyAndDomain, rangeOverrideByPropertyAndDomain);
@@ -126,6 +128,8 @@ public final class OntologySchemaExtractor {
                 propertyDefinition.setLabel(label);
                 propertyDefinition.setKind(kind);
                 propertyDefinition.setSymmetric(symmetricProperties.contains(propertyIri));
+                IRI inverseProperty = inversePropertyByProperty.get(propertyIri);
+                propertyDefinition.setInversePropertyIri(inverseProperty != null ? inverseProperty.stringValue() : null);
 
                 if (domainClass != null) {
                     propertyDefinition.setDomainIri(domainClass.stringValue());
@@ -168,6 +172,20 @@ public final class OntologySchemaExtractor {
     }
 
     // ================= RESTRICTIONS (owl:Restriction) =================
+
+    /**
+     * The {@code owl:inverseOf} of every property, read in both directions ({@code P owl:inverseOf Q} gives Q for P and P
+     * for Q); the first one declared when a property has several.
+     */
+    static Map<IRI, IRI> inversePropertyByProperty(Model model) {
+        Map<IRI, IRI> inversePropertyByProperty = new HashMap<>();
+        for (Statement statement : model.filter(null, OWL.INVERSEOF, null)) {
+            if (!(statement.getSubject() instanceof IRI property) || !(statement.getObject() instanceof IRI inverseProperty)) continue;
+            inversePropertyByProperty.putIfAbsent(property, inverseProperty);
+            inversePropertyByProperty.putIfAbsent(inverseProperty, property);
+        }
+        return inversePropertyByProperty;
+    }
 
     private static void collectRestrictions(Model model,
                                             Map<PropertyAndDomainKey, CardinalityDto> cardinalityByPropertyAndDomain,
