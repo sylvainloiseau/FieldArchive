@@ -510,12 +510,43 @@ export class EntityEditorDialogComponent implements OnInit {
     return this.displayedEntity?.iri ?? '';
   }
 
-  /** Number of the displayed entity's properties with a value in one ontology tab (shown after → in the tab label); not its incoming statements. */
+  /**
+   * Number of the displayed entity's properties with a value in one tab (shown after → in the tab label and in the
+   * heading of its card): the rows of its property sheet, not its relations nor its incoming statements.
+   */
   countPropertiesWithValueInOntologyTab(ontologyNamespace: string): number {
     const propertyHasNonBlankValue = (property: any) => (property?.values ?? []).some((value: any) => !isBlankValue(value?.value));
-    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length
-      + allRelationRowsOfTab(this.relationRowsByNamespace[ontologyNamespace])
-        .filter(relationRow => !relationRow.isReadOnly && relationRow.bullets.length > 0).length;
+    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length;
+  }
+
+  /** The triples having the displayed entity as subject in a tab: one per value of its property rows that is not blank. */
+  countOutgoingTriplesInTab(ontologyNamespace: string): number {
+    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace])
+      .reduce((count, property) => count + (property?.values ?? []).filter((value: any) => !isBlankValue(value?.value)).length, 0);
+  }
+
+  /**
+   * The relations of which the displayed entity is the source or a connected entity, in a tab. Counted apart from the
+   * triples: they are stored from the relation (`<relation> rico:relationHasSource <entity>`), the entity being the object.
+   */
+  countOutgoingRelationsInTab(ontologyNamespace: string): number {
+    return allRelationRowsOfTab(this.relationRowsByNamespace[ontologyNamespace])
+      .filter(relationRow => !relationRow.isReadOnly)
+      .reduce((count, relationRow) => count + relationRow.bullets.length, 0);
+  }
+
+  /** "5 properties · 9 triples · 2 relations" (the heading of a tab's card and the → tooltip); no relation part without relation. */
+  outgoingCountsTextOfTab(ontologyNamespace: string): string {
+    const propertyCount = this.countPropertiesWithValueInOntologyTab(ontologyNamespace);
+    const tripleCount = this.countOutgoingTriplesInTab(ontologyNamespace);
+    const relationCount = this.countOutgoingRelationsInTab(ontologyNamespace);
+    return `${propertyCount} ${propertyCount === 1 ? 'property' : 'properties'} · ${tripleCount} ${tripleCount === 1 ? 'triple' : 'triples'}`
+      + (relationCount ? ` · ${relationCount} ${relationCount === 1 ? 'relation' : 'relations'}` : '');
+  }
+
+  /** Whether a tab's card has something to count (a property with a value, or a relation). */
+  hasOutgoingCountsInTab(ontologyNamespace: string): boolean {
+    return this.countPropertiesWithValueInOntologyTab(ontologyNamespace) > 0 || this.countOutgoingRelationsInTab(ontologyNamespace) > 0;
   }
 
   private showSnackbarMessage(message: string): void {

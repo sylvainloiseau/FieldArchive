@@ -83,17 +83,16 @@
     <mat-tab *ngFor="let ontologyTab of editorTabsInDisplayOrder">
       <ng-template mat-tab-label>
         {{ $any(ontologyTab.value).name }}
-        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.key) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400"
-              [matTooltip]="propertiesWithValueCount + (propertiesWithValueCount === 1 ? ' property having a value' : ' properties having a value')">→{{ propertiesWithValueCount }}</span>
+        <span *ngIf="hasOutgoingCountsInTab(ontologyTab.key)" class="ml-1 text-xs text-gray-400"
+              [matTooltip]="'Having the entity as subject: ' + outgoingCountsTextOfTab(ontologyTab.key)">→{{ countPropertiesWithValueInOntologyTab(ontologyTab.key) }}</span>
         <span *ngIf="countIncomingPropertiesInTab(ontologyTab.key) as incomingPropertyCount" class="ml-1 text-xs text-gray-400"
-              [matTooltip]="incomingPropertyCount + (incomingPropertyCount === 1 ? ' property pointing to this entity (' : ' properties pointing to this entity (')
-                + countIncomingTriplesInTab(ontologyTab.key) + (countIncomingTriplesInTab(ontologyTab.key) === 1 ? ' triple)' : ' triples)')">←{{ incomingPropertyCount }}</span>
+              [matTooltip]="'Having the entity as object: ' + incomingCountsTextOfTab(ontologyTab.key)">←{{ incomingPropertyCount }}</span>
       </ng-template>
 
       <div class="p-4">
         <!-- Unknown ontologies: the outgoing statements of no defined ontology, which can only be deleted -->
         <div *ngIf="ontologyTab.key === UNKNOWN_ONTOLOGIES_TAB_KEY" class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
-          <div class="section-label mt-2 mb-1">Properties of unknown ontologies</div>
+          <ng-container *ngTemplateOutlet="outgoingHeadingTemplate; context: { $implicit: ontologyTab.key }"></ng-container>
           <app-property-row
             *ngFor="let property of propertySheetOf(ontologyTab.key).otherProperties"
             [property]="property"
@@ -114,6 +113,7 @@
         </div>
 
         <div *ngIf="ontologyTab.key !== UNKNOWN_ONTOLOGIES_TAB_KEY" class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
+          <ng-container *ngTemplateOutlet="outgoingHeadingTemplate; context: { $implicit: ontologyTab.key }"></ng-container>
 
           <!-- Name field (rico:name, always shown first) -->
           <ng-container *ngIf="propertySheetOf(ontologyTab.key).nameProperty as ricoNameProperty">
@@ -215,6 +215,14 @@
   </mat-tab-group>
 
 </div>
+
+<!-- The heading of a tab's property card: its title, and its counts on the right -->
+<ng-template #outgoingHeadingTemplate let-tabKey>
+  <div class="flex items-center justify-between mt-2 mb-1">
+    <span class="section-label">Triples having the entity as subject</span>
+    <span *ngIf="hasOutgoingCountsInTab(tabKey)" class="text-xs text-gray-400">{{ outgoingCountsTextOfTab(tabKey) }}</span>
+  </div>
+</ng-template>
 
 <!-- One property row of the displayed entity (property-row) -->
 <ng-template #propertyRowTemplate let-property let-propertyLabel="propertyLabel" let-rangeLocalNameLabel="rangeLocalNameLabel"

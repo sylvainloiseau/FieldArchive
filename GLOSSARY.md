@@ -280,8 +280,10 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Same as** — the IRIs of other data sources that denote the same entity, from the *data
   matching*; shown read-only in the entity editor header.
 - **Ontology tab** — one tab of the entity editor per *DefinedOntology*, labelled with the
-  number of properties having a value (after →) and of the properties of its *incoming statements* (after ←; its
-  tooltip and the section heading also give the number of triples). A property can be
+  number of properties having a value (after →) and of the properties of its *incoming statements* (after ←). Its
+  property card is titled "Triples having the entity as subject", with its properties, triples and, apart, the
+  relations of which the entity is the source or a connected entity (stored from the relation, the entity being their
+  object); the *incoming statements section* gives its properties and triples. A property can be
   added in a tab only when the entity has a type of that ontology. The *Unknown ontologies tab* comes last.
 - **Other properties** — the properties of an entity not listed in the *mainProperties* of
   its types.
