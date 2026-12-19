@@ -243,10 +243,26 @@ export class EntityEditorDialogComponent implements OnInit {
     return this.incomingPropertyRowsByTab[tabKey] ?? [];
   }
 
-  /** The number shown in the title of a tab's incoming statements section: its statements and its target-side relations. */
-  countIncomingStatementsInTab(tabKey: string): number {
+  /**
+   * The properties pointing to the displayed entity in a tab (shown after ← in the tab label): its incoming property
+   * rows and its target-side relation rows that have a relation; counted like the outgoing properties, one per row.
+   */
+  countIncomingPropertiesInTab(tabKey: string): number {
+    return this.incomingPropertyRowsOf(tabKey).length
+      + this.relationRowsOf(tabKey).targetRelationRows.filter(relationRow => relationRow.bullets.length > 0).length;
+  }
+
+  /** The triples having the displayed entity as object in a tab: its incoming statements and its target-side relations. */
+  countIncomingTriplesInTab(tabKey: string): number {
     return this.incomingPropertyRowsOf(tabKey).reduce((count, incomingPropertyRow) => count + incomingPropertyRow.statementCount, 0)
       + this.relationRowsOf(tabKey).targetRelationRows.reduce((count, relationRow) => count + relationRow.bullets.length, 0);
+  }
+
+  /** "2 properties · 12 triples" (the incoming statements section heading and the ← tooltip). */
+  incomingCountsTextOfTab(tabKey: string): string {
+    const incomingPropertyCount = this.countIncomingPropertiesInTab(tabKey);
+    const incomingTripleCount = this.countIncomingTriplesInTab(tabKey);
+    return `${incomingPropertyCount} ${incomingPropertyCount === 1 ? 'property' : 'properties'} · ${incomingTripleCount} ${incomingTripleCount === 1 ? 'triple' : 'triples'}`;
   }
 
   /** "Show more" on a row: its next page is appended. */
@@ -494,7 +510,7 @@ export class EntityEditorDialogComponent implements OnInit {
     return this.displayedEntity?.iri ?? '';
   }
 
-  /** Number of the displayed entity's properties with a value in one ontology tab (shown in the tab label); not its incoming statements. */
+  /** Number of the displayed entity's properties with a value in one ontology tab (shown after → in the tab label); not its incoming statements. */
   countPropertiesWithValueInOntologyTab(ontologyNamespace: string): number {
     const propertyHasNonBlankValue = (property: any) => (property?.values ?? []).some((value: any) => !isBlankValue(value?.value));
     return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length

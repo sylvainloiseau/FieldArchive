@@ -83,9 +83,11 @@
     <mat-tab *ngFor="let ontologyTab of editorTabsInDisplayOrder">
       <ng-template mat-tab-label>
         {{ $any(ontologyTab.value).name }}
-        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.key) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400">{{ propertiesWithValueCount }}</span>
-        <span *ngIf="countIncomingStatementsInTab(ontologyTab.key) as incomingStatementCount" class="ml-1 text-xs text-gray-400"
-              [matTooltip]="incomingStatementCount + ' triples having the entity as object'">←{{ incomingStatementCount }}</span>
+        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.key) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400"
+              [matTooltip]="propertiesWithValueCount + (propertiesWithValueCount === 1 ? ' property having a value' : ' properties having a value')">→{{ propertiesWithValueCount }}</span>
+        <span *ngIf="countIncomingPropertiesInTab(ontologyTab.key) as incomingPropertyCount" class="ml-1 text-xs text-gray-400"
+              [matTooltip]="incomingPropertyCount + (incomingPropertyCount === 1 ? ' property pointing to this entity (' : ' properties pointing to this entity (')
+                + countIncomingTriplesInTab(ontologyTab.key) + (countIncomingTriplesInTab(ontologyTab.key) === 1 ? ' triple)' : ' triples)')">←{{ incomingPropertyCount }}</span>
       </ng-template>
 
       <div class="p-4">
@@ -180,8 +182,8 @@
         <section class="bg-white rounded-xl border px-4 pt-2 pb-4 mt-4 border-gray-200" aria-label="Triples having the entity as object">
           <div class="flex items-center justify-between mt-2 mb-1">
             <span class="section-label">Triples having the entity as object</span>
-            <span *ngIf="incomingStatementsLoadState === 'LOADED' && countIncomingStatementsInTab(ontologyTab.key) as incomingStatementCount"
-                  class="text-xs text-gray-400">{{ incomingStatementCount }}</span>
+            <span *ngIf="incomingStatementsLoadState === 'LOADED' && countIncomingPropertiesInTab(ontologyTab.key)"
+                  class="text-xs text-gray-400">{{ incomingCountsTextOfTab(ontologyTab.key) }}</span>
           </div>
           <p *ngIf="incomingStatementsLoadState === 'LOADING'" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">Loading…</p>
           <p *ngIf="incomingStatementsLoadState === 'FAILED'" class="text-xs text-red-600 py-2 border-t border-gray-100">{{ incomingStatementsErrorMessage }}</p>
