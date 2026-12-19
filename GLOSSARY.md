@@ -280,8 +280,11 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Same as** — the IRIs of other data sources that denote the same entity, from the *data
   matching*; shown read-only in the entity editor header.
 - **Ontology tab** — one tab of the entity editor per *DefinedOntology*, labelled with the
-  number of properties having a value. A property can be added in a tab only when the
-  entity has a type of that ontology.
+  number of properties having a value (after →) and of the properties of its *incoming statements* (after ←). Its
+  property card is titled "Triples having the entity as subject", with its properties, triples and, apart, the
+  relations of which the entity is the source or a connected entity (stored from the relation, the entity being their
+  object); the *incoming statements section* gives its properties and triples. A property can be
+  added in a tab only when the entity has a type of that ontology. The *Unknown ontologies tab* comes last.
 - **Other properties** — the properties of an entity not listed in the *mainProperties* of
   its types.
 - **Bookkeeping triples** — dates maintained by the application whatever the way of writing
@@ -368,8 +371,22 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Relation row** — in the entity editor, the row of one relation class on an entity's page: the class label,
   then one bullet per relation entity with its **relation sub-form** (the target line, or "connected with", then the
   relation's main and other properties, "+ Add property"). A **new-relation bullet** has only the target drop-down:
-  choosing a target creates the relation. On the target's page, the row is read-only and named after the inverse
-  equivalent property.
+  choosing a target creates the relation. On the target's page, the row is read-only, named after the inverse
+  equivalent property, and shown in the *incoming statements section*.
+- **Incoming statements section** (triples having the entity as object; code: `incoming-statements-section`,
+  `IncomingStatement…`; plan: `.claude/plans/incoming-statements-section.md`) — the read-only area of each
+  *ontology tab* of the entity editor, under the property card and before *Delete entity*, titled "Triples having
+  the entity as object": the **incoming statements** of the displayed entity, i.e. the triples of the data sources
+  whose object it is (an Activity `rico:isOrWasPerformedBy` this Agent), grouped by predicate and labelled in the
+  direction of the displayed entity (the inverse property, the stored predicate under it), each subject a *linked
+  entity*; then the read-only *relation rows* of which the entity is the target. Left out: `rdf:type`, the relation
+  wiring and *relation-valued properties* (shown as relation rows), self statements, and the same-as, metadata and
+  ontology graphs.
+- **Unknown ontologies tab** (code: `UNKNOWN_ONTOLOGIES_TAB_KEY`; plan: `.claude/plans/incoming-statements-section.md`)
+  — the last tab of the entity editor, present when the displayed entity has outgoing or incoming statements whose
+  predicate belongs to no *DefinedOntology* (`rdfs:label`, `dcterms:title`, the *bookkeeping triples*, a
+  *UsedOnlyOntology*…). Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
+  deleted (×); its *incoming statements section* lists the incoming ones.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
   (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,
   properties and *class hierarchy*. It feeds the TypeNavigator and the entity editor; an ontology's

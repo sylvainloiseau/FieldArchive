@@ -1,4 +1,5 @@
 import { Component, OnInit, Inject, inject, ChangeDetectorRef } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { CommonModule, KeyValue } from '@angular/common';
 import { MatTabsModule } from '@angular/material/tabs';
@@ -27,9 +28,14 @@ import { backendErrorMessageOf } from '../../shared/utils/backend-error-message'
 import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
 import { ChangedLiteralValue, EditableEntity, literalProblemOf } from './editable-entity';
 import {
-  PropertySheet, PropertySheetOptions, addablePropertyDefinitionsOf, allRowsOfPropertySheet, buildPropertySheets, datatypeOfNewLiteralValue,
-  emptyPropertySheet, hasMainPropertyRows, isBlankValue, predicateIrisOfRows, typeIrisWithAllSuperclasses
+  PropertySheet, PropertySheetOptions, UNKNOWN_ONTOLOGIES_TAB_KEY, addablePropertyDefinitionsOf, allRowsOfPropertySheet, buildPropertySheets,
+  datatypeOfNewLiteralValue, emptyPropertySheet, hasMainPropertyRows, isBlankValue, predicateIrisOfRows, typeIrisWithAllSuperclasses,
+  unknownOntologyNamespaceOf, unknownOntologyPropertyLabelOf
 } from './property-sheet';
+import {
+  INCOMING_STATEMENT_PAGE_SIZE, IncomingPropertyRow, buildIncomingPropertyRowsByTab, incomingStatementsOfDeletedEntity, withNextIncomingStatementPage
+} from './incoming-statement-rows';
+import { IncomingPropertyRowComponent } from './incoming-property-row/incoming-property-row.component';
 import { DirectLinkConversionRequest, PropertyRowComponent, cancelLiteralValueEditing } from './property-row/property-row.component';
 import {
   RelationBullet, RelationRow, RelationRowsOfTab, allRelationRowsOfTab, buildRelationRows, emptyRelationRowsOfTab, relationEntitySheetOptions
@@ -64,7 +70,8 @@ interface PendingLiteralEdit extends ChangedLiteralValue {
     MatProgressSpinnerModule,
     SourceBadgeComponent,
     PropertyRowComponent,
-    RelationRowComponent
+    RelationRowComponent,
+    IncomingPropertyRowComponent
   ],
   providers: [RangeCandidatesService],
   templateUrl: './entity-editor-dialog.component.html',
@@ -104,7 +111,22 @@ export class EntityEditorDialogComponent implements OnInit {
   internalDataSourceShortName: string | null = null;
 
   ontologyTabsInDisplayOrder: { key: string; value: any }[] = [];
+  /** The tabs shown: the ontology tabs, then the unknown-ontologies tab when the displayed entity has properties of no defined ontology. */
+  editorTabsInDisplayOrder: { key: string; value: any }[] = [];
+  private readonly unknownOntologiesTab = { key: UNKNOWN_ONTOLOGIES_TAB_KEY, value: { name: 'Unknown ontologies' } };
   activeOntologyTab: { key: string; value: any } = { key: '', value: null };
+  readonly UNKNOWN_ONTOLOGIES_TAB_KEY = UNKNOWN_ONTOLOGIES_TAB_KEY;
+  readonly unknownOntologyPropertyLabelOf = unknownOntologyPropertyLabelOf;
+  readonly unknownOntologyNamespaceOf = unknownOntologyNamespaceOf;
+
+  /** The incoming statements of the displayed entity, one row per predicate, by tab (see incoming-statement-rows.ts). */
+  incomingPropertyRowsByTab: Record<string, IncomingPropertyRow[]> = {};
+  /** Whether the incoming statements of the displayed entity are loading, loaded, or could not be loaded. */
+  incomingStatementsLoadState: 'LOADING' | 'LOADED' | 'FAILED' = 'LOADING';
+  incomingStatementsErrorMessage = '';
+  /** The rows whose next page is being loaded, by predicate IRI. */
+  predicateIrisLoadingNextIncomingPage = new Set<string>();
+  private incomingStatementsSubscription: Subscription | null = null;
 
   readonly hasMainPropertyRows = hasMainPropertyRows;
 
@@ -130,6 +152,7 @@ export class EntityEditorDialogComponent implements OnInit {
     this.ontologyTabsInDisplayOrder = Object.entries(this.ontologyCatalog)
       .map(([key, value]) => ({ key, value }))
       .sort(this.compareOntologiesRicoFirstThenByName);
+    this.editorTabsInDisplayOrder = this.ontologyTabsInDisplayOrder;
     this.onOntologyTabSelected(0); // the first tab (RiC-O)
 
     if (this.initialEntityIri) {
@@ -150,6 +173,7 @@ export class EntityEditorDialogComponent implements OnInit {
     this.displayedEditableEntity = new EditableEntity(entity);
     this.buildTypeChips(entity.types ?? []);
     this.rebuildPropertySheets();
+    this.loadIncomingStatementsOfDisplayedEntity();
     this.rangeCandidatesService.forgetAll();
     this.preloadRangeCandidatesOfActiveTab();
     this.changeDetectorRef.markForCheck();
@@ -166,7 +190,8 @@ export class EntityEditorDialogComponent implements OnInit {
     const propertySheetOptions: PropertySheetOptions = this.displayedRelationClass
       ? relationEntitySheetOptions(this.displayedRelationClass, this.ontologyCatalog, true, this.internalDataSourceShortName)
       : { internalDataSourceShortName: this.internalDataSourceShortName, hiddenPredicateIris: relationValuedPropertyIrisOfCatalog(this.ontologyCatalog) };
-    this.propertySheetByNamespace = buildPropertySheets(this.displayedEntity, typeIris, this.ontologyCatalog, propertySheetOptions);
+    this.propertySheetByNamespace = buildPropertySheets(this.displayedEntity, typeIris, this.ontologyCatalog,
+      { ...propertySheetOptions, hasUnknownOntologiesSheet: true });
 
     const mainPropertyPredicateIrisByNamespace: Record<string, Set<string>> = {};
     for (const [ontologyNamespace, propertySheet] of Object.entries(this.propertySheetByNamespace)) {
@@ -174,6 +199,104 @@ export class EntityEditorDialogComponent implements OnInit {
     }
     this.relationRowsByNamespace = buildRelationRows(this.displayedEntity, typeIrisWithAllSuperclasses(typeIris, this.ontologyCatalog), this.ontologyCatalog,
       mainPropertyPredicateIrisByNamespace, this.relationClassIrisChosenForDisplayedEntity, this.internalDataSourceShortName);
+    this.refreshEditorTabs();
+  }
+
+  /** Shows the unknown-ontologies tab when the displayed entity has outgoing or incoming statements of no defined ontology. */
+  private refreshEditorTabs(): void {
+    const hasUnknownOntologiesTab = !!this.propertySheetByNamespace[UNKNOWN_ONTOLOGIES_TAB_KEY]?.otherProperties.length
+      || !!this.incomingPropertyRowsByTab[UNKNOWN_ONTOLOGIES_TAB_KEY]?.length;
+    const isUnknownOntologiesTabShown = this.editorTabsInDisplayOrder.includes(this.unknownOntologiesTab);
+    if (hasUnknownOntologiesTab === isUnknownOntologiesTabShown) return;
+    this.editorTabsInDisplayOrder = hasUnknownOntologiesTab ? [...this.ontologyTabsInDisplayOrder, this.unknownOntologiesTab] : this.ontologyTabsInDisplayOrder;
+  }
+
+  // ── Incoming statements ────────────────────────────────────────────────────
+
+  /** Loads the incoming statements of the displayed entity (a response for an entity no longer displayed is dropped). */
+  private loadIncomingStatementsOfDisplayedEntity(): void {
+    const displayedEntityIri: string | undefined = this.displayedEntity?.iri;
+    this.incomingStatementsSubscription?.unsubscribe();
+    this.incomingPropertyRowsByTab = {};
+    this.predicateIrisLoadingNextIncomingPage = new Set();
+    this.incomingStatementsErrorMessage = '';
+    if (!displayedEntityIri) return;
+    this.incomingStatementsLoadState = 'LOADING';
+    this.incomingStatementsSubscription = this.entityHttpService.getIncomingStatementsOfEntity(displayedEntityIri).subscribe({
+      next: (incomingStatements) => {
+        if (this.displayedEntity?.iri !== displayedEntityIri) return;
+        this.incomingPropertyRowsByTab = buildIncomingPropertyRowsByTab(incomingStatements, this.ontologyCatalog);
+        this.incomingStatementsLoadState = 'LOADED';
+        this.refreshEditorTabs();
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (err) => {
+        if (this.displayedEntity?.iri !== displayedEntityIri) return;
+        this.incomingStatementsLoadState = 'FAILED';
+        this.incomingStatementsErrorMessage = backendErrorMessageOf(err, 'Could not load the triples having the entity as object.');
+        this.changeDetectorRef.markForCheck();
+      }
+    });
+  }
+
+  incomingPropertyRowsOf(tabKey: string): IncomingPropertyRow[] {
+    return this.incomingPropertyRowsByTab[tabKey] ?? [];
+  }
+
+  /**
+   * The properties pointing to the displayed entity in a tab (shown after ← in the tab label): its incoming property
+   * rows and its target-side relation rows that have a relation; counted like the outgoing properties, one per row.
+   */
+  countIncomingPropertiesInTab(tabKey: string): number {
+    return this.incomingPropertyRowsOf(tabKey).length
+      + this.relationRowsOf(tabKey).targetRelationRows.filter(relationRow => relationRow.bullets.length > 0).length;
+  }
+
+  /** The triples having the displayed entity as object in a tab: its incoming statements and its target-side relations. */
+  countIncomingTriplesInTab(tabKey: string): number {
+    return this.incomingPropertyRowsOf(tabKey).reduce((count, incomingPropertyRow) => count + incomingPropertyRow.statementCount, 0)
+      + this.relationRowsOf(tabKey).targetRelationRows.reduce((count, relationRow) => count + relationRow.bullets.length, 0);
+  }
+
+  /** "2 properties · 12 triples" (the incoming statements section heading and the ← tooltip). */
+  incomingCountsTextOfTab(tabKey: string): string {
+    const incomingPropertyCount = this.countIncomingPropertiesInTab(tabKey);
+    const incomingTripleCount = this.countIncomingTriplesInTab(tabKey);
+    return `${incomingPropertyCount} ${incomingPropertyCount === 1 ? 'property' : 'properties'} · ${incomingTripleCount} ${incomingTripleCount === 1 ? 'triple' : 'triples'}`;
+  }
+
+  /** "Show more" on a row: its next page is appended. */
+  loadNextIncomingStatementPage(incomingPropertyRow: IncomingPropertyRow): void {
+    const displayedEntityIri: string | undefined = this.displayedEntity?.iri;
+    if (!displayedEntityIri || this.predicateIrisLoadingNextIncomingPage.has(incomingPropertyRow.predicateIri)) return;
+    this.predicateIrisLoadingNextIncomingPage.add(incomingPropertyRow.predicateIri);
+    this.entityHttpService.getIncomingStatementsOfEntity(displayedEntityIri, {
+      predicateIri: incomingPropertyRow.predicateIri, offset: incomingPropertyRow.statements.length, limit: INCOMING_STATEMENT_PAGE_SIZE
+    }).subscribe({
+      next: (incomingStatements) => {
+        this.predicateIrisLoadingNextIncomingPage.delete(incomingPropertyRow.predicateIri);
+        const nextPage = incomingStatements.incomingProperties.find(incomingProperty => incomingProperty.predicateIri === incomingPropertyRow.predicateIri);
+        if (this.displayedEntity?.iri !== displayedEntityIri || !nextPage) return;
+        for (const [tabKey, incomingPropertyRows] of Object.entries(this.incomingPropertyRowsByTab)) {
+          this.incomingPropertyRowsByTab[tabKey] = incomingPropertyRows.map(shownRow =>
+            shownRow.predicateIri === incomingPropertyRow.predicateIri ? withNextIncomingStatementPage(shownRow, nextPage) : shownRow);
+        }
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (err) => {
+        this.predicateIrisLoadingNextIncomingPage.delete(incomingPropertyRow.predicateIri);
+        this.showSnackbarMessage(backendErrorMessageOf(err, 'Could not load more triples.'));
+      }
+    });
+  }
+
+  trackIncomingPropertyRow(_index: number, incomingPropertyRow: IncomingPropertyRow): string {
+    return incomingPropertyRow.predicateIri;
+  }
+
+  /** A value deleted in the unknown-ontologies tab: the entity is saved, then read again (the save rewrites dcterms:modified). */
+  saveDisplayedEntityAndReloadIt(): void {
+    this.saveDisplayedEntityToInternalSource(() => this.reloadDisplayedEntity());
   }
 
   propertySheetOf(ontologyNamespace: string): PropertySheet {
@@ -387,11 +510,43 @@ export class EntityEditorDialogComponent implements OnInit {
     return this.displayedEntity?.iri ?? '';
   }
 
-  /** Number of the displayed entity's properties with a value in one ontology tab (shown in the tab label). */
+  /**
+   * Number of the displayed entity's properties with a value in one tab (shown after → in the tab label and in the
+   * heading of its card): the rows of its property sheet, not its relations nor its incoming statements.
+   */
   countPropertiesWithValueInOntologyTab(ontologyNamespace: string): number {
     const propertyHasNonBlankValue = (property: any) => (property?.values ?? []).some((value: any) => !isBlankValue(value?.value));
-    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length
-      + allRelationRowsOfTab(this.relationRowsByNamespace[ontologyNamespace]).filter(relationRow => relationRow.bullets.length > 0).length;
+    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace]).filter(propertyHasNonBlankValue).length;
+  }
+
+  /** The triples having the displayed entity as subject in a tab: one per value of its property rows that is not blank. */
+  countOutgoingTriplesInTab(ontologyNamespace: string): number {
+    return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace])
+      .reduce((count, property) => count + (property?.values ?? []).filter((value: any) => !isBlankValue(value?.value)).length, 0);
+  }
+
+  /**
+   * The relations of which the displayed entity is the source or a connected entity, in a tab. Counted apart from the
+   * triples: they are stored from the relation (`<relation> rico:relationHasSource <entity>`), the entity being the object.
+   */
+  countOutgoingRelationsInTab(ontologyNamespace: string): number {
+    return allRelationRowsOfTab(this.relationRowsByNamespace[ontologyNamespace])
+      .filter(relationRow => !relationRow.isReadOnly)
+      .reduce((count, relationRow) => count + relationRow.bullets.length, 0);
+  }
+
+  /** "5 properties · 9 triples · 2 relations" (the heading of a tab's card and the → tooltip); no relation part without relation. */
+  outgoingCountsTextOfTab(ontologyNamespace: string): string {
+    const propertyCount = this.countPropertiesWithValueInOntologyTab(ontologyNamespace);
+    const tripleCount = this.countOutgoingTriplesInTab(ontologyNamespace);
+    const relationCount = this.countOutgoingRelationsInTab(ontologyNamespace);
+    return `${propertyCount} ${propertyCount === 1 ? 'property' : 'properties'} · ${tripleCount} ${tripleCount === 1 ? 'triple' : 'triples'}`
+      + (relationCount ? ` · ${relationCount} ${relationCount === 1 ? 'relation' : 'relations'}` : '');
+  }
+
+  /** Whether a tab's card has something to count (a property with a value, or a relation). */
+  hasOutgoingCountsInTab(ontologyNamespace: string): boolean {
+    return this.countPropertiesWithValueInOntologyTab(ontologyNamespace) > 0 || this.countOutgoingRelationsInTab(ontologyNamespace) > 0;
   }
 
   private showSnackbarMessage(message: string): void {
@@ -477,9 +632,9 @@ export class EntityEditorDialogComponent implements OnInit {
   };
 
   onOntologyTabSelected(tabIndex: number) {
-    const selectedOntologyTab = this.ontologyTabsInDisplayOrder[tabIndex];
+    const selectedOntologyTab = this.editorTabsInDisplayOrder[tabIndex];
     if (!selectedOntologyTab) {
-      console.warn('Ontology not ready yet', tabIndex, this.ontologyTabsInDisplayOrder);
+      console.warn('Ontology not ready yet', tabIndex, this.editorTabsInDisplayOrder);
       return;
     }
     this.activeOntologyTab = selectedOntologyTab;
@@ -488,7 +643,7 @@ export class EntityEditorDialogComponent implements OnInit {
 
   /** Loads in advance the range candidates of the object properties of the active tab. */
   protected preloadRangeCandidatesOfActiveTab(): void {
-    if (!this.activeOntologyTab?.value || !this.displayedEntity) return;
+    if (!this.activeOntologyTab?.value || !this.displayedEntity || this.activeOntologyTab.key === UNKNOWN_ONTOLOGIES_TAB_KEY) return;
     const relationRowsOfActiveTab = allRelationRowsOfTab(this.relationRowsByNamespace[this.activeOntologyTab.key]).filter(relationRow => !relationRow.isReadOnly);
     const shownProperties = [
       ...allRowsOfPropertySheet(this.propertySheetByNamespace[this.activeOntologyTab.key]),
@@ -514,10 +669,12 @@ export class EntityEditorDialogComponent implements OnInit {
         message: 'Its statements in the internal data source are deleted'
           + (deletedRelationCount ? `, and its ${deletedRelationCount === 1 ? 'relation' : deletedRelationCount + ' relations'}` : '')
           + (hasConnectingRelation ? ' (a relation that still connects two other entities is kept, without it)' : '')
-          + '. This cannot be undone.',
+          + '.' + this.incomingAndExternalStatementsMessageOfDeletion()
+          + ' This cannot be undone.',
         details: [
           { label: 'Name', value: deletedEntityName },
-          { label: 'IRI', value: this.displayedEntity.iri, isMonospace: true }
+          { label: 'IRI', value: this.displayedEntity.iri, isMonospace: true },
+          ...this.internalSubjectsDetailOfDeletion()
         ],
         confirmLabel: 'Delete',
         isDestructive: true
@@ -535,6 +692,46 @@ export class EntityEditorDialogComponent implements OnInit {
         }
       });
     });
+  }
+
+  /**
+   * What deleting the displayed entity does to the statements of other entities pointing to it and to its statements
+   * in external data sources (deleting only ever removes the internal part); nothing when the incoming statements are
+   * not loaded, rather than a wrong count.
+   */
+  private incomingAndExternalStatementsMessageOfDeletion(): string {
+    const messageParts: string[] = [];
+    if (this.incomingStatementsLoadState === 'LOADED') {
+      const incomingStatements = incomingStatementsOfDeletedEntity(this.incomingPropertyRowsByTab);
+      if (incomingStatements.internalStatementCount) {
+        messageParts.push(incomingStatements.internalStatementCount === 1
+          ? '1 statement of another entity pointing to it in the internal data source is deleted with it.'
+          : `${incomingStatements.internalStatementCount} statements of other entities pointing to it in the internal data source are deleted with it.`);
+      }
+      if (incomingStatements.externalStatementCount) {
+        const externalSourcesText = incomingStatements.externalDataSourceShortNames.length ? ` (${incomingStatements.externalDataSourceShortNames.join(', ')})` : '';
+        messageParts.push(incomingStatements.externalStatementCount === 1
+          ? `1 statement of the external data sources${externalSourcesText} still points to it: it is not changed.`
+          : `${incomingStatements.externalStatementCount} statements of the external data sources${externalSourcesText} still point to it: they are not changed.`);
+      }
+    }
+    const externalDataSourceShortNamesOfEntity = [...new Set([
+      ...(this.displayedEntity?.types ?? []), ...(this.displayedEntity?.properties ?? []).flatMap((entityProperty: any) => entityProperty.values ?? [])
+    ].filter((typeOrValue: any) => typeOrValue?.dataSourceKind === 'EXTERNAL').map((typeOrValue: any) => typeOrValue.dataSourceShortName ?? 'external'))].sort();
+    if (externalDataSourceShortNamesOfEntity.length) {
+      messageParts.push(`Its statements in the external data sources (${externalDataSourceShortNamesOfEntity.join(', ')}) are kept.`);
+    }
+    return messageParts.length ? ' ' + messageParts.join(' ') : '';
+  }
+
+  /** The subjects of the internal statements pointing to the displayed entity, for the deletion confirmation (five at most). */
+  private internalSubjectsDetailOfDeletion(): { label: string; value: string }[] {
+    if (this.incomingStatementsLoadState !== 'LOADED') return [];
+    const incomingStatements = incomingStatementsOfDeletedEntity(this.incomingPropertyRowsByTab);
+    if (!incomingStatements.internalStatementCount) return [];
+    const shownSubjectNames = incomingStatements.internalSubjectNames.slice(0, 5);
+    const notShownCount = incomingStatements.internalStatementCount - shownSubjectNames.length;
+    return [{ label: 'Pointing to it', value: shownSubjectNames.join(', ') + (notShownCount > 0 ? `, and ${notShownCount} more` : '') }];
   }
 
   // ── Adding a property ──────────────────────────────────────────────────────

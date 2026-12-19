@@ -98,6 +98,16 @@ In RDF, each property has a given type of object (= value), declared in the corr
 
 Moreover, properties can have multiple values (if the ontology does not restrict the cardinality explicitly). Several values can then be associated with a property in the application.
 
+#### Triples having the entity as object
+
+Under the properties of each tab, the area **Triples having the entity as object** lists, read-only, the other entities that point to the displayed one: on an Agent, the activities it performed (`<activity> rico:isOrWasPerformedBy <agent>`), the records it created, and so on. Each line reads from the displayed entity: it is named after the inverse property when the ontology has one (*performs or performed*), with the property actually stored under it in grey (*← is or was performed by*). Click an entity to open it; *Back* returns. A small ↔ marks a link that is also stated from the displayed entity, in the other direction. A long list shows its first 20 entities, then *Show N more*. In a tab's name, the number after → counts the displayed entity's properties having a value, the number after ← the properties pointing to it; hover them for the details. The two areas of a tab are titled **Triples having the entity as subject** and **Triples having the entity as object**, each with its counts on the right: "5 properties · 9 triples · 2 relations" for the first, "2 properties · 12 triples" for the second. The relations of which the entity is the source are counted apart: in RDF they are stored from the relation (`<relation> rico:relationHasSource <entity>`), so they are not triples having the entity as subject. The relations of which the entity is the target (see below) are listed in this area too.
+
+When you delete an entity, the confirmation says how many statements of other entities point to it: those of the project's own data are deleted with it; those of external data sources are not changed, and keep pointing to its IRI.
+
+#### Unknown ontologies
+
+Properties that belong to none of the ontologies of `configuration.json` (`rdfs:label`, `dcterms:title`, the creation and modification dates `dcterms:created` / `dcterms:modified`, a vocabulary brought by an import…) are shown in a last tab, **Unknown ontologies**, by their prefixed name (`dcterms:title`). Nothing is known of them, so they cannot be edited nor added: a value of the project's own data can only be deleted, with ×. Deleting `dcterms:modified` saves the entity, which writes a new modification date; deleting `dcterms:created` removes it for good. The tab also lists the triples of such properties having the entity as object.
+
 #### Relations: links that you can describe
 
 Some links between two entities need more than a line: *who* recorded a session, but also *in which role*, *from when to when*, *how certain* you are. RiC-O offers for this *relation* entities: a `rico:PerformanceRelation` links an Activity (its *source*) to an Agent (its *target*) and can hold its own properties (`relationCertainty`, `relationHasContext`, dates…). Some relations have no direction and simply connect several entities: `rico:SiblingRelation`, `rico:SpouseRelation`, `rico:KnowingRelation`…
@@ -108,7 +118,7 @@ The editor shows a relation like a property that can be described:
 - the relations listed in the configuration (`mainRelations` in `configuration.json`, e.g. *Performance Relation* on an Activity, *Sibling Relation* on a Person) are always shown: choose a target in the drop-down and the relation is created;
 - other relations are added with **+ Add property**, where they are marked *relation* (filter *a relation*);
 - ↗ opens the relation itself, × deletes it;
-- on the target's page (e.g. the Agent who performed the session), the relations appear read-only, under the name of the inverse link (*performs or performed*);
+- on the target's page (e.g. the Agent who performed the session), the relations appear read-only in *Triples having the entity as object*, under the name of the inverse link (*performs or performed*);
 - the relation types have their own section in the Type navigator, *Relation types*; a relation is listed under the names of the entities it links ("Session 3 → Abigael Kelele").
 
 Every relation has an equivalent **direct link** (for a *Performance Relation*, the property *is or was performed by*). The button ⇄ switches between the two: on a direct link, it turns it into a relation, ready to be described; on a relation, it turns it back into a direct link — after asking for confirmation when the relation holds values that a direct link cannot keep. A relation connecting several persons becomes one direct link per pair of persons.

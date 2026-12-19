@@ -131,7 +131,8 @@ public class RdfEntityService {
         return typeIris;
     }
 
-    private String displayNameOf(RepositoryConnection connection, IRI entity) {
+    /** The display name of an entity (see {@link #NAME_PREDICATES}); package-private for the services that list entities. */
+    String displayNameOf(RepositoryConnection connection, IRI entity) {
 
         // 0-3) rico:name (TOP PRIORITY), rdfs:label, dcterms:title, foaf:name
         for (String labelPredicate : NAME_PREDICATES) {

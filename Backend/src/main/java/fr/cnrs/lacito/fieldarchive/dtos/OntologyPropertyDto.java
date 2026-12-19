@@ -29,6 +29,8 @@ public class OntologyPropertyDto {
     private CardinalityDto cardinality;
     /** Declared {@code owl:SymmetricProperty}: {@code A P B} means {@code B P A}. A property of the property, the same for every domain. */
     private boolean isSymmetric;
+    /** The {@code owl:inverseOf} of the property in its ontology file, either way; null when none. The same for every domain. */
+    private String inversePropertyIri;
 
     public String getIri() { return iri; }
     public void setIri(String iri) { this.iri = iri; }
@@ -53,6 +55,8 @@ public class OntologyPropertyDto {
     @JsonProperty("isSymmetric")
     public boolean isSymmetric() { return isSymmetric; }
     public void setSymmetric(boolean isSymmetric) { this.isSymmetric = isSymmetric; }
+    public String getInversePropertyIri() { return inversePropertyIri; }
+    public void setInversePropertyIri(String inversePropertyIri) { this.inversePropertyIri = inversePropertyIri; }
     public CardinalityDto getCardinality() { return cardinality; }
     public void setCardinality(CardinalityDto cardinality) { this.cardinality = cardinality; }
 }

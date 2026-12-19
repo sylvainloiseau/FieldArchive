@@ -103,6 +103,40 @@ class ProjectServiceTest {
         }
     }
 
+    private static String storedTripleIndexesOf(Path storeDirectory) throws Exception {
+        java.util.Properties tripleProperties = new java.util.Properties();
+        try (var reader = Files.newBufferedReader(storeDirectory.resolve("triples.prop"))) {
+            tripleProperties.load(reader);
+        }
+        return tripleProperties.getProperty("triple-indexes");
+    }
+
+    @Test
+    void aProjectStoreGetsTheObjectIndexAndTheListingOfClosedProjectsKeepsIt() throws Exception {
+        projectService.createProject("alpha", null, "http://ex.org/alpha");
+        addToInternalSource("http://ex.org/alpha/Person/1", "Ada");
+        Path storeDirectory = dataDirectory.resolve("projects").resolve("alpha").resolve("store");
+        assertThat(storedTripleIndexesOf(storeDirectory)).isEqualTo(ProjectService.PROJECT_STORE_TRIPLE_INDEXES);
+
+        projectService.closeProject();
+        // a store of an earlier version, without the object index
+        var earlierRepository = new org.eclipse.rdf4j.repository.sail.SailRepository(
+                new org.eclipse.rdf4j.sail.nativerdf.NativeStore(storeDirectory.toFile(), "spoc,posc"));
+        earlierRepository.init();
+        earlierRepository.shutDown();
+        assertThat(storedTripleIndexesOf(storeDirectory)).isEqualTo("spoc,posc");
+
+        projectService.openProject("alpha");
+        assertThat(storedTripleIndexesOf(storeDirectory)).isEqualTo(ProjectService.PROJECT_STORE_TRIPLE_INDEXES);
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            assertThat(connection.hasStatement(null, null, VALUE_FACTORY.createLiteral("Ada"), false)).isTrue();
+        }
+
+        projectService.closeProject();
+        projectService.listProjects();
+        assertThat(storedTripleIndexesOf(storeDirectory)).isEqualTo(ProjectService.PROJECT_STORE_TRIPLE_INDEXES);
+    }
+
     @Test
     void aTurtleImportCountsTheStatementsItRead() {
         projectService.createProject("alpha", null, "http://ex.org/alpha");

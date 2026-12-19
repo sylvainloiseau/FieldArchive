@@ -106,6 +106,48 @@ export interface RelationToDirectLinksResult {
   valuesToLose: LostValue[];
 }
 
+/** One incoming statement of an entity: its subject, read like a linked entity, and its data source (backend IncomingStatementDto). */
+export interface IncomingStatement {
+  /** null for a blank node. */
+  subjectIri: string | null;
+  /** null for a blank node. */
+  subjectDisplayName: string | null;
+  subjectTypeIris: string[];
+  dataSourceKind: DataSourceKind;
+  dataSourceShortName: string | null;
+  /** The data sources also state it from the entity, with the inverse predicate (or the same, symmetric, one). */
+  isAlsoStatedFromEntity: boolean;
+}
+
+/** The incoming statements of an entity that have one predicate (backend IncomingPropertyDto). */
+export interface IncomingProperty {
+  predicateIri: string;
+  /** null outside the DefinedOntologies. */
+  propertyDefinition: PropertyDefinition | null;
+  /** The owl:inverseOf of the predicate, null when none. */
+  inversePropertyIri: string | null;
+  /** Every incoming statement of this predicate, including those outside the page of `statements`. */
+  statementCount: number;
+  /** How many of them are in the internal data source. */
+  internalStatementCount: number;
+  /** The external data sources holding the others. */
+  externalDataSourceShortNames: string[];
+  statements: IncomingStatement[];
+}
+
+/** Answer of GET /entities/by-iri/incoming-statements: the triples of the data sources whose object is the entity. */
+export interface IncomingStatements {
+  entityIri: string;
+  incomingProperties: IncomingProperty[];
+}
+
+/** One page of the incoming statements of one predicate (the "Show more" of a long list). */
+export interface IncomingStatementPage {
+  predicateIri: string;
+  offset: number;
+  limit: number;
+}
+
 /** Body of POST /entities: the types (only their IRI is read) and the properties of the new entity. */
 export interface CreateEntityRequest {
   types: Pick<EntityType, 'iri'>[];

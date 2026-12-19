@@ -80,14 +80,40 @@
     mat-align-tabs="start"
     class="ontology-tabs flex-1 min-h-0"
   >
-    <mat-tab *ngFor="let ontologyTab of ontologyCatalog | keyvalue:compareOntologiesRicoFirstThenByName">
+    <mat-tab *ngFor="let ontologyTab of editorTabsInDisplayOrder">
       <ng-template mat-tab-label>
         {{ $any(ontologyTab.value).name }}
-        <span *ngIf="countPropertiesWithValueInOntologyTab(ontologyTab.key) as propertiesWithValueCount" class="ml-1 text-xs text-gray-400">{{ propertiesWithValueCount }}</span>
+        <span *ngIf="hasOutgoingCountsInTab(ontologyTab.key)" class="ml-1 text-xs text-gray-400"
+              [matTooltip]="'Having the entity as subject: ' + outgoingCountsTextOfTab(ontologyTab.key)">→{{ countPropertiesWithValueInOntologyTab(ontologyTab.key) }}</span>
+        <span *ngIf="countIncomingPropertiesInTab(ontologyTab.key) as incomingPropertyCount" class="ml-1 text-xs text-gray-400"
+              [matTooltip]="'Having the entity as object: ' + incomingCountsTextOfTab(ontologyTab.key)">←{{ incomingPropertyCount }}</span>
       </ng-template>
 
       <div class="p-4">
-        <div class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
+        <!-- Unknown ontologies: the outgoing statements of no defined ontology, which can only be deleted -->
+        <div *ngIf="ontologyTab.key === UNKNOWN_ONTOLOGIES_TAB_KEY" class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
+          <ng-container *ngTemplateOutlet="outgoingHeadingTemplate; context: { $implicit: ontologyTab.key }"></ng-container>
+          <app-property-row
+            *ngFor="let property of propertySheetOf(ontologyTab.key).otherProperties"
+            [property]="property"
+            [editableEntity]="displayedEditableEntity!"
+            [propertyLabel]="unknownOntologyPropertyLabelOf(property.predicateIri)"
+            [secondaryLabel]="unknownOntologyNamespaceOf(property.predicateIri)"
+            [isDeleteOnly]="true"
+            [canAddLiteralValue]="false"
+            [entityName]="displayedEntityName"
+            [ontologyCatalog]="ontologyCatalog"
+            [internalDataSourceShortName]="internalDataSourceShortName"
+            (valuesChanged)="saveDisplayedEntityAndReloadIt()"
+            (entityNavigationRequested)="navigateToEntity($event)"
+          ></app-property-row>
+          <p *ngIf="!propertySheetOf(ontologyTab.key).otherProperties.length" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
+            No property of an unknown ontology.
+          </p>
+        </div>
+
+        <div *ngIf="ontologyTab.key !== UNKNOWN_ONTOLOGIES_TAB_KEY" class="bg-white rounded-xl border px-4 pt-2 pb-4 border-gray-200">
+          <ng-container *ngTemplateOutlet="outgoingHeadingTemplate; context: { $implicit: ontologyTab.key }"></ng-container>
 
           <!-- Name field (rico:name, always shown first) -->
           <ng-container *ngIf="propertySheetOf(ontologyTab.key).nameProperty as ricoNameProperty">
@@ -152,6 +178,34 @@
           </div>
         </div>
 
+        <!-- Incoming statements section: the triples having the entity as object (read-only) -->
+        <section class="bg-white rounded-xl border px-4 pt-2 pb-4 mt-4 border-gray-200" aria-label="Triples having the entity as object">
+          <div class="flex items-center justify-between mt-2 mb-1">
+            <span class="section-label">Triples having the entity as object</span>
+            <span *ngIf="incomingStatementsLoadState === 'LOADED' && countIncomingPropertiesInTab(ontologyTab.key)"
+                  class="text-xs text-gray-400">{{ incomingCountsTextOfTab(ontologyTab.key) }}</span>
+          </div>
+          <p *ngIf="incomingStatementsLoadState === 'LOADING'" class="text-xs text-gray-500 italic py-2 border-t border-gray-100">Loading…</p>
+          <p *ngIf="incomingStatementsLoadState === 'FAILED'" class="text-xs text-red-600 py-2 border-t border-gray-100">{{ incomingStatementsErrorMessage }}</p>
+          <ng-container *ngIf="incomingStatementsLoadState === 'LOADED'">
+            <app-incoming-property-row
+              *ngFor="let incomingPropertyRow of incomingPropertyRowsOf(ontologyTab.key); trackBy: trackIncomingPropertyRow"
+              [incomingPropertyRow]="incomingPropertyRow"
+              [secondaryLabel]="ontologyTab.key === UNKNOWN_ONTOLOGIES_TAB_KEY ? unknownOntologyNamespaceOf(incomingPropertyRow.predicateIri) : null"
+              [isLoadingNextPage]="predicateIrisLoadingNextIncomingPage.has(incomingPropertyRow.predicateIri)"
+              (entityNavigationRequested)="navigateToEntity($event)"
+              (nextPageRequested)="loadNextIncomingStatementPage($event)"
+            ></app-incoming-property-row>
+            <ng-container *ngFor="let relationRow of relationRowsOf(ontologyTab.key).targetRelationRows">
+              <ng-container *ngTemplateOutlet="relationRowTemplate; context: { $implicit: relationRow }"></ng-container>
+            </ng-container>
+            <p *ngIf="!incomingPropertyRowsOf(ontologyTab.key).length && !relationRowsOf(ontologyTab.key).targetRelationRows.length"
+               class="text-xs text-gray-500 italic py-2 border-t border-gray-100">
+              No other entity points to this one in this ontology.
+            </p>
+          </ng-container>
+        </section>
+
         <!-- Danger zone -->
         <div class="flex justify-end mt-4">
           <button mat-stroked-button color="warn" type="button" (click)="confirmAndDeleteDisplayedEntity()">Delete entity</button>
@@ -161,6 +215,14 @@
   </mat-tab-group>
 
 </div>
+
+<!-- The heading of a tab's property card: its title, and its counts on the right -->
+<ng-template #outgoingHeadingTemplate let-tabKey>
+  <div class="flex items-center justify-between mt-2 mb-1">
+    <span class="section-label">Triples having the entity as subject</span>
+    <span *ngIf="hasOutgoingCountsInTab(tabKey)" class="text-xs text-gray-400">{{ outgoingCountsTextOfTab(tabKey) }}</span>
+  </div>
+</ng-template>
 
 <!-- One property row of the displayed entity (property-row) -->
 <ng-template #propertyRowTemplate let-property let-propertyLabel="propertyLabel" let-rangeLocalNameLabel="rangeLocalNameLabel"

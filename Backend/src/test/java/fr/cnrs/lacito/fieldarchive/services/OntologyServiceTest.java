@@ -50,6 +50,16 @@ class OntologyServiceTest {
     }
 
     @Test
+    void anInversePropertyIsReadEitherWay() {
+        String ricoNamespace = RdfNamespaces.RICO_NAMESPACE;
+        assertThat(ONTOLOGY_SERVICE.inversePropertyIriOf(ricoNamespace + "isOrWasPerformedBy")).isEqualTo(ricoNamespace + "performsOrPerformed");
+        assertThat(ONTOLOGY_SERVICE.inversePropertyIriOf(ricoNamespace + "performsOrPerformed")).isEqualTo(ricoNamespace + "isOrWasPerformedBy");
+        assertThat(ONTOLOGY_SERVICE.getPropertyDefinition(ricoNamespace + "isOrWasPerformedBy").getInversePropertyIri())
+                .isEqualTo(ricoNamespace + "performsOrPerformed");
+        assertThat(ONTOLOGY_SERVICE.inversePropertyIriOf("http://example.org/unknown#property")).isNull();
+    }
+
+    @Test
     void anUnknownPropertyHasNoDefinitionAndCachesNoSchema() {
         assertThat(ONTOLOGY_SERVICE.getPropertyDefinition("http://example.org/unknown#property")).isNull();
         assertThat(ONTOLOGY_SERVICE.getOntologySchema("http://xmlns.com/foaf/0.1").getPropertyDefinitions()).isEmpty();

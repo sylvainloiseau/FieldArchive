@@ -539,6 +539,22 @@ public class DataSourceService {
         return null;
     }
 
+    /** The named graph of every data source of the open project (internal and external) → its short name. */
+    public Map<IRI, String> dataSourceShortNameByGraph() {
+        requireProjectOpen();
+        IRI metadataGraph = metadataGraphCtx();
+        Map<IRI, String> dataSourceShortNameByGraph = new LinkedHashMap<>();
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection();
+             var statements = connection.getStatements(null, pGraph(), null, metadataGraph)) {
+            for (Statement statement : statements) {
+                if (!(statement.getSubject() instanceof IRI dataSourceDescriptor) || !(statement.getObject() instanceof IRI dataSourceGraph)) continue;
+                String dataSourceShortName = readLiteralValue(connection, dataSourceDescriptor, pShortName(), metadataGraph);
+                if (dataSourceShortName != null) dataSourceShortNameByGraph.put(dataSourceGraph, dataSourceShortName);
+            }
+        }
+        return dataSourceShortNameByGraph;
+    }
+
     public String dataSourceShortNameOfGraph(IRI graphIri) {
         requireProjectOpen();
         if (graphIri == null) return null;

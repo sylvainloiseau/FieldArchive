@@ -1,0 +1,28 @@
+<div class="grid grid-cols-[12rem_1fr] gap-3 py-2 border-t border-gray-100">
+  <!-- Label column: in the direction of the displayed entity, the stored predicate under it -->
+  <div class="min-w-0">
+    <div class="text-sm font-medium text-gray-800 break-words" [matTooltip]="incomingPropertyRow.predicateIri" matTooltipShowDelay="600">{{ incomingPropertyRow.label }}</div>
+    <div *ngIf="incomingPropertyRow.storedPredicateLabel" class="text-xs text-gray-400 break-words">{{ incomingPropertyRow.storedPredicateLabel }}</div>
+    <div *ngIf="!incomingPropertyRow.storedPredicateLabel && secondaryLabel" class="text-xs text-gray-400 truncate" [title]="secondaryLabel">{{ secondaryLabel }}</div>
+  </div>
+
+  <div class="min-w-0 space-y-1">
+    <div *ngFor="let incomingStatement of incomingPropertyRow.statements; trackBy: trackIncomingStatement" class="flex items-center gap-2 min-w-0">
+      <span class="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0"></span>
+      <a *ngIf="incomingStatement.subjectIri; else anonymousSubject"
+         (click)="entityNavigationRequested.emit(incomingStatement.subjectIri!)"
+         class="cursor-pointer text-sm text-blue-700 hover:underline truncate"
+         [title]="incomingStatement.subjectIri"
+      >{{ incomingStatement.subjectDisplayName || incomingStatement.subjectIri }}</a>
+      <ng-template #anonymousSubject><span class="text-sm italic text-gray-500">anonymous node</span></ng-template>
+      <span *ngIf="incomingStatement.isAlsoStatedFromEntity" class="text-xs text-gray-500 shrink-0" [matTooltip]="alsoStatedTooltipOf()">↔</span>
+      <span *ngIf="typeHintOf(incomingStatement) as typeHint" class="text-xs text-gray-400 truncate shrink-0">{{ typeHint }}</span>
+      <app-source-badge *ngIf="incomingStatement.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="incomingStatement.dataSourceKind"
+                        [dataSourceShortName]="incomingStatement.dataSourceShortName"></app-source-badge>
+    </div>
+    <button *ngIf="remainingStatementCount > 0" type="button" class="text-xs text-blue-700 hover:underline disabled:text-gray-400"
+            [disabled]="isLoadingNextPage" (click)="nextPageRequested.emit(incomingPropertyRow)">
+      {{ isLoadingNextPage ? 'Loading…' : 'Show ' + remainingStatementCount + ' more' }}
+    </button>
+  </div>
+</div>
