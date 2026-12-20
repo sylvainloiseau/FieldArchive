@@ -40,6 +40,25 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   International Council on Archives, the reference ontology of FieldArchive. It is always
   loaded in every project, comes first in the *TypeNavigator* and in the *ontology tabs*,
   and is the only ontology read by the *agents* of the natural-language questions.
+- **Saved query** (code: `SavedQuery`, `SavedQueryDto`, `SavedQueryService`) — a SPARQL text (SELECT or UPDATE)
+  with a unique name (case and surrounding spaces ignored), a description, its *query placeholders* and its *query
+  run statistics*, kept in the project file `saved_sparql_queries.json` (part of the backup). The rules of names
+  and replacements are those of the manual, *Saved queries*.
+- **Query run statistics** (code: `firstRunAt`, `lastRunAt`, `runCount`) — of a saved query: a run counts whenever
+  the name field of the SPARQL page holds its name (`savedQueryName` in `SparqlRunRequest`), whatever the text.
+- **Demo query** (code: `DemoQuery`, `DemoQueryDto`, `DemoQueryService`) — a sample query shipped with the
+  application (`resources/sparql/demo-queries.json`); loading one leaves the name empty.
+- **Query placeholder** (code: `QueryPlaceholder`, `QueryPlaceholderDto`, `QueryPlaceholderKind`,
+  `shared/utils/query-placeholders.ts`) — a value left for the user in a query, written `{{name}}`, of a kind
+  (ENTITY, TYPE, PROPERTY, DATA_SOURCE, TEXT) declared by the query or guessed from the name; replaced by the SPARQL
+  term of its value before the run.
+- **SPARQL result table** (code: `sparql-result-table`, `SparqlSelectResultDto`, `SparqlResultCellDto`) — the typed
+  result of a SELECT: per cell its value kind, datatype, language and, for an IRI that is an entity (a subject in a
+  data source), its display name, which opens the entity editor; sorted, filtered, exported as CSV, TSV or SPARQL
+  results JSON.
+- **Prefix declarations** (code: `PrefixDeclarationDto`, `SparqlPrefixService`, `GET /sparql/prefix-declarations`)
+  — the prefixes the SPARQL page can declare: standard, configured, `app:`, and generated for the other namespaces
+  of the project's data, each marked as used in the project or not.
 - **SPARQL** — the query language of RDF. The *SPARQL page* runs SELECT queries (read) and
   UPDATE operations (write); the *natural-language questions* are translated into SPARQL.
 
@@ -524,8 +543,12 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   *mainTerminologies*, plus *Not typed*. It is meant for browsing the existing entities: it
   shows the types actually used in the project and the configured main types and
   terminologies, not every type of the ontologies.
-- **SPARQL page** (`sparql-page`, editor: `sparql-editor`) — an editor to run SPARQL queries
-  and updates on the project.
+- **SPARQL page** (`sparql-page`, editor: `sparql-editor`, code editor: `sparql-code-editor`) — an editor to
+  run SPARQL queries and updates on the project: a name and a description to save the query, the CodeMirror 6
+  code editor (highlighting, completion, the parse error marked), writing helpers, the placeholders form, and the
+  *SPARQL result table*; the demo queries and the recently run saved queries in a collapsible aside.
+- **Saved queries page** (`saved-queries-page`, `/sparql/saved-queries`) — the *saved queries* in a table sortable
+  and searchable (name, description, SPARQL text); each can be run, edited, duplicated (on the SPARQL page) or deleted.
 - **Data matching page** (`data-matching-page`, pairs: `source-pair-list`) — the review of the matching: the *source pairs*, then the links
   of the selected pair by status, with their evidence, keyboard review and bulk accept.
 - **Matching settings page** (`matching-settings-page`, group editor: `type-group-editor`) — edits the *matching configuration*: type groups, concepts,

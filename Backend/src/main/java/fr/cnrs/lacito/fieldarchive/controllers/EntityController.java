@@ -37,6 +37,14 @@ public class EntityController {
         return rdfEntityService.listEntitySummariesOfTypes(typeIris, includeSubtypes);
     }
 
+    /** Entities whose name matches {@code searchText}, best first; with {@code typeIri}, of that type or a subtype. */
+    @GetMapping("/search")
+    public List<CandidateEntityDto> searchEntitiesByName(@RequestParam("searchText") String searchText,
+                                                         @RequestParam(value = "typeIri", required = false) String typeIri,
+                                                         @RequestParam(value = "limit", required = false, defaultValue = "20") int limit) {
+        return rdfEntityService.searchEntitiesByName(searchText, typeIri, Math.max(1, Math.min(limit, 100)));
+    }
+
     /** One entity, its statements of every data source merged. */
     @GetMapping("/by-iri")
     public EntityDto getEntity(@RequestParam("iri") String entityIri) {

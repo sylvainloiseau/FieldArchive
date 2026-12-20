@@ -25,7 +25,18 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail toConflictProblem(ConflictException exception) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        exception.getProblemExtensions().forEach(problemDetail::setProperty);
+        return problemDetail;
+    }
+
+    /** A SPARQL text that does not parse; the position of the error, when known, as {@code line} / {@code column}. */
+    @ExceptionHandler(SparqlSyntaxException.class)
+    public ProblemDetail toSparqlSyntaxProblem(SparqlSyntaxException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        if (exception.getLineNumber() != null) problemDetail.setProperty("line", exception.getLineNumber());
+        if (exception.getColumnNumber() != null) problemDetail.setProperty("column", exception.getColumnNumber());
+        return problemDetail;
     }
 
     @ExceptionHandler(ServerErrorException.class)

@@ -4,6 +4,7 @@ import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFile;
 import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFileStore;
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConfigurationService;
 import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService;
+import fr.cnrs.lacito.fieldarchive.services.sparql.SavedQueryService;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -23,8 +24,9 @@ class BackupServiceTest extends OpenProjectTestBase {
         MatchingFileStore matchingFileStore = new MatchingFileStore(applicationConfigurationDirectory);
         MatchingConfigurationService matchingConfigurationService = new MatchingConfigurationService(applicationConfigurationDirectory);
         QuestionHistoryService questionHistoryService = new QuestionHistoryService(applicationConfigurationDirectory, entityService);
+        SavedQueryService savedQueryService = new SavedQueryService(applicationConfigurationDirectory);
         BackupService backupService = new BackupService(projectService, dataSourceService, new RicoOntologyGraphService(new RicoOntologyModel()),
-                List.of(questionHistoryService, matchingFileStore, matchingConfigurationService), events::add);
+                List.of(questionHistoryService, matchingFileStore, matchingConfigurationService, savedQueryService), events::add);
 
         MatchingFile matchingFile = new MatchingFile();
         matchingFile.confirmedLinksRevokedAt = "2026-12-12T10:00:00Z";
@@ -32,6 +34,7 @@ class BackupServiceTest extends OpenProjectTestBase {
         Path projectDirectory = applicationConfigurationDirectory.projectDirectoryOf("alpha");
         Files.writeString(projectDirectory.resolve(MatchingConfigurationService.FILE_NAME), "{\"formatVersion\": 2, \"typeGroups\": []}");
         Files.writeString(projectDirectory.resolve(QuestionHistoryService.FILE_NAME), "{\"formatVersion\": 1, \"entries\": []}");
+        Files.writeString(projectDirectory.resolve(SavedQueryService.FILE_NAME), "{\"formatVersion\": 1, \"savedQueries\": []}");
         byte[] matchingFileBytes = Files.readAllBytes(projectDirectory.resolve(MatchingFileStore.FILE_NAME));
 
         ByteArrayOutputStream backupZip = new ByteArrayOutputStream();
@@ -43,6 +46,7 @@ class BackupServiceTest extends OpenProjectTestBase {
         assertThat(Files.readAllBytes(projectDirectory.resolve(MatchingFileStore.FILE_NAME))).isEqualTo(matchingFileBytes);
         assertThat(projectDirectory.resolve(MatchingConfigurationService.FILE_NAME)).hasContent("{\"formatVersion\": 2, \"typeGroups\": []}");
         assertThat(projectDirectory.resolve(QuestionHistoryService.FILE_NAME)).hasContent("{\"formatVersion\": 1, \"entries\": []}");
+        assertThat(projectDirectory.resolve(SavedQueryService.FILE_NAME)).hasContent("{\"formatVersion\": 1, \"savedQueries\": []}");
         try (Stream<Path> projectFiles = Files.list(projectDirectory)) {
             assertThat(projectFiles.map(path -> path.getFileName().toString())).noneMatch(fileName -> fileName.endsWith(".tmp"));
         }

@@ -800,6 +800,26 @@ public class RdfEntityService {
         }
     }
 
+    /**
+     * The display names of the IRIs that are entities, i.e. that have a statement as subject in a data source
+     * (internal or external): the classes and properties of the ontologies, the graphs and the dangling IRIs are
+     * left out of the map. For the SPARQL result table, which makes only those IRIs open the entity editor.
+     */
+    public Map<String, String> displayNameByEntityIriAmong(Collection<IRI> iris) {
+        requireProjectOpen();
+        Map<String, String> displayNameByEntityIri = new LinkedHashMap<>();
+        if (iris.isEmpty()) return displayNameByEntityIri;
+        Resource[] dataSourceGraphs = dataSourceService.dataSourceShortNameByGraph().keySet().toArray(new Resource[0]);
+        if (dataSourceGraphs.length == 0) return displayNameByEntityIri;
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            for (IRI iri : iris) {
+                if (!connection.hasStatement(iri, null, null, false, dataSourceGraphs)) continue;
+                displayNameByEntityIri.put(iri.stringValue(), displayNameOf(connection, iri));
+            }
+        }
+        return displayNameByEntityIri;
+    }
+
     public boolean entityExists(IRI entity) {
         requireProjectOpen();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {

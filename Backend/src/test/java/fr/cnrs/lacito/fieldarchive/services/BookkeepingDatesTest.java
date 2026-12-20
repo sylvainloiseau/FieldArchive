@@ -49,7 +49,7 @@ class BookkeepingDatesTest extends OpenProjectTestBase {
 
     @Test
     void anUntypedSubjectInsertedBySparqlIsCreated() {
-        SparqlService sparqlService = new SparqlService(dataSourceService, internalDataBookkeeping, events::add);
+        SparqlService sparqlService = new SparqlService(dataSourceService, internalDataBookkeeping, events::add, entityService);
         String internalGraph = dataSourceService.internalDataSourceGraphIri().stringValue();
 
         sparqlService.runSparqlUpdate("INSERT DATA { GRAPH <" + internalGraph + "> { <http://ex.org/alpha/thing/1> <http://www.w3.org/2000/01/rdf-schema#label> \"untyped\" } }");
@@ -63,7 +63,7 @@ class BookkeepingDatesTest extends OpenProjectTestBase {
     @Test
     void everyDateWrittenIsAnXsdDateTime() throws Exception {
         createPersonNamed("Ada");
-        SparqlService sparqlService = new SparqlService(dataSourceService, internalDataBookkeeping, events::add);
+        SparqlService sparqlService = new SparqlService(dataSourceService, internalDataBookkeeping, events::add, entityService);
         sparqlService.runSparqlUpdate("INSERT DATA { GRAPH <" + dataSourceService.internalDataSourceGraphIri() + "> { <http://ex.org/alpha/thing/2> <http://www.w3.org/2000/01/rdf-schema#label> \"x\" } }");
         Path turtleFile = Files.writeString(dataDirectory.resolve("source.ttl"), "<http://ex.org/source/1> <http://www.w3.org/2000/01/rdf-schema#label> \"external\" .\n");
         CreateExternalDataSourceRequest externalSource = new CreateExternalDataSourceRequest();

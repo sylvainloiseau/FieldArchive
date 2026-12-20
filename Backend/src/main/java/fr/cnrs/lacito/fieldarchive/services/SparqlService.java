@@ -2,7 +2,16 @@ package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.ProjectDataChangedEvent;
+import fr.cnrs.lacito.fieldarchive.dtos.SparqlResultCellDto;
+import fr.cnrs.lacito.fieldarchive.dtos.SparqlSelectResultDto;
+import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
+import fr.cnrs.lacito.fieldarchive.exception.SparqlSyntaxException;
+import org.eclipse.rdf4j.model.Literal;
+import org.eclipse.rdf4j.model.Value;
+import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.XSD;
+import org.eclipse.rdf4j.query.BindingSet;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.Statement;
@@ -25,6 +34,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class SparqlService {
@@ -32,15 +43,23 @@ public class SparqlService {
     /** Execution limit, in seconds, of a SELECT sent from the SPARQL page. */
     private static final int SPARQL_PAGE_SELECT_TIME_LIMIT_SECONDS = 60;
 
+    /** The most rows the SPARQL page receives; a longer result is cut, and says so ({@code isTruncated}). */
+    public static final int SPARQL_PAGE_MAX_RESULT_ROWS = 10_000;
+
+    /** The position RDF4J's parser gives in its messages: "… at line 3, column 12." */
+    private static final Pattern PARSE_ERROR_POSITION_PATTERN = Pattern.compile("line (\\d+), column (\\d+)");
+
     private final DataSourceService dataSourceService;
     private final InternalDataBookkeeping internalDataBookkeeping;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final RdfEntityService rdfEntityService;
 
     public SparqlService(@Lazy DataSourceService dataSourceService, InternalDataBookkeeping internalDataBookkeeping,
-                         ApplicationEventPublisher applicationEventPublisher) {
+                         ApplicationEventPublisher applicationEventPublisher, @Lazy RdfEntityService rdfEntityService) {
         this.dataSourceService = dataSourceService;
         this.internalDataBookkeeping = internalDataBookkeeping;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.rdfEntityService = rdfEntityService;
     }
 
     /** Parses a SPARQL query or runSparqlUpdate; throws a readable 400 on a syntax error. */
@@ -51,8 +70,24 @@ public class SparqlService {
         try {
             return QueryParserUtil.parseOperation(QueryLanguage.SPARQL, sparql, null);
         } catch (MalformedQueryException e) {
-            throw new BadRequestException("Invalid SPARQL: " + e.getMessage());
+            throw sparqlSyntaxExceptionOf(e);
         }
+    }
+
+    /** The parse error with its position, when the parser's message gives one. */
+    static SparqlSyntaxException sparqlSyntaxExceptionOf(MalformedQueryException malformedQueryException) {
+        String parserMessage = String.valueOf(malformedQueryException.getMessage());
+        Matcher positionMatcher = PARSE_ERROR_POSITION_PATTERN.matcher(parserMessage);
+        Integer lineNumber = null;
+        Integer columnNumber = null;
+        if (positionMatcher.find()) {
+            lineNumber = Integer.valueOf(positionMatcher.group(1));
+            columnNumber = Integer.valueOf(positionMatcher.group(2));
+        }
+        // the parser's message goes on with the long list of the tokens it expected: its first line is enough
+        int endOfFirstLine = parserMessage.indexOf('\n');
+        String firstLineOfMessage = endOfFirstLine > 0 ? parserMessage.substring(0, endOfFirstLine) : parserMessage;
+        return new SparqlSyntaxException("Invalid SPARQL: " + firstLineOfMessage, lineNumber, columnNumber);
     }
 
     public void runSparqlUpdate(String sparql) {
@@ -144,5 +179,73 @@ public class SparqlService {
         } catch (RuntimeException e) {
             throw new BadRequestException("Error while executing the SELECT: " + e.getMessage());
         }
+    }
+
+    /**
+     * A SELECT run from the SPARQL page: typed cells, the display names of the IRIs that are entities, at most
+     * {@link #SPARQL_PAGE_MAX_RESULT_ROWS} rows.
+     */
+    public SparqlSelectResultDto runSparqlSelectForSparqlPage(String sparql) {
+        requireProjectOpen();
+        if (!(parseSparqlOperation(sparql) instanceof ParsedTupleQuery)) {
+            throw new BadRequestException("This endpoint only accepts SELECT queries.");
+        }
+        long startedAtMillis = System.currentTimeMillis();
+        List<String> columnNames;
+        List<Map<String, Value>> valueRows = new ArrayList<>();
+        boolean isTruncated = false;
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+            query.setMaxExecutionTime(SPARQL_PAGE_SELECT_TIME_LIMIT_SECONDS);
+            try (TupleQueryResult queryResult = query.evaluate()) {
+                columnNames = new ArrayList<>(queryResult.getBindingNames());
+                while (queryResult.hasNext()) {
+                    if (valueRows.size() >= SPARQL_PAGE_MAX_RESULT_ROWS) {
+                        isTruncated = true;
+                        break;
+                    }
+                    BindingSet bindingSet = queryResult.next();
+                    Map<String, Value> valueRow = new LinkedHashMap<>();
+                    for (String columnName : columnNames) {
+                        Value value = bindingSet.getValue(columnName);
+                        if (value != null) valueRow.put(columnName, value);
+                    }
+                    valueRows.add(valueRow);
+                }
+            }
+        } catch (MalformedQueryException e) {
+            throw sparqlSyntaxExceptionOf(e);
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new BadRequestException("Error while executing the SELECT: " + e.getMessage());
+        }
+
+        Set<IRI> distinctIris = new LinkedHashSet<>();
+        for (Map<String, Value> valueRow : valueRows) {
+            for (Value value : valueRow.values()) if (value instanceof IRI iri) distinctIris.add(iri);
+        }
+        Map<String, String> displayNameByEntityIri = rdfEntityService.displayNameByEntityIriAmong(distinctIris);
+
+        List<Map<String, SparqlResultCellDto>> rows = new ArrayList<>(valueRows.size());
+        for (Map<String, Value> valueRow : valueRows) {
+            Map<String, SparqlResultCellDto> row = new LinkedHashMap<>();
+            valueRow.forEach((columnName, value) -> row.put(columnName, resultCellOf(value, displayNameByEntityIri)));
+            rows.add(row);
+        }
+        return new SparqlSelectResultDto(columnNames, rows, isTruncated, System.currentTimeMillis() - startedAtMillis);
+    }
+
+    private static SparqlResultCellDto resultCellOf(Value value, Map<String, String> displayNameByEntityIri) {
+        if (value instanceof IRI iri) {
+            return new SparqlResultCellDto(ValueKind.IRI, iri.stringValue(), null, null, displayNameByEntityIri.get(iri.stringValue()));
+        }
+        if (value instanceof Literal literal) {
+            String language = literal.getLanguage().orElse(null);
+            IRI datatype = literal.getDatatype();
+            boolean hasNoDatatypeToShow = datatype == null || XSD.STRING.equals(datatype) || RDF.LANGSTRING.equals(datatype);
+            return new SparqlResultCellDto(ValueKind.LITERAL, literal.getLabel(), hasNoDatatypeToShow ? null : datatype.stringValue(), language, null);
+        }
+        return new SparqlResultCellDto(ValueKind.OTHER, value.stringValue(), null, null, null);
     }
 }

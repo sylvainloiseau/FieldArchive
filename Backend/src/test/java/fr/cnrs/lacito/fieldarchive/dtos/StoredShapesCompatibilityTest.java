@@ -6,6 +6,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchLink;
 import fr.cnrs.lacito.fieldarchive.dtos.matching.MatchingRunSummaryDto;
 import fr.cnrs.lacito.fieldarchive.services.matching.MatchingFile;
 import fr.cnrs.lacito.fieldarchive.services.question.QuestionHistoryService.QuestionHistoryFile;
+import fr.cnrs.lacito.fieldarchive.services.sparql.SavedQueryService.SavedQueriesFile;
 import fr.cnrs.lacito.fieldarchive.utils.ProjectJsonFile;
 import org.junit.jupiter.api.Test;
 
@@ -107,5 +108,25 @@ class StoredShapesCompatibilityTest {
         assertThat(mapper.readTree(mapper.writeValueAsString(project)).has("isOpen")).isTrue();
         assertThat(mapper.readTree(mapper.writeValueAsString(agentStatus)).has("isAvailable")).isTrue();
         assertThat(mapper.readTree(mapper.writeValueAsString(new EntitySummaryDto())).has("isEditable")).isTrue();
+    }
+
+    @Test
+    void aSavedQueriesFileOfTheFirstFormatLoads() throws Exception {
+        String firstSavedQueriesFile = """
+                { "formatVersion": 1, "savedQueries": [ {
+                    "id": "q1", "name": "Named graphs", "description": "", "sparql": "SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o } }",
+                    "operation": "SELECT", "placeholders": [ { "name": "entity", "kind": "ENTITY", "label": "Person",
+                                                                "typeIri": "https://www.ica.org/standards/RiC/ontology#Person" } ],
+                    "createdAt": "2026-12-19T10:00:00Z", "modifiedAt": "2026-12-19T10:00:00Z",
+                    "firstRunAt": "2026-12-19T10:05:00Z", "lastRunAt": "2026-12-19T11:00:00Z", "runCount": 4,
+                    "demoQueryId": "named-graphs" } ] }""";
+
+        SavedQueriesFile savedQueriesFile = ProjectJsonFile.JSON_MAPPER.readValue(firstSavedQueriesFile, SavedQueriesFile.class);
+
+        SavedQueryDto savedQuery = savedQueriesFile.savedQueries.get(0);
+        assertThat(savedQuery.operation()).isEqualTo(SparqlOperation.SELECT);
+        assertThat(savedQuery.runCount()).isEqualTo(4);
+        assertThat(savedQuery.placeholders().get(0).kind()).isEqualTo(QueryPlaceholderKind.ENTITY);
+        assertThat(savedQuery.placeholders().get(0).defaultIri()).isNull();
     }
 }
