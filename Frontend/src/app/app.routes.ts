@@ -3,6 +3,7 @@ import { ProjectsPageComponent } from './components/projects-page/projects-page.
 import { DataSourcesPageComponent } from './components/data-sources-page/data-sources-page.component';
 import { EntitiesPageComponent } from './components/entities-page/entities-page.component';
 import { SparqlPageComponent } from './components/sparql-page/sparql-page.component';
+import { SavedQueriesPageComponent } from './components/saved-queries-page/saved-queries-page.component';
 import {FileViewerComponent} from './components/file-viewer/file-viewer.component';
 import { DataMatchingPageComponent } from './components/data-matching/data-matching-page.component';
 import { MatchingSettingsPageComponent } from './components/matching-settings/matching-settings-page.component';
@@ -28,6 +29,10 @@ export const appRoutes: Route[] = [
   {
     path: 'sparql',
     component: SparqlPageComponent,
+  },
+  {
+    path: 'sparql/saved-queries',
+    component: SavedQueriesPageComponent,
   },
   {
     path: 'data-matching',

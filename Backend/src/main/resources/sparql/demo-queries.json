@@ -1,0 +1,198 @@
+[
+  {
+    "id": "persons-sharing-an-activity",
+    "name": "Persons connected to a person (and its same-as entities) through a common activity",
+    "description": "The persons taking part in an activity in which the given person (or one of its same-as entities) also takes part: linked to the activity by a direct property (rico:isOrWasPerformedBy, rico:hasOrHadParticipant or their inverses) or by a relation (a performance relation…), in any data source. Same-as entities are those of confirmed matches (data matching page).",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "person",
+        "kind": "ENTITY",
+        "label": "Person",
+        "typeIri": "https://www.ica.org/standards/RiC/ontology#Person"
+      }
+    ],
+    "sparql": "PREFIX rico: <https://www.ica.org/standards/RiC/ontology#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\nSELECT ?otherPerson (SAMPLE(?otherPersonNameValue) AS ?otherPersonName)\n       (COUNT(DISTINCT ?activity) AS ?commonActivityCount)\n       (GROUP_CONCAT(DISTINCT ?activityLabel; separator=\" | \") AS ?commonActivities)\nWHERE {\n  # the entity and its same-as entities\n  { BIND({{person}} AS ?member) }\n  UNION\n  { GRAPH <http://cnrs.lacito/app#/context/matching> { {{person}} owl:sameAs ?member } }\n  ?activity a rico:Activity .\n  # the person (or a same-as entity) and the activity: a direct property, either way, or a relation\n  { ?activity rico:isOrWasPerformedBy|rico:hasOrHadParticipant ?member }\n  UNION { ?member rico:performsOrPerformed|rico:isOrWasParticipantIn ?activity }\n  UNION { ?relationOfMember rico:relationHasSource|rico:relationHasTarget|rico:relationConnects|^rico:thingIsSourceOfRelation|^rico:thingIsTargetOfRelation|^rico:thingIsConnectedToRelation ?activity .\n          ?relationOfMember rico:relationHasSource|rico:relationHasTarget|rico:relationConnects|^rico:thingIsSourceOfRelation|^rico:thingIsTargetOfRelation|^rico:thingIsConnectedToRelation ?member . }\n  # another person in the same activity\n  ?otherPerson a rico:Person .\n  { ?activity rico:isOrWasPerformedBy|rico:hasOrHadParticipant ?otherPerson }\n  UNION { ?otherPerson rico:performsOrPerformed|rico:isOrWasParticipantIn ?activity }\n  UNION { ?relationOfOtherPerson rico:relationHasSource|rico:relationHasTarget|rico:relationConnects|^rico:thingIsSourceOfRelation|^rico:thingIsTargetOfRelation|^rico:thingIsConnectedToRelation ?activity .\n          ?relationOfOtherPerson rico:relationHasSource|rico:relationHasTarget|rico:relationConnects|^rico:thingIsSourceOfRelation|^rico:thingIsTargetOfRelation|^rico:thingIsConnectedToRelation ?otherPerson . }\n  # neither the person nor one of its same-as entities\n  FILTER(?otherPerson != {{person}})\n  FILTER NOT EXISTS { GRAPH <http://cnrs.lacito/app#/context/matching> { {{person}} owl:sameAs ?otherPerson } }\n  OPTIONAL { ?otherPerson rico:name ?otherPersonNameValue }\n  OPTIONAL { ?activity rico:name ?activityName }\n  BIND(COALESCE(?activityName, STR(?activity)) AS ?activityLabel)\n}\nGROUP BY ?otherPerson\nORDER BY DESC(?commonActivityCount) ?otherPersonName\n"
+  },
+  {
+    "id": "outgoing-statements-of-property-with-same-as",
+    "name": "Outgoing statements of an entity (and its same-as entities) for a property",
+    "description": "The values of a property for the given entity and each of its same-as entities, with the data source of each statement. Same-as entities are those of confirmed matches (data matching page).",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "entity",
+        "kind": "ENTITY",
+        "label": "Entity"
+      },
+      {
+        "name": "property",
+        "kind": "PROPERTY",
+        "label": "Property"
+      }
+    ],
+    "sparql": "PREFIX owl: <http://www.w3.org/2002/07/owl#>\nPREFIX app: <http://cnrs.lacito/app#>\nSELECT ?member ?object ?dataSourceShortName\nWHERE {\n  # the entity and its same-as entities\n  { BIND({{entity}} AS ?member) }\n  UNION\n  { GRAPH <http://cnrs.lacito/app#/context/matching> { {{entity}} owl:sameAs ?member } }\n  # the data source graphs\n  GRAPH <http://cnrs.lacito/app#/context/metadata> { ?descriptor app:graph ?g ; app:shortName ?dataSourceShortName }\n  GRAPH ?g { ?member {{property}} ?object }\n}\nORDER BY ?member ?dataSourceShortName\n"
+  },
+  {
+    "id": "incoming-statements-of-property-with-same-as",
+    "name": "Incoming statements of an entity (and its same-as entities) for a property",
+    "description": "The statements of a property whose object is the given entity or one of its same-as entities, with the data source of each statement. Same-as entities are those of confirmed matches (data matching page).",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "entity",
+        "kind": "ENTITY",
+        "label": "Entity"
+      },
+      {
+        "name": "property",
+        "kind": "PROPERTY",
+        "label": "Property"
+      }
+    ],
+    "sparql": "PREFIX owl: <http://www.w3.org/2002/07/owl#>\nPREFIX app: <http://cnrs.lacito/app#>\nSELECT ?subject ?member ?dataSourceShortName\nWHERE {\n  # the entity and its same-as entities\n  { BIND({{entity}} AS ?member) }\n  UNION\n  { GRAPH <http://cnrs.lacito/app#/context/matching> { {{entity}} owl:sameAs ?member } }\n  # the data source graphs\n  GRAPH <http://cnrs.lacito/app#/context/metadata> { ?descriptor app:graph ?g ; app:shortName ?dataSourceShortName }\n  GRAPH ?g { ?subject {{property}} ?member }\n}\nORDER BY ?member ?dataSourceShortName\n"
+  },
+  {
+    "id": "outgoing-statements-of-source-property-entity",
+    "name": "Outgoing statements of an entity in a data source for a property",
+    "description": "The values of a property for the given entity, in one data source only.",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "source",
+        "kind": "DATA_SOURCE",
+        "label": "Data source"
+      },
+      {
+        "name": "entity",
+        "kind": "ENTITY",
+        "label": "Entity"
+      },
+      {
+        "name": "property",
+        "kind": "PROPERTY",
+        "label": "Property"
+      }
+    ],
+    "sparql": "SELECT ?object\nWHERE {\n  GRAPH {{source}} { {{entity}} {{property}} ?object }\n}\n"
+  },
+  {
+    "id": "incoming-statements-of-source-property-entity",
+    "name": "Incoming statements of an entity in a data source for a property",
+    "description": "The subjects of the statements of a property whose object is the given entity, in one data source only.",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "source",
+        "kind": "DATA_SOURCE",
+        "label": "Data source"
+      },
+      {
+        "name": "entity",
+        "kind": "ENTITY",
+        "label": "Entity"
+      },
+      {
+        "name": "property",
+        "kind": "PROPERTY",
+        "label": "Property"
+      }
+    ],
+    "sparql": "SELECT ?subject\nWHERE {\n  GRAPH {{source}} { ?subject {{property}} {{entity}} }\n}\n"
+  },
+  {
+    "id": "outgoing-properties-with-same-as",
+    "name": "Outgoing properties of an entity (and its same-as entities)",
+    "description": "The properties of which the given entity, or one of its same-as entities, is the subject: the number of statements and the data sources of each. Same-as entities are those of confirmed matches (data matching page).",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "entity",
+        "kind": "ENTITY",
+        "label": "Entity"
+      }
+    ],
+    "sparql": "PREFIX owl: <http://www.w3.org/2002/07/owl#>\nPREFIX app: <http://cnrs.lacito/app#>\nSELECT ?property (COUNT(*) AS ?statementCount)\n       (GROUP_CONCAT(DISTINCT ?dataSourceShortName; separator=\", \") AS ?dataSources)\nWHERE {\n  # the entity and its same-as entities\n  { BIND({{entity}} AS ?member) }\n  UNION\n  { GRAPH <http://cnrs.lacito/app#/context/matching> { {{entity}} owl:sameAs ?member } }\n  # the data source graphs\n  GRAPH <http://cnrs.lacito/app#/context/metadata> { ?descriptor app:graph ?g ; app:shortName ?dataSourceShortName }\n  GRAPH ?g { ?member ?property ?object }\n}\nGROUP BY ?property\nORDER BY DESC(?statementCount)\n"
+  },
+  {
+    "id": "incoming-properties-with-same-as",
+    "name": "Incoming properties of an entity (and its same-as entities)",
+    "description": "The properties of which the given entity, or one of its same-as entities, is the object: the number of statements and the data sources of each. Same-as entities are those of confirmed matches (data matching page).",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "entity",
+        "kind": "ENTITY",
+        "label": "Entity"
+      }
+    ],
+    "sparql": "PREFIX owl: <http://www.w3.org/2002/07/owl#>\nPREFIX app: <http://cnrs.lacito/app#>\nSELECT ?property (COUNT(*) AS ?statementCount)\n       (GROUP_CONCAT(DISTINCT ?dataSourceShortName; separator=\", \") AS ?dataSources)\nWHERE {\n  # the entity and its same-as entities\n  { BIND({{entity}} AS ?member) }\n  UNION\n  { GRAPH <http://cnrs.lacito/app#/context/matching> { {{entity}} owl:sameAs ?member } }\n  # the data source graphs\n  GRAPH <http://cnrs.lacito/app#/context/metadata> { ?descriptor app:graph ?g ; app:shortName ?dataSourceShortName }\n  GRAPH ?g { ?subject ?property ?member }\n}\nGROUP BY ?property\nORDER BY DESC(?statementCount)\n"
+  },
+  {
+    "id": "count-entities-with-property",
+    "name": "Count the entities having a property in an outgoing statement",
+    "description": "The number of distinct subjects of a property, over every data source.",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "property",
+        "kind": "PROPERTY",
+        "label": "Property"
+      }
+    ],
+    "sparql": "PREFIX app: <http://cnrs.lacito/app#>\nSELECT (COUNT(DISTINCT ?subject) AS ?entityCount)\nWHERE {\n  GRAPH <http://cnrs.lacito/app#/context/metadata> { ?descriptor app:graph ?g }\n  GRAPH ?g { ?subject {{property}} ?object }\n}\n"
+  },
+  {
+    "id": "count-triples-with-property",
+    "name": "Count the triples having a property",
+    "description": "The number of statements of a property, over every data source.",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "property",
+        "kind": "PROPERTY",
+        "label": "Property"
+      }
+    ],
+    "sparql": "PREFIX app: <http://cnrs.lacito/app#>\nSELECT (COUNT(*) AS ?tripleCount)\nWHERE {\n  GRAPH <http://cnrs.lacito/app#/context/metadata> { ?descriptor app:graph ?g }\n  GRAPH ?g { ?subject {{property}} ?object }\n}\n"
+  },
+  {
+    "id": "triples-of-data-sources",
+    "name": "Triples of the internal and external data sources",
+    "description": "The statements of every data source, with its short name and kind (the first 1000). The ontology, metadata and same-as graphs are left out.",
+    "operation": "SELECT",
+    "placeholders": [],
+    "sparql": "PREFIX app: <http://cnrs.lacito/app#>\nSELECT ?dataSourceShortName ?dataSourceKind ?subject ?predicate ?object\nWHERE {\n  GRAPH <http://cnrs.lacito/app#/context/metadata> {\n    ?descriptor app:graph ?g ; app:shortName ?dataSourceShortName ; app:sourceType ?dataSourceKind\n  }\n  GRAPH ?g { ?subject ?predicate ?object }\n}\nLIMIT 1000\n"
+  },
+  {
+    "id": "named-graphs",
+    "name": "Named graphs",
+    "description": "Every graph of the project store: data sources, metadata, RiC-O, same-as.",
+    "operation": "SELECT",
+    "placeholders": [],
+    "sparql": "SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o } }\n"
+  },
+  {
+    "id": "named-graphs-with-triple-counts",
+    "name": "Named graphs, with their number of triples",
+    "description": "Every graph of the project store and the number of its statements.",
+    "operation": "SELECT",
+    "placeholders": [],
+    "sparql": "SELECT ?g (COUNT(*) AS ?tripleCount)\nWHERE { GRAPH ?g { ?s ?p ?o } }\nGROUP BY ?g\nORDER BY DESC(?tripleCount)\n"
+  },
+  {
+    "id": "entities-of-type",
+    "name": "Entities of a type (and its subtypes), with their numbers of statements",
+    "description": "The entities of a type or of one of its subtypes (RiC-O hierarchy), in every data source: their rico:name, the number of their outgoing statements (types apart), of their incoming statements, and of the relations linking them.",
+    "operation": "SELECT",
+    "placeholders": [
+      {
+        "name": "type",
+        "kind": "TYPE",
+        "label": "Type",
+        "defaultIri": "https://www.ica.org/standards/RiC/ontology#Person"
+      }
+    ],
+    "sparql": "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX rico: <https://www.ica.org/standards/RiC/ontology#>\nPREFIX app: <http://cnrs.lacito/app#>\nSELECT ?entity ?name ?outgoingStatementCount ?incomingStatementCount ?relationCount\nWHERE {\n  { SELECT ?entity (SAMPLE(?nameValue) AS ?name) WHERE {\n    { SELECT DISTINCT ?entity WHERE {\n      ?subtype rdfs:subClassOf* {{type}} .\n      GRAPH <http://cnrs.lacito/app#/context/metadata> { ?typeDescriptor app:graph ?typeGraph }\n      GRAPH ?typeGraph { ?entity a ?subtype }\n    } }\n    OPTIONAL { ?entity rico:name ?nameValue }\n  } GROUP BY ?entity }\n  { SELECT ?entity (COUNT(?outgoingObject) AS ?outgoingStatementCount) WHERE {\n    { SELECT DISTINCT ?entity WHERE {\n      ?subtype rdfs:subClassOf* {{type}} .\n      GRAPH <http://cnrs.lacito/app#/context/metadata> { ?typeDescriptor app:graph ?typeGraph }\n      GRAPH ?typeGraph { ?entity a ?subtype }\n    } }\n    OPTIONAL {\n      GRAPH <http://cnrs.lacito/app#/context/metadata> { ?outgoingDescriptor app:graph ?outgoingGraph }\n      GRAPH ?outgoingGraph { ?entity ?outgoingPredicate ?outgoingObject }\n      FILTER(?outgoingPredicate != rdf:type)\n    }\n  } GROUP BY ?entity }\n  { SELECT ?entity (COUNT(?incomingSubject) AS ?incomingStatementCount) WHERE {\n    { SELECT DISTINCT ?entity WHERE {\n      ?subtype rdfs:subClassOf* {{type}} .\n      GRAPH <http://cnrs.lacito/app#/context/metadata> { ?typeDescriptor app:graph ?typeGraph }\n      GRAPH ?typeGraph { ?entity a ?subtype }\n    } }\n    OPTIONAL {\n      GRAPH <http://cnrs.lacito/app#/context/metadata> { ?incomingDescriptor app:graph ?incomingGraph }\n      GRAPH ?incomingGraph { ?incomingSubject ?incomingPredicate ?entity }\n    }\n  } GROUP BY ?entity }\n  { SELECT ?entity (COUNT(DISTINCT ?relation) AS ?relationCount) WHERE {\n    { SELECT DISTINCT ?entity WHERE {\n      ?subtype rdfs:subClassOf* {{type}} .\n      GRAPH <http://cnrs.lacito/app#/context/metadata> { ?typeDescriptor app:graph ?typeGraph }\n      GRAPH ?typeGraph { ?entity a ?subtype }\n    } }\n    OPTIONAL { ?relation rico:relationHasSource|rico:relationHasTarget|rico:relationConnects|^rico:thingIsSourceOfRelation|^rico:thingIsTargetOfRelation|^rico:thingIsConnectedToRelation ?entity }\n  } GROUP BY ?entity }\n}\nORDER BY ?name\n"
+  }
+]

@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { EntitySummary } from '../models/entity-summary.model';
+import { CandidateEntity } from '../models/question.model';
 import {
   CreateEntityRequest, CreateRelationRequest, DirectLinkToRelationRequest, Entity, IncomingStatementPage, IncomingStatements, RelationToDirectLinksResult,
   ReplaceInternalPartOfEntityRequest
@@ -16,6 +17,13 @@ export class EntityHttpService {
   private readonly entitiesApiUrl = 'http://localhost:8080/entities';
 
   constructor(private httpClient: HttpClient) {}
+
+  /** GET /entities/search: the entities whose name matches the text, best first; with typeIri, of that type or a subtype. */
+  searchEntitiesByName(searchText: string, typeIri?: string | null, limit = 20): Observable<CandidateEntity[]> {
+    let searchQueryParameters = new HttpParams().set('searchText', searchText).set('limit', String(limit));
+    if (typeIri) searchQueryParameters = searchQueryParameters.set('typeIri', typeIri);
+    return this.httpClient.get<CandidateEntity[]>(`${this.entitiesApiUrl}/search`, { params: searchQueryParameters });
+  }
 
   /** GET /entities?typeIri=…: the entity summaries of one or several types. */
   getEntitySummariesOfTypes(typeIriOrIris: string | string[], includeSubtypes = false): Observable<EntitySummary[]> {

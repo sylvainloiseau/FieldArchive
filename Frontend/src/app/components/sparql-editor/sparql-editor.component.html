@@ -1,133 +1,84 @@
-<div class="p-6 max-w-full">
-  <div class="mb-4">
-    <div class="flex items-center gap-3 mb-3">
-      <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Query type</span>
-      <div class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <button
-          *ngFor="let kind of operationKinds"
-          (click)="operationKind = kind"
-          [class]="operationKind === kind
-            ? 'px-4 py-1.5 text-sm font-medium bg-gray-900 text-white dark:bg-white dark:text-gray-900'
-            : 'px-4 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors'">
-          {{ kind }}
-        </button>
-      </div>
-    </div>
-
-    <div *ngIf="questionContextOfSparqlText" class="mb-2 flex items-center gap-2 text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
-      <span class="font-medium">From question:</span>
-      <span class="italic truncate">{{ questionContextOfSparqlText.question }}</span>
-      <span class="ml-auto text-indigo-400 shrink-0">recorded in the question history when run</span>
-    </div>
-
-    <div class="relative">
-      <textarea
-        [(ngModel)]="sparqlText"
-        rows="10"
-        placeholder="Write your SPARQL query here..."
-        class="w-full font-mono text-sm p-4 rounded-xl border border-gray-200 dark:border-gray-700
-               bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100
-               focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent
-               resize-y placeholder-gray-400 dark:placeholder-gray-600 leading-relaxed">
-      </textarea>
-    </div>
-
-    <div class="flex items-center justify-between mt-3">
-      <div class="flex gap-2">
-        <button *ngFor="let exampleSparqlQuery of exampleSparqlQueries" (click)="loadExampleSparqlQuery(exampleSparqlQuery)"
-          class="text-xs px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700
-                 text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800
-                 hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
-          {{ exampleSparqlQuery.label }}
-        </button>
-      </div>
-      <div class="flex items-center gap-3">
-        <button (click)="clearSparqlTextAndResults()"
-          class="text-sm text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors">
-          Clear
-        </button>
-        <button (click)="runSparqlText()"
-          [disabled]="isRunning || !sparqlText.trim()"
-          class="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700
-                 disabled:opacity-40 disabled:cursor-not-allowed
-                 text-white text-sm font-medium transition-colors">
-          <svg *ngIf="!isRunning" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-          </svg>
-          <svg *ngIf="isRunning" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
-          </svg>
-          {{ isRunning ? 'Running...' : 'Run query' }}
-        </button>
-      </div>
-    </div>
+<div class="flex flex-col h-full min-h-0">
+  <!-- name, description, kind -->
+  <div class="flex flex-wrap items-start gap-3">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-80">
+      <mat-label>Name</mat-label>
+      <input matInput [(ngModel)]="queryName" placeholder="A name, to save the query" (keydown.enter)="saveQuery()">
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="flex-1 min-w-64">
+      <mat-label>Description</mat-label>
+      <input matInput [(ngModel)]="queryDescription">
+    </mat-form-field>
+    <mat-button-toggle-group [(ngModel)]="operationKind" class="mt-1" hideSingleSelectionIndicator
+                             matTooltip="Detected from the text; SELECT reads, UPDATE writes in the project's own data">
+      <mat-button-toggle *ngFor="let sparqlOperation of sparqlOperations" [value]="sparqlOperation">{{ sparqlOperation }}</mat-button-toggle>
+    </mat-button-toggle-group>
   </div>
 
-  <div *ngIf="errorMessage"
-    class="mb-4 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800
-           text-red-700 dark:text-red-400 text-sm font-mono">
-    {{ errorMessage }}
+  <!-- state line -->
+  <p class="text-xs mt-1 mb-2 truncate" [ngClass]="editorOrigin.kind === 'QUESTION' ? 'text-indigo-700' : 'text-gray-500'" [title]="stateLineText">
+    {{ stateLineText }}
+    <span *ngIf="questionContextOfSparqlText" class="text-indigo-400"> · recorded in the question history when run</span>
+  </p>
+
+  <!-- editor -->
+  <app-sparql-code-editor [ngModel]="sparqlText" (ngModelChange)="onSparqlTextChanged($event)"
+                          [completionVocabulary]="completionVocabulary" [sparqlSyntaxError]="sparqlSyntaxError"
+                          (runRequested)="runSparqlText()" (saveRequested)="saveQuery()"></app-sparql-code-editor>
+
+  <!-- helpers -->
+  <div class="flex flex-wrap items-center gap-1 mt-2">
+    <span class="section-label mr-1">Insert</span>
+    <button mat-stroked-button [matMenuTriggerFor]="prefixMenu" matTooltip="PREFIX declarations of the project's namespaces">+ PREFIX</button>
+    <mat-menu #prefixMenu="matMenu">
+      <button mat-menu-item (click)="declarePrefixesUsedInText()">The prefixes used in the text</button>
+      <button mat-menu-item (click)="declarePrefixesOfProject()">Every prefix of the project's data</button>
+    </mat-menu>
+    <button mat-stroked-button (click)="insertPickedTerm('ENTITY')" matTooltip="An entity's IRI, found by its name">+ Entity…</button>
+    <button mat-stroked-button (click)="insertPickedTerm('TYPE')" matTooltip="A type of the ontologies, as a CURIE">+ Type…</button>
+    <button mat-stroked-button (click)="insertPickedTerm('PROPERTY')" matTooltip="A property of the ontologies, as a CURIE">+ Property…</button>
+    <button mat-stroked-button [matMenuTriggerFor]="graphMenu" matTooltip="A GRAPH block">+ GRAPH</button>
+    <mat-menu #graphMenu="matMenu">
+      <button mat-menu-item (click)="insertEveryDataSourceGraph()">Every data source</button>
+      <button mat-menu-item *ngFor="let dataSource of dataSourcesWithGraph" (click)="insertGraphOfDataSource(dataSource)">
+        {{ dataSource.shortName }} <span class="text-xs text-gray-500">({{ dataSource.dataSourceKind === 'INTERNAL' ? 'internal' : 'external' }})</span>
+      </button>
+    </mat-menu>
+    <button mat-stroked-button (click)="insertSameAsBlock()" matTooltip="An {{ '{{' }}entity{{ '}}' }} and its same-as entities (confirmed matches)">+ Same-as</button>
+    <button mat-stroked-button (click)="appendLimit()" matTooltip="Append LIMIT 100 when the query has no LIMIT">+ LIMIT 100</button>
+    <button mat-stroked-button (click)="compactIris()" matTooltip="Write the IRIs of known namespaces as CURIEs, and declare their prefixes">Compact IRIs</button>
   </div>
 
-  <div *ngIf="wasUpdateApplied"
-    class="mb-4 p-4 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800
-           text-green-700 dark:text-green-400 text-sm">
-    Update executed successfully.
+  <!-- placeholders -->
+  <app-query-placeholder-form *ngIf="placeholdersOfText.length" class="block mt-3"
+                              [placeholdersOfText]="placeholdersOfText" [valueByPlaceholderName]="valueByPlaceholderName"
+                              [areDeclaredKindsEditable]="areDeclaredPlaceholderKindsEditable" [loadedQueryKey]="loadedQueryKey"
+                              [typeTerms]="typeTerms" [propertyTerms]="propertyTerms" [dataSources]="dataSources" [prefixDeclarations]="prefixDeclarations"
+                              (placeholderValueChanged)="onPlaceholderValueChanged($event)" (placeholderKindChanged)="onPlaceholderKindChanged($event)">
+  </app-query-placeholder-form>
+
+  <!-- actions -->
+  <div class="flex items-center gap-2 mt-3">
+    <button mat-button (click)="clearSparqlTextAndResults()">Clear</button>
+    <span class="flex-1"></span>
+    <button mat-stroked-button [disabled]="!isSaveEnabled" (click)="saveQuery()"
+            [matTooltip]="queryName.trim() ? (savedQueryInEditor ? 'Update the saved query' : 'Save under this name') : 'Give the query a name to save it'">
+      💾 {{ savedQueryInEditor ? 'Save changes' : 'Save' }}
+    </button>
+    <button mat-flat-button color="primary" [disabled]="isRunning || !sparqlText.trim()" (click)="runSparqlText()">
+      ▶ {{ isRunning ? 'Running…' : (operationKind === 'UPDATE' ? 'Run update' : 'Run query') }}
+    </button>
+  </div>
+  <mat-progress-bar *ngIf="isRunning" mode="indeterminate" class="mt-2"></mat-progress-bar>
+
+  <!-- error -->
+  <div *ngIf="errorMessage" class="mt-3 p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm font-mono whitespace-pre-wrap break-words">
+    {{ errorMessage }}<span *ngIf="sparqlSyntaxError" class="block mt-1 font-sans text-xs text-red-600">Line {{ sparqlSyntaxError.line }}, column {{ sparqlSyntaxError.column }} (marked in the editor).</span>
   </div>
 
-  <div *ngIf="selectResultRows.length > 0" class="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-    <div class="flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-      <span class="text-sm text-gray-500 dark:text-gray-400">
-        {{ selectResultRows.length }} result{{ selectResultRows.length !== 1 ? 's' : '' }}
-      </span>
-      <div class="flex gap-2">
-        <button (click)="selectResultView = 'table'"
-          [class]="selectResultView === 'table' ? activeResultViewButtonClass : inactiveResultViewButtonClass">
-          Table
-        </button>
-        <button (click)="selectResultView = 'json'"
-          [class]="selectResultView === 'json' ? activeResultViewButtonClass : inactiveResultViewButtonClass">
-          JSON
-        </button>
-      </div>
-    </div>
-
-    <div *ngIf="selectResultView === 'table'" class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-            <th *ngFor="let column of selectResultColumns"
-              class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
-              {{ column }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let resultRow of selectResultRows; let i = index"
-            [class]="i % 2 === 0
-              ? 'border-b border-gray-100 dark:border-gray-800'
-              : 'border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30'">
-            <td *ngFor="let column of selectResultColumns"
-              class="px-4 py-3 text-gray-800 dark:text-gray-200 font-mono text-xs max-w-xs truncate"
-              [title]="resultRow[column]">
-              {{ resultRow[column] ?? '—' }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div *ngIf="selectResultView === 'json'" class="overflow-auto max-h-96">
-      <pre class="p-4 text-xs font-mono text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-all">{{ selectResultRows | json }}</pre>
-    </div>
-  </div>
-
-  <div *ngIf="!isRunning && !errorMessage && !wasUpdateApplied && selectResultRows.length === 0 && hasRunAtLeastOnce"
-    class="text-center py-12 text-gray-400 dark:text-gray-600 text-sm">
-    No results returned.
+  <!-- result -->
+  <div *ngIf="selectResult" class="mt-3 flex-1 min-h-80 flex flex-col">
+    <app-sparql-result-table class="flex-1 min-h-0 flex flex-col" [selectResult]="selectResult" [prefixDeclarations]="prefixDeclarations"
+                             [exportFileBaseName]="exportFileBaseName"></app-sparql-result-table>
   </div>
 </div>

@@ -131,6 +131,48 @@ The backend exposes a SPARQL endpoint which lets you query and modify the data i
 
 When an UPDATE creates or modifies entities in the project's own data, the application sets their creation and modification dates itself, as it does for edits made in the entity editor.
 
+The page is in two columns. On the left, a column that can be folded (« / ») lists the *demo queries* and your five most recently run *saved queries*. On the right:
+
+- the **Name** and **Description** fields, and the kind of the query (SELECT or UPDATE, recognised from the text);
+- a line telling what the editor holds: a new query, a saved query (with its number of runs, and "modified" when you changed it), a duplicate, a demo query, or a question asked in natural language;
+- the **editor**, with syntax colouring, line numbers, and completion (press Ctrl+Space): the prefixes of the project after nothing, the types and properties of an ontology after `rico:` (or another prefix), the variables already used after `?`, the placeholders after `{{`. When the query cannot be read, the error is shown under the editor and marked at its place in the text. ⌘/Ctrl+Enter runs the query, ⌘/Ctrl+S saves it;
+- the **Insert** helpers: *+ PREFIX* (the declarations of the prefixes used in the text, or of every prefix of the project's data), *+ Entity…* (an entity's IRI, found by its name), *+ Type…* and *+ Property…* (a CURIE, with its PREFIX), *+ GRAPH* (the graph of one data source, or of every data source), *+ Same-as* (an `{{entity}}` and its same-as entities), *+ LIMIT 100*, and *Compact IRIs* (full IRIs of known namespaces rewritten as CURIEs);
+- **Save** and **Run query** (**Run update** for an UPDATE).
+
+The result of a SELECT is a table. An entity of the project is shown by its name, in blue: a click opens it in the entity editor. Other IRIs (classes, properties) are shown as CURIEs; a literal is followed by its language or datatype. A click on a column title sorts by that column (numbers as numbers), the *Filter* field keeps the rows containing its words, and the *JSON* tab shows the result in the SPARQL results JSON format. **Export** saves the rows shown as CSV, TSV, or SPARQL results JSON. At most 10 000 rows are received: a longer result is cut, and says so.
+
+#### Saved queries
+
+A query (SELECT or UPDATE) can be kept under a name: type a name in the *Name* field above the editor, and an optional description, then press **Save**. The button stays disabled while the name is empty. Saved queries are listed on the *Saved queries* page, opened with the button of the SPARQL page, and are stored in the project directory, in `saved_sparql_queries.json`; they are part of the project's backup and come back with *Create a project from backup*.
+
+A query is saved as written, with its *placeholders* (such as `{{entity}}`, see *Demo queries*) left for the values given at each run.
+
+**Names are unique** in a project. Two names that differ only by upper and lower case, or by spaces at the beginning or end, are the same name. When you save under a name that another saved query already has, the application asks whether to replace it:
+
+- if you confirm, the other saved query is replaced and no longer listed;
+- if you cancel, nothing is saved: change the name and save again.
+
+**What a saved query remembers**: its name, description, text, kind (SELECT or UPDATE), the date it was created and last modified, and its *run statistics*: the date of its first run, of its last run, and its number of runs.
+
+- A run counts for a saved query whenever the *Name* field holds its name when you press **Run**, even if you changed the text without saving it.
+- Editing a saved query (its name, description or text) keeps its run statistics.
+- When a save replaces another saved query of the same name:
+  - saving a new query, a demo query or a duplicate under that name keeps the run statistics of the replaced query: it is considered the same query, corrected;
+  - renaming a saved query to the name of another one keeps the run statistics of the renamed query; the other one is deleted with its statistics.
+
+On the *Saved queries* page, the table can be sorted by any column and searched (the search also looks into the text of the queries). The *Kind* column tells SELECT queries from UPDATE operations. Each row offers:
+
+- **Run**: back to the SPARQL page with the query's name and text, and the query is run (an UPDATE asks for confirmation first; a query with placeholders waits until you have given their values);
+- **Edit**: back to the SPARQL page with the query's name and text, not run; **Save** then updates this saved query, its name or its text;
+- **Duplicate**: back to the SPARQL page with the query's text and an empty name, not run; **Save** creates a new saved query once you have typed a name;
+- **Delete**, after a confirmation.
+
+#### Demo queries
+
+The *Demo queries* menu (and the side column of the SPARQL page) offers sample queries shipped with the application. Choosing one fills the editor with its text but leaves the *Name* field empty: give it a name of your own to save it.
+
+A query may contain **placeholders**, written between double braces: `{{entity}}`, `{{property}}`, `{{source}}`… A form under the editor then asks for each value (an entity found by its name, a property or a type of the ontologies, a data source, or a text), and the query runs once they are all given. You can write placeholders in your own queries too; they are saved with the query.
+
 ## Asking questions in natural language
 
 ![IA assistant page](img/IAAssistant.png)
