@@ -73,18 +73,20 @@
                 (change)="onDataSourcesConfigurationFileChosen($event)"
                 class="hidden">
 
-              <button
-                (click)="dataSourcesConfigurationFileInput.click()"
-                class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-                aria-label="Import configuration">
-
-              <!-- Used by reimportDataSourceFromList() when the source has no usable recorded path -->
+              <!-- Used by reimportDataSourceFromList() when the source has no usable recorded path;
+                   outside the button, which would also get its click and open the other file picker -->
               <input
                 #reimportRdfFileInput
                 type="file"
                 [accept]="acceptedRdfFileExtensions"
                 (change)="onReimportRdfFileChosen($event)"
                 class="hidden">
+
+              <button
+                (click)="dataSourcesConfigurationFileInput.click()"
+                class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                matTooltip="Import a data sources configuration (not available yet)"
+                aria-label="Import configuration">
                 <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                 </svg>
@@ -98,6 +100,7 @@
                 [class.bg-blue-50]="isFilterMenuShown"
                 [class.border-blue-300]="isFilterMenuShown"
                 class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                matTooltip="Filter the data sources"
                 aria-label="Advanced filters">
                 <svg class="w-5 h-5" [class.text-blue-600]="isFilterMenuShown" [class.text-gray-600]="!isFilterMenuShown" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path>
@@ -191,6 +194,7 @@
                 [class.bg-blue-50]="isExportMenuShown"
                 [class.border-blue-300]="isExportMenuShown"
                 class="p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                matTooltip="Export the list of data sources (JSON, CSV) or their configuration"
                 aria-label="Export data">
                 <svg class="w-5 h-5" [class.text-blue-600]="isExportMenuShown" [class.text-gray-600]="!isExportMenuShown" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
@@ -635,7 +639,8 @@
                       <button
                         (click)="openDataSourceFormToEdit(dataSource); $event.stopPropagation()"
                         class="text-blue-600 hover:text-blue-800 transition-colors disabled:cursor-not-allowed"
-                        [attr.aria-label]="dataSource.isEditable === false ? 'Cannot edit external source' : 'Edit'">
+                        [matTooltip]="dataSource.dataSourceKind === 'EXTERNAL' ? 'Edit the name, description and import settings (the data is read-only)' : 'Edit the name and description'"
+                        aria-label="Edit">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                         </svg>
@@ -644,19 +649,25 @@
                         *ngIf="dataSource.dataSourceKind === 'EXTERNAL'"
                         (click)="reimportDataSourceFromList(dataSource); $event.stopPropagation()"
                         class="text-purple-600 hover:text-purple-800 transition-colors"
+                        matTooltip="Re-import: replace the data of this source with the current content of its file or folder"
                         aria-label="Re-import">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                         </svg>
                       </button>
-                      <button
-                        (click)="confirmAndDeleteDataSource(dataSource); $event.stopPropagation()"
-                        class="text-red-600 hover:text-red-800 transition-colors"
-                        aria-label="Delete">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                        </svg>
-                      </button>
+                      <!-- The tooltip is on the span: a disabled button gets no mouse event -->
+                      <span class="inline-flex" (click)="$event.stopPropagation()"
+                            [matTooltip]="dataSource.dataSourceKind === 'INTERNAL' ? 'The internal data source of a project cannot be deleted' : 'Delete the data source and all its data'">
+                        <button
+                          (click)="confirmAndDeleteDataSource(dataSource)"
+                          class="text-red-600 hover:text-red-800 transition-colors disabled:text-gray-300 disabled:cursor-not-allowed"
+                          [disabled]="dataSource.dataSourceKind === 'INTERNAL'"
+                          aria-label="Delete">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                          </svg>
+                        </button>
+                      </span>
                     </div>
                   </td>
                 </tr>
