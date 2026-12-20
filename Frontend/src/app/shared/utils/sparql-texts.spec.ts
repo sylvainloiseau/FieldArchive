@@ -37,6 +37,7 @@ describe('sparql-texts', () => {
   it('detects the operation after the prologue', () => {
     expect(detectedSparqlOperationOf('PREFIX rico: <https://x#>\n# INSERT\nSELECT ?s WHERE {}')).toBe('SELECT');
     expect(detectedSparqlOperationOf('PREFIX rico: <https://x#>\nINSERT DATA { }')).toBe('UPDATE');
+    expect(detectedSparqlOperationOf('PREFIX a: <https://a#> PREFIX b: <https://b#> INSERT DATA { }')).toBe('UPDATE');
     expect(detectedSparqlOperationOf('DELETE WHERE { ?s ?p ?o }')).toBe('UPDATE');
     expect(detectedSparqlOperationOf('ASK {}')).toBeNull();
   });

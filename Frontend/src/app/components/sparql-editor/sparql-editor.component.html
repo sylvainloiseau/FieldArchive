@@ -1,5 +1,5 @@
 <div class="flex flex-col h-full min-h-0">
-  <!-- name, description, kind -->
+  <!-- name, description -->
   <div class="flex flex-wrap items-start gap-3">
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-80">
       <mat-label>Name</mat-label>
@@ -9,10 +9,6 @@
       <mat-label>Description</mat-label>
       <input matInput [(ngModel)]="queryDescription">
     </mat-form-field>
-    <mat-button-toggle-group [(ngModel)]="operationKind" class="mt-1" hideSingleSelectionIndicator
-                             matTooltip="Detected from the text; SELECT reads, UPDATE writes in the project's own data">
-      <mat-button-toggle *ngFor="let sparqlOperation of sparqlOperations" [value]="sparqlOperation">{{ sparqlOperation }}</mat-button-toggle>
-    </mat-button-toggle-group>
   </div>
 
   <!-- state line -->
@@ -66,7 +62,7 @@
       💾 {{ savedQueryInEditor ? 'Save changes' : 'Save' }}
     </button>
     <button mat-flat-button color="primary" [disabled]="isRunning || !sparqlText.trim()" (click)="runSparqlText()">
-      ▶ {{ isRunning ? 'Running…' : (operationKind === 'UPDATE' ? 'Run update' : 'Run query') }}
+      ▶ {{ isRunning ? 'Running…' : (operationOfSparqlText === 'UPDATE' ? 'Run update' : 'Run query') }}
     </button>
   </div>
   <mat-progress-bar *ngIf="isRunning" mode="indeterminate" class="mt-2"></mat-progress-bar>

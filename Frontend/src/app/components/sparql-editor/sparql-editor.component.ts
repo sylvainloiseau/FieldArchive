@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -62,7 +61,7 @@ const METADATA_GRAPH_IRI = 'http://cnrs.lacito/app#/context/metadata';
 @Component({
   selector: 'app-sparql-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatInputModule, MatMenuModule,
+  imports: [CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatMenuModule,
     MatProgressBarModule, MatTooltipModule, SparqlCodeEditorComponent, SparqlResultTableComponent, QueryPlaceholderFormComponent],
   templateUrl: './sparql-editor.component.html'
 })
@@ -71,12 +70,9 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
   /** A saved query was created, changed, or run: the lists showing them reload. */
   @Output() savedQueriesChanged = new EventEmitter<void>();
 
-  readonly sparqlOperations: SparqlOperation[] = ['SELECT', 'UPDATE'];
-
   queryName = '';
   queryDescription = '';
   sparqlText = '';
-  operationKind: SparqlOperation = 'SELECT';
   editorOrigin: SparqlEditorOrigin = { kind: 'NEW' };
   /** Set while the editor holds a query that comes from a natural-language question; cleared after its first successful run. */
   questionContextOfSparqlText: QuestionContext | null = null;
@@ -125,7 +121,6 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
       if (!sparqlHandOff) return;
       this.nlQueryService.sparqlHandOffToSparqlPage$.next(null);
       this.startLoadedQuery({ kind: 'QUESTION', question: sparqlHandOff.questionContext.question }, '', '', sparqlHandOff.sparql, [], null);
-      this.operationKind = sparqlHandOff.operationKind;
       this.questionContextOfSparqlText = sparqlHandOff.questionContext;
       this.changeDetectorRef.detectChanges();
       if (sparqlHandOff.runAtOnce) this.runSparqlText();
@@ -143,7 +138,6 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
   /** The demo query in the editor; the name stays empty, so that the user names it to save it. */
   loadDemoQuery(demoQuery: DemoQuery): void {
     this.startLoadedQuery({ kind: 'DEMO', demoQuery }, '', demoQuery.description, demoQuery.sparql, demoQuery.placeholders, null);
-    this.operationKind = demoQuery.operation;
   }
 
   /** run: name and text, then run (an update after a confirmation); edit: name and text; duplicate: text only. */
@@ -153,7 +147,6 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
     } else {
       this.startLoadedQuery({ kind: 'SAVED_QUERY', savedQuery }, savedQuery.name, savedQuery.description, savedQuery.sparql, savedQuery.placeholders, savedQuery);
     }
-    this.operationKind = savedQuery.operation;
     if (savedQueryLoadMode !== 'run') return;
     const missingPlaceholderNames = placeholdersWithoutValue(this.placeholdersOfText, this.valueByPlaceholderName);
     if (missingPlaceholderNames.length) {
@@ -177,7 +170,6 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
   /** An empty editor, for a new query. */
   startNewQuery(): void {
     this.startLoadedQuery({ kind: 'NEW' }, '', '', '', [], null);
-    this.operationKind = 'SELECT';
   }
 
   private startLoadedQuery(editorOrigin: SparqlEditorOrigin, queryName: string, queryDescription: string, sparqlText: string,
@@ -219,10 +211,13 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
 
   onSparqlTextChanged(sparqlText: string): void {
     this.sparqlText = sparqlText;
-    const detectedOperation = detectedSparqlOperationOf(sparqlText);
-    if (detectedOperation) this.operationKind = detectedOperation;
     if (this.sparqlSyntaxError) this.sparqlSyntaxError = null;
     this.recomputePlaceholdersOfText();
+  }
+
+  /** Read from the text; a text that says neither (empty, ASK…) goes to the SELECT endpoint, whose error explains it. */
+  get operationOfSparqlText(): SparqlOperation {
+    return detectedSparqlOperationOf(this.sparqlText) ?? 'SELECT';
   }
 
   private recomputePlaceholdersOfText(): void {
@@ -290,7 +285,7 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
     }
     // Line breaks are kept: they end "#" comments, so collapsing them would comment out the rest of the query.
     const sparqlToRun = sparqlTextWithPlaceholderValues(this.sparqlText, this.placeholdersOfText, this.valueByPlaceholderName).trim();
-    const operationToRun = detectedSparqlOperationOf(sparqlToRun) ?? this.operationKind;
+    const operationToRun = this.operationOfSparqlText;
     const questionContext = this.questionContextOfSparqlText;
     const savedQueryName = this.queryName.trim() || null;
 
@@ -399,7 +394,7 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
       name: this.queryName.trim(),
       description: this.queryDescription.trim(),
       sparql: this.sparqlText,
-      operation: detectedSparqlOperationOf(this.sparqlText) ?? this.operationKind,
+      operation: this.operationOfSparqlText,
       placeholders: placeholderDeclarationsToSave(this.placeholdersOfText),
       demoQueryId: this.editorOrigin.kind === 'DEMO' ? this.editorOrigin.demoQuery.id
         : this.editorOrigin.kind === 'DUPLICATE' ? this.editorOrigin.savedQuery.demoQueryId : null
@@ -434,7 +429,7 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
 
   private currentQuerySnapshot(): string {
     return this.snapshotOf(this.queryName.trim(), this.queryDescription.trim(), this.sparqlText,
-      detectedSparqlOperationOf(this.sparqlText) ?? this.operationKind, placeholderDeclarationsToSave(this.placeholdersOfText));
+      this.operationOfSparqlText, placeholderDeclarationsToSave(this.placeholdersOfText));
   }
 
   private snapshotOf(name: string, description: string, sparql: string, operation: SparqlOperation, placeholders: QueryPlaceholder[]): string {

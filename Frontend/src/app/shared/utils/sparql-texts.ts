@@ -88,7 +88,7 @@ export function sparqlTextWithCompactIris(sparqlText: string, knownPrefixDeclara
 /** SELECT or UPDATE, from the first keyword after the prologue (PREFIX / BASE); null when the text says neither. */
 export function detectedSparqlOperationOf(sparqlText: string): SparqlOperation | null {
   const textAfterPrologue = sparqlTextWithoutCommentsStringsAndIris(sparqlText)
-    .replace(/^\s*(PREFIX\s+[\w.-]*:\s*<>|BASE\s*<>)\s*/gim, '')
+    .replace(/^(\s*(PREFIX\s+[^\s:]*:\s*<>|BASE\s*<>))+/i, '')
     .trim();
   const firstKeywordMatch = /^([A-Za-z]+)/.exec(textAfterPrologue);
   if (!firstKeywordMatch) return null;

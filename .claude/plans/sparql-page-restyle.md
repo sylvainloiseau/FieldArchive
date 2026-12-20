@@ -7,7 +7,7 @@ use the six RiC-O wiring properties (`relationHasSource`, `relationHasTarget`, `
 `thingIs…Relation`) rather than `rdfs:subPropertyOf*` (RiC-O has no subproperty of them used by the application);
 a relation's two ends are two triple patterns (RDF4J returns wrong rows for an object list after an alternative
 path); a demo `named-graphs-with-triple-counts` was added; the helper pickers are one `sparql-term-picker-dialog`;
-the SELECT/UPDATE toggle stays, set from the text as it is typed (§8.2 in part); the parse error keeps the first line
+the SELECT/UPDATE toggle is removed, the operation being read from the text (§8.2); the parse error keeps the first line
 of RDF4J's message. The other suggestions of §8 are not done. Every question of §9 answered on 2026-12-19. The user-facing rules of
 saved queries (names, replacement, run statistics) are written in `Doc/Manual.md`, *SPARQL page* → *Saved
 queries*: the implementation follows that text.
