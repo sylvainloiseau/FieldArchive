@@ -1,6 +1,6 @@
 {
   "name": "field_archive",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "Application desktop RDF — Angular + Spring Boot + Electron",
   "main": "electron/main.js",
   "scripts": {
