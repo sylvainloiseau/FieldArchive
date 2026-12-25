@@ -4,7 +4,7 @@ import { PropertyDefinition } from './ontology-catalog.model';
 /** Whether a data source, entity, type or value belongs to the internal data source (editable) or to an external one. */
 export type DataSourceKind = 'INTERNAL' | 'EXTERNAL';
 
-/** The kind of the values of an entity property. */
+/** The kind of a value of an entity property: a literal, an IRI (a linked entity), or another RDF term (a blank node). */
 export type ValueKind = 'LITERAL' | 'IRI' | 'OTHER';
 
 export interface EntityType {
@@ -14,6 +14,7 @@ export interface EntityType {
 }
 
 export interface EntityPropertyValue {
+  /** Set on every value read; a property may hold literals and IRIs. In a request, null takes the property's kind. */
   valueKind?: ValueKind | null;
   /** The literal, or the IRI of the linked entity. */
   value: string | null;
@@ -27,6 +28,7 @@ export interface EntityPropertyValue {
 
 export interface EntityProperty {
   predicateIri: string;
+  /** Read: the kind of the first value read. In a request: the kind of the values that give none. */
   valueKind: ValueKind;
   values: EntityPropertyValue[];
   propertyDefinition?: PropertyDefinition | null;

@@ -1,0 +1,21 @@
+<h2 mat-dialog-title>Preferences</h2>
+<mat-dialog-content class="text-sm">
+  <p class="text-gray-600 mb-4">These settings are those of the application: they apply to every project.</p>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
+    <mat-label>Maximum drop-down size</mat-label>
+    <input matInput type="number" min="1" [max]="largestMaximumDropDownSize" step="1" [(ngModel)]="maximumDropDownSize"
+           (keydown.enter)="saveApplicationPreferences()" cdkFocusInitial>
+  </mat-form-field>
+  <p class="text-xs mt-1" [ngClass]="isMaximumDropDownSizeValid ? 'text-gray-500' : 'text-red-600'">
+    <ng-container *ngIf="isMaximumDropDownSizeValid; else invalidMaximumDropDownSize">
+      In the entity editor, a list of entities to link is a drop-down when it has at most this many entities; a longer
+      list is replaced by a search dialog (the term picker).
+    </ng-container>
+    <ng-template #invalidMaximumDropDownSize>A whole number between 1 and {{ largestMaximumDropDownSize }}.</ng-template>
+  </p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="!isMaximumDropDownSizeValid || isSaving" (click)="saveApplicationPreferences()">Save</button>
+</mat-dialog-actions>

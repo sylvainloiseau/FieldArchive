@@ -18,22 +18,34 @@ export class EntityHttpService {
 
   constructor(private httpClient: HttpClient) {}
 
-  /** GET /entities/search: the entities whose name matches the text, best first; with typeIri, of that type or a subtype. */
-  searchEntitiesByName(searchText: string, typeIri?: string | null, limit = 20): Observable<CandidateEntity[]> {
+  /**
+   * GET /entities/search: the entities whose name matches the text, best first; with one or several typeIri, of one of
+   * those types or of a subtype.
+   */
+  searchEntitiesByName(searchText: string, typeIriOrIris?: string | string[] | null, limit = 20): Observable<CandidateEntity[]> {
     let searchQueryParameters = new HttpParams().set('searchText', searchText).set('limit', String(limit));
-    if (typeIri) searchQueryParameters = searchQueryParameters.set('typeIri', typeIri);
+    const typeIris = typeIriOrIris == null ? [] : Array.isArray(typeIriOrIris) ? typeIriOrIris : [typeIriOrIris];
+    for (const typeIri of typeIris) {
+      if (typeIri) searchQueryParameters = searchQueryParameters.append('typeIri', typeIri);
+    }
     return this.httpClient.get<CandidateEntity[]>(`${this.entitiesApiUrl}/search`, { params: searchQueryParameters });
   }
 
-  /** GET /entities?typeIri=…: the entity summaries of one or several types. */
-  getEntitySummariesOfTypes(typeIriOrIris: string | string[], includeSubtypes = false): Observable<EntitySummary[]> {
+  /** GET /entities?typeIri=…: the entity summaries of one or several types; with a limit, at most that many. */
+  getEntitySummariesOfTypes(typeIriOrIris: string | string[], includeSubtypes = false, limit: number | null = null): Observable<EntitySummary[]> {
     const typeIris = Array.isArray(typeIriOrIris) ? typeIriOrIris : [typeIriOrIris];
     let entityQueryParameters = new HttpParams();
     for (const typeIri of typeIris) {
       entityQueryParameters = entityQueryParameters.append('typeIri', typeIri);
     }
     if (includeSubtypes) entityQueryParameters = entityQueryParameters.set('includeSubtypes', 'true');
+    if (limit != null) entityQueryParameters = entityQueryParameters.set('limit', String(limit));
     return this.httpClient.get<EntitySummary[]>(this.entitiesApiUrl, { params: entityQueryParameters });
+  }
+
+  /** GET /entities/of-any-type: at most `limit` entities of the data sources, whatever their type. */
+  getEntitySummariesOfAnyType(limit: number): Observable<EntitySummary[]> {
+    return this.httpClient.get<EntitySummary[]>(`${this.entitiesApiUrl}/of-any-type`, { params: new HttpParams().set('limit', String(limit)) });
   }
 
   /** GET /entities without type: the summaries of the untyped entities (no rdf:type). */

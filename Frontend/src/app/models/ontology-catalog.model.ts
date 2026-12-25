@@ -1,8 +1,11 @@
 // The ontology catalog (GET /ontologies/catalog): per ontology namespace, the configured main lists,
 // the types used in the project and the property definitions (backend OntologyCatalogEntryDto, OntologyPropertyDto…).
 
-/** Whether a property's values are entities (IRIs) or literals; UNKNOWN when nothing tells. */
-export type PropertyKind = 'OBJECT_PROPERTY' | 'DATA_PROPERTY' | 'UNKNOWN';
+/**
+ * Whether a property's values are entities (IRIs), literals, or either: a *text or link property*, declared without a
+ * range and neither owl:ObjectProperty nor owl:DatatypeProperty. UNKNOWN is never in a property definition.
+ */
+export type PropertyKind = 'OBJECT_PROPERTY' | 'DATA_PROPERTY' | 'TEXT_OR_LINK_PROPERTY' | 'UNKNOWN';
 
 /** The kind of literal a data property takes, read from its range datatype. */
 export type DatatypeCategory = 'STRING' | 'BOOLEAN' | 'INTEGER' | 'DECIMAL' | 'FLOAT' | 'DATETIME' | 'BINARY' | 'URI' | 'LITERAL';
@@ -99,6 +102,11 @@ export interface OntologyCatalogEntry {
   relationTypeIris: string[];
   /** The properties the relation rows replace (role properties, properties whose range is a relation): never shown nor offered. */
   relationValuedPropertyIris: string[];
+  /**
+   * configuration.json `arePropertiesApplicableToAnyType` (Dublin Core): the properties declared without a domain apply
+   * to any entity, and the ontology's tab offers them even to an entity with no type of the ontology.
+   */
+  arePropertiesApplicableToAnyType: boolean;
 }
 
 /** The ontology catalog, keyed by the ontology's namespace. */

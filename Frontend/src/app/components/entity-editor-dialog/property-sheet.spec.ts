@@ -1,4 +1,7 @@
-import { buildPropertySheets, RICO_NAME_PROPERTY_IRI, UNKNOWN_ONTOLOGIES_TAB_KEY, unknownOntologyPropertyLabelOf } from './property-sheet';
+import {
+  addablePropertyDefinitionsOf, buildPropertySheets, isTextOrLinkRow, RICO_NAME_PROPERTY_IRI, UNKNOWN_ONTOLOGIES_TAB_KEY, unknownOntologyPropertyLabelOf,
+  valueKindOfNewValuesOf
+} from './property-sheet';
 
 describe('buildPropertySheets', () => {
   const RICO_NAMESPACE = 'https://www.ica.org/standards/RiC/ontology';
@@ -81,5 +84,48 @@ describe('buildPropertySheets', () => {
     expect(propertySheets[UNKNOWN_ONTOLOGIES_TAB_KEY].otherProperties.map((row: any) => unknownOntologyPropertyLabelOf(row.predicateIri)))
       .toEqual(['dcterms:created', 'dcterms:modified', 'mentions']);
     expect(buildPropertySheets(entity, [RICO + 'Activity'], ontologyCatalog)[UNKNOWN_ONTOLOGIES_TAB_KEY]).toBeUndefined();
+  });
+});
+
+describe('text or link properties and properties applicable to any type', () => {
+  const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/';
+  const FOAF_NAMESPACE = 'http://xmlns.com/foaf/0.1/';
+
+  function definitionWithoutDomain(iri: string, kind: string) {
+    return {
+      iri, localName: iri.substring(iri.lastIndexOf('/') + 1), label: null, kind, domainIri: null, domainLocalName: null,
+      rangeTypes: [], datatypeCategory: 'LITERAL', datatypeIri: null, language: null, cardinality: null, isSymmetric: false
+    };
+  }
+
+  const ontologyCatalog: any = {
+    [DC_NAMESPACE]: {
+      name: 'dc', arePropertiesApplicableToAnyType: true,
+      propertyDefinitions: [definitionWithoutDomain(DC_NAMESPACE + 'creator', 'TEXT_OR_LINK_PROPERTY'), definitionWithoutDomain(DC_NAMESPACE + 'title', 'TEXT_OR_LINK_PROPERTY')]
+    },
+    [FOAF_NAMESPACE]: {
+      name: 'foaf', arePropertiesApplicableToAnyType: false,
+      propertyDefinitions: [definitionWithoutDomain(FOAF_NAMESPACE + 'membershipClass', 'TEXT_OR_LINK_PROPERTY')]
+    }
+  };
+
+  it('offers the properties without domain only in an ontology whose properties apply to any type', () => {
+    const noType = new Set<string>();
+
+    expect(addablePropertyDefinitionsOf(ontologyCatalog[DC_NAMESPACE], noType, new Set([DC_NAMESPACE + 'title']), new Set())
+      .map(propertyDefinition => propertyDefinition.iri)).toEqual([DC_NAMESPACE + 'creator']);
+    expect(addablePropertyDefinitionsOf(ontologyCatalog[FOAF_NAMESPACE], noType, new Set(), new Set())).toEqual([]);
+  });
+
+  it('gives a text or link row literal new values, whatever the kind of its first value', () => {
+    const entity: any = { iri: 'http://ex.org/record', properties: [
+      { predicateIri: DC_NAMESPACE + 'creator', valueKind: 'IRI', values: [{ valueKind: 'IRI', value: 'http://ex.org/jean', dataSourceKind: 'INTERNAL' }] }
+    ] };
+
+    const creatorRow = buildPropertySheets(entity, [], ontologyCatalog)[DC_NAMESPACE].otherProperties[0];
+
+    expect(isTextOrLinkRow(creatorRow)).toBeTrue();
+    expect(valueKindOfNewValuesOf(creatorRow)).toBe('LITERAL');
+    expect(valueKindOfNewValuesOf({ predicateIri: 'http://example.org/p', valueKind: 'IRI', values: [] })).toBe('IRI');
   });
 });

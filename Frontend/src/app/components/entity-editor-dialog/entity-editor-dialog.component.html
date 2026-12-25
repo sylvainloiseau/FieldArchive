@@ -172,8 +172,8 @@
           </p>
 
           <div class="flex justify-end mt-3">
-            <span [matTooltip]="displayedEntityHasTypeInOntology(ontologyTab.key) ? '' : 'Give the entity a type of this ontology first'">
-              <button mat-stroked-button type="button" [disabled]="!displayedEntityHasTypeInOntology(ontologyTab.key)" (click)="openPropertySelectorDialogToAddProperty()">+ Add property</button>
+            <span [matTooltip]="canAddPropertyInOntologyTab(ontologyTab.key) ? '' : 'Give the entity a type of this ontology first'">
+              <button mat-stroked-button type="button" [disabled]="!canAddPropertyInOntologyTab(ontologyTab.key)" (click)="openPropertySelectorDialogToAddProperty()">+ Add property</button>
             </span>
           </div>
         </div>

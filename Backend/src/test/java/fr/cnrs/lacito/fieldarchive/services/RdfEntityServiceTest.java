@@ -8,6 +8,7 @@ import fr.cnrs.lacito.fieldarchive.dtos.ReplaceInternalPartOfEntityRequest;
 import fr.cnrs.lacito.fieldarchive.core.LiteralDatatypes;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.dtos.EntityPropertyValueDto;
+import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
@@ -60,6 +61,107 @@ class RdfEntityServiceTest extends OpenProjectTestBase {
         EntityDto replaced = entityService.replaceInternalPartOfEntity(created.iri, deleteFirstTitle);
 
         assertThat(propertyOf(replaced, dctermsTitle).values).extracting(value -> value.value).containsExactly("Second title");
+    }
+
+    @Test
+    void aPropertyHoldingALiteralAndAnIriIsReadAndSavedWithTheKindOfEachValue() {
+        String dcCreator = "http://purl.org/dc/elements/1.1/creator";
+        EntityDto linkedPerson = createPersonNamed("Jean Dupont");
+        EntityDto record = createPersonNamed("Ada");
+        EntityPropertyDto creators = literalProperty(dcCreator, "Anonymous");
+        EntityPropertyValueDto linkedCreator = new EntityPropertyValueDto();
+        linkedCreator.valueKind = ValueKind.IRI;
+        linkedCreator.value = linkedPerson.iri;
+        creators.values.add(linkedCreator);
+        ReplaceInternalPartOfEntityRequest addCreators = new ReplaceInternalPartOfEntityRequest();
+        addCreators.properties = List.of(creators);
+        addCreators.typeIris = List.of(RICO_PERSON);
+
+        EntityDto saved = entityService.replaceInternalPartOfEntity(record.iri, addCreators);
+        // saved again as read: nothing changes
+        ReplaceInternalPartOfEntityRequest saveAsRead = new ReplaceInternalPartOfEntityRequest();
+        saveAsRead.properties = List.of(propertyOf(saved, dcCreator));
+        saveAsRead.typeIris = List.of(RICO_PERSON);
+        EntityDto savedAgain = entityService.replaceInternalPartOfEntity(record.iri, saveAsRead);
+
+        for (EntityDto entity : List.of(saved, savedAgain)) {
+            assertThat(propertyOf(entity, dcCreator).values)
+                    .extracting(value -> value.valueKind + " " + value.value)
+                    .containsExactlyInAnyOrder("LITERAL Anonymous", "IRI " + linkedPerson.iri);
+            assertThat(propertyOf(entity, dcCreator).values).filteredOn(value -> value.valueKind == ValueKind.IRI)
+                    .extracting(value -> value.linkedEntityName).containsExactly("Jean Dupont");
+        }
+    }
+
+    @Test
+    void aValueWithoutKindTakesTheKindOfItsProperty() {
+        EntityDto created = createPersonNamed("Ada");
+        EntityPropertyDto label = literalProperty(RDFS_LABEL, "Ada Lovelace");
+        label.values.get(0).valueKind = null;
+        ReplaceInternalPartOfEntityRequest request = new ReplaceInternalPartOfEntityRequest();
+        request.properties = List.of(label);
+        request.typeIris = List.of(RICO_PERSON);
+
+        EntityDto replaced = entityService.replaceInternalPartOfEntity(created.iri, request);
+
+        assertThat(propertyOf(replaced, RDFS_LABEL).values).extracting(value -> value.valueKind + " " + value.value)
+                .containsExactly("LITERAL Ada Lovelace");
+    }
+
+    @Test
+    void theBookkeepingDatesAreNeitherReplacedNorDeletedByTheEditor() {
+        EntityDto created = createPersonNamed("Ada");
+        String createdAt = propertyOf(created, InternalDataBookkeeping.DCTERMS_CREATED).values.get(0).value;
+        EntityPropertyDto createdWithoutValues = literalProperty(InternalDataBookkeeping.DCTERMS_CREATED, "unused");
+        createdWithoutValues.values = null;
+        ReplaceInternalPartOfEntityRequest request = new ReplaceInternalPartOfEntityRequest();
+        request.properties = List.of(createdWithoutValues, literalProperty(InternalDataBookkeeping.DCTERMS_MODIFIED, "2000-01-01T00:00:00Z"));
+        request.typeIris = List.of(RICO_PERSON);
+
+        EntityDto replaced = entityService.replaceInternalPartOfEntity(created.iri, request);
+
+        assertThat(propertyOf(replaced, InternalDataBookkeeping.DCTERMS_CREATED).values).extracting(value -> value.value).containsExactly(createdAt);
+        assertThat(propertyOf(replaced, InternalDataBookkeeping.DCTERMS_MODIFIED).values).extracting(value -> value.value)
+                .hasSize(1).doesNotContain("2000-01-01T00:00:00Z");
+    }
+
+    @Test
+    void aLimitedListOfEntitySummariesStopsAtTheLimit() {
+        for (String name : List.of("Ada", "Bea", "Cleo")) createPersonNamed(name);
+
+        assertThat(entityService.listEntitySummariesOfTypes(List.of(RICO_PERSON), true, 2)).hasSize(2);
+        assertThat(entityService.listEntitySummariesOfTypes(List.of(RICO_PERSON), true, 10)).extracting(summary -> summary.displayName)
+                .containsExactly("Ada", "Bea", "Cleo");
+    }
+
+    @Test
+    void theEntitiesOfAnyTypeAreThoseOfTheDataSources() {
+        createPersonNamed("Ada");
+        CreateEntityRequest placeRequest = new CreateEntityRequest();
+        EntityTypeDto placeType = new EntityTypeDto();
+        placeType.iri = "https://www.ica.org/standards/RiC/ontology#Place";
+        placeRequest.types = List.of(placeType);
+        placeRequest.properties = List.of(literalProperty(RDFS_LABEL, "Paris"));
+        entityService.createEntity(placeRequest);
+
+        assertThat(entityService.listEntitySummariesOfAnyType(10)).extracting(summary -> summary.displayName).containsExactly("Ada", "Paris");
+        assertThat(entityService.listEntitySummariesOfAnyType(1)).hasSize(1);
+    }
+
+    @Test
+    void theSearchByNameTakesSeveralTypes() {
+        createPersonNamed("Paris Hilton");
+        CreateEntityRequest placeRequest = new CreateEntityRequest();
+        EntityTypeDto placeType = new EntityTypeDto();
+        placeType.iri = "https://www.ica.org/standards/RiC/ontology#Place";
+        placeRequest.types = List.of(placeType);
+        placeRequest.properties = List.of(literalProperty(RDFS_LABEL, "Paris"));
+        entityService.createEntity(placeRequest);
+
+        assertThat(entityService.searchEntitiesByNameAmongTypes("Paris", List.of(placeType.iri), 10)).extracting(candidate -> candidate.displayName)
+                .containsExactly("Paris");
+        assertThat(entityService.searchEntitiesByNameAmongTypes("Paris", List.of(placeType.iri, RICO_PERSON), 10)).hasSize(2);
+        assertThat(entityService.searchEntitiesByNameAmongTypes("Paris", List.of(), 10)).hasSize(2);
     }
 
     @Test

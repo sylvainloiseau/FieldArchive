@@ -9,6 +9,56 @@
       "mainTerminologies": [],
       "mainProperties": {}
     },
+    "http://purl.org/dc/elements/1.1/": {
+      "name": "dc",
+      "description": "Dublin Core Metadata Element Set, version 1.1: the fifteen core elements (title, creator, subject, description, date, type, format, identifier, source, language, relation, coverage, rights, publisher, contributor), declared without domain nor range.",
+      "url": "https://www.dublincore.org/specifications/dublin-core/dces/",
+      "file": "ontologies/dcelements.rdf",
+      "mainTypes": [],
+      "mainTerminologies": [],
+      "mainProperties": {},
+      "arePropertiesApplicableToAnyType": true
+    },
+    "http://purl.org/dc/terms/": {
+      "name": "dcterms",
+      "description": "DCMI Metadata Terms: the properties and classes maintained by the Dublin Core Metadata Initiative, including the fifteen core elements with refined semantics.",
+      "url": "https://www.dublincore.org/specifications/dublin-core/dcmi-terms/",
+      "file": "ontologies/dcterms.rdf",
+      "mainTypes": [],
+      "mainTerminologies": [],
+      "mainProperties": {},
+      "datatypeHints": {
+        "available": "date",
+        "created": "date",
+        "date": "date",
+        "dateAccepted": "date",
+        "dateCopyrighted": "date",
+        "dateSubmitted": "date",
+        "issued": "date",
+        "modified": "date",
+        "valid": "date"
+      },
+      "hiddenPropertyLocalNames": [
+        "created",
+        "modified"
+      ],
+      "arePropertiesApplicableToAnyType": true
+    },
+    "http://purl.org/dc/dcmitype/": {
+      "name": "dcmitype",
+      "description": "DCMI Type Vocabulary: classes for the nature or genre of a resource (Sound, MovingImage, StillImage, Text, Collection, Dataset…).",
+      "url": "https://www.dublincore.org/specifications/dublin-core/dcmi-type-vocabulary/",
+      "file": "ontologies/dcmitype.rdf",
+      "mainTypes": [
+        "http://purl.org/dc/dcmitype/Sound",
+        "http://purl.org/dc/dcmitype/MovingImage",
+        "http://purl.org/dc/dcmitype/StillImage",
+        "http://purl.org/dc/dcmitype/Text",
+        "http://purl.org/dc/dcmitype/Collection"
+      ],
+      "mainTerminologies": [],
+      "mainProperties": {}
+    },
     "https://w3id.org/pnv#": {
       "name": "pnv",
       "description": "The Person Name Vocabulary (PNV) is an rdf vocabulary and data model for persons&apos; names. It is applicable to many datasets in which persons are described, as it accommodates different levels of data granularity.",
@@ -29,7 +79,7 @@
     },
     "http://purl.org/ontology/bibo/": {
       "name": "bibo",
-      "desc": "Bibliographic Ontology (BIBO) in RDF",
+      "description": "Bibliographic Ontology (BIBO) in RDF",
       "url": "https://www.dublincore.org/specifications/bibo/bibo/",
       "file": "ontologies/bibo.rdf",
       "mainTypes": [],
@@ -75,7 +125,8 @@
         "https://www.ica.org/standards/RiC/ontology#ContentType",
         "https://www.ica.org/standards/RiC/ontology#Language",
         "https://www.ica.org/standards/RiC/ontology#PlaceType",
-        "https://www.ica.org/standards/RiC/ontology#RoleType"
+        "https://www.ica.org/standards/RiC/ontology#RoleType",
+        "https://www.ica.org/standards/RiC/ontology#IdentifierType"
       ],
       "mainProperties": {
         "Activity": [

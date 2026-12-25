@@ -4,9 +4,10 @@
     <div class="font-medium text-gray-800 break-words" [ngClass]="isInSubForm ? 'text-xs pt-1' : 'text-sm'" [matTooltip]="isDeleteOnly ? property.predicateIri : ''">{{ propertyLabel }}</div>
     <div *ngIf="isDeleteOnly && secondaryLabel" class="text-xs text-gray-400 truncate" [title]="secondaryLabel">{{ secondaryLabel }}</div>
     <ng-container *ngIf="!isNameField && !isDeleteOnly">
-      <div *ngIf="property.valueKind === 'IRI'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
+      <div *ngIf="valueKindOfNewValues === 'IRI'" class="text-xs text-gray-400 truncate" [title]="rangeLocalNameLabel">
         {{ rangeLocalNameLabel || 'Cannot find range name' }}
       </div>
+      <div *ngIf="isTextOrLinkRow" class="text-xs text-gray-400 truncate" title="Each value is a text or a link to an entity">text or link</div>
       <div *ngIf="property.propertyDefinition?.cardinality?.min || property.propertyDefinition?.cardinality?.max" class="text-[11px] text-gray-500">
         <span *ngIf="property.propertyDefinition?.cardinality?.min"
               [ngClass]="property.values?.length >= property.propertyDefinition?.cardinality?.min ? 'text-emerald-700' : 'text-red-600'"
@@ -20,44 +21,58 @@
   </div>
 
   <div class="min-w-0 space-y-1">
-    <!-- Object property: linked entities, then the drop-down of range candidates to add one -->
-    <ng-container *ngIf="property.valueKind === 'IRI' && (showLinkPickerWithoutValue || property.values?.length)">
-      <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
-      <div *ngIf="canLinkAnotherEntity && !isDeleteOnly && rangeTypeIrisOf(property).length" class="flex items-center gap-2">
-        <select
-          (focus)="loadRangeCandidatesOnce(property)"
-          (change)="onRangeCandidateChosen($event)"
-          class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white cursor-pointer border-gray-200"
-          [attr.aria-label]="'Add a value to ' + propertyLabel"
-        >
-          <option value="" selected disabled>{{ linkPickerPrompt }}</option>
-          <option *ngIf="rangeCandidatesOf(property)?.isLoading" value="" disabled>Loading…</option>
-          <optgroup *ngFor="let rangeCandidateGroup of rangeCandidatesOf(property)?.candidateGroupsByType ?? []" [label]="rangeCandidateGroup.typeLabel">
-            <option *ngFor="let rangeCandidate of rangeCandidateGroup.candidateEntities; trackBy: trackRangeCandidateByIri" [value]="rangeCandidate.iri">{{ rangeCandidate.displayName }}</option>
-          </optgroup>
-        </select>
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="createEntityOfRangeAndLinkIt()"
-          matTooltip="Create a new entity of this type and link it"
-        >Create</button>
-      </div>
-    </ng-container>
+    <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
 
-    <!-- Literal property -->
-    <ng-container *ngIf="property.valueKind === 'LITERAL'">
-      <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
-    </ng-container>
+    <!-- Object property: the drop-down of range candidates (the term picker when they are too many), and "Create" -->
+    <div *ngIf="valueKindOfNewValues === 'IRI' && (showLinkPickerWithoutValue || property.values?.length) && canLinkAnotherEntity && !isDeleteOnly && rangeTypeIrisOf(property).length"
+         class="flex items-center gap-2">
+      <ng-container *ngTemplateOutlet="linkChooserTemplate; context: { pendingLinkValue: null }"></ng-container>
+      <button
+        mat-stroked-button
+        type="button"
+        (click)="createEntityOfRangeAndLinkIt()"
+        matTooltip="Create a new entity of this type and link it"
+      >Create</button>
+    </div>
   </div>
 </div>
+
+<!--
+  The choice of a linked entity: for the row's new value (pendingLinkValue null: among the range candidates), or for a
+  pending link value of a text or link property (among the entities of any type). A drop-down, or the term picker when
+  the candidates are more than the maximum drop-down size.
+-->
+<ng-template #linkChooserTemplate let-pendingLinkValue="pendingLinkValue">
+  <select
+    *ngIf="!linkCandidatesOf(pendingLinkValue)?.isLongerThanDropDown; else termPickerButton"
+    (focus)="loadLinkCandidatesOnce(pendingLinkValue)"
+    (change)="onLinkCandidateChosen($event, pendingLinkValue)"
+    class="flex-1 min-w-0 text-sm px-2 py-1 border rounded bg-white cursor-pointer border-gray-200"
+    [attr.aria-label]="(pendingLinkValue ? 'Choose the entity of a value of ' : 'Add a value to ') + propertyLabel"
+  >
+    <option value="" selected disabled>{{ pendingLinkValue ? 'Choose an entity…' : linkPickerPrompt }}</option>
+    <option *ngIf="linkCandidatesOf(pendingLinkValue)?.isLoading" value="" disabled>Loading…</option>
+    <option *ngIf="linkCandidatesOf(pendingLinkValue) && !linkCandidatesOf(pendingLinkValue)!.isLoading && !linkCandidatesOf(pendingLinkValue)!.allCandidateEntities.length" value="" disabled>No entity to link</option>
+    <optgroup *ngFor="let rangeCandidateGroup of linkCandidatesOf(pendingLinkValue)?.candidateGroupsByType ?? []" [label]="rangeCandidateGroup.typeLabel">
+      <option *ngFor="let rangeCandidate of rangeCandidateGroup.candidateEntities; trackBy: trackRangeCandidateByIri" [value]="rangeCandidate.iri">{{ rangeCandidate.displayName }}</option>
+    </optgroup>
+  </select>
+  <ng-template #termPickerButton>
+    <button
+      type="button"
+      class="flex-1 min-w-0 text-left text-sm px-2 py-1 border rounded bg-white cursor-pointer border-gray-200 text-gray-700 hover:bg-blue-50"
+      (click)="openTermPickerToChooseLinkedEntity(pendingLinkValue)"
+      matTooltip="Too many entities for a drop-down: search them by name"
+    >⌕ {{ pendingLinkValue ? 'Choose an entity…' : linkPickerPrompt }}</button>
+  </ng-template>
+</ng-template>
 
 <!-- The values of the property -->
 <ng-template #valueListTemplate>
   <ng-container *ngFor="let propertyValue of property.values">
 
     <!-- IRI value: link to the linked entity (its name, else its IRI) -->
-    <div *ngIf="property.valueKind === 'IRI' && propertyValue.value && isValueShown(propertyValue)" class="group flex items-center gap-2 min-w-0">
+    <div *ngIf="valueKindOf(propertyValue) === 'IRI' && propertyValue.value && isValueShown(propertyValue)" class="group flex items-center gap-2 min-w-0">
       <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
       <a
         (click)="entityNavigationRequested.emit(propertyValue.value)"
@@ -85,8 +100,28 @@
       >×</button>
     </div>
 
+    <!-- Pending link value of a text or link property: the choice of its entity, and the switch back to a text -->
+    <div *ngIf="isPendingLinkValue(propertyValue)" class="flex items-center gap-2 min-w-0">
+      <span class="w-1.5 h-1.5 rounded-full bg-blue-300 shrink-0"></span>
+      <ng-container *ngTemplateOutlet="linkChooserTemplate; context: { pendingLinkValue: propertyValue }"></ng-container>
+      <button
+        type="button"
+        class="icon-action-button text-gray-600"
+        (click)="switchPendingLinkToLiteral(propertyValue)"
+        matTooltip="Make it a text again"
+        aria-label="Make it a text again"
+      >T</button>
+      <button
+        type="button"
+        class="icon-action-button text-red-600"
+        (click)="confirmAndDeleteValue(propertyValue)"
+        matTooltip="Delete"
+        aria-label="Delete"
+      >×</button>
+    </div>
+
     <!-- Literal value: its text and datatype chip, or in edit mode the input of its datatype (literal-value-input) -->
-    <div *ngIf="property.valueKind !== 'IRI'" class="group flex items-start gap-2 min-w-0">
+    <div *ngIf="valueKindOf(propertyValue) !== 'IRI'" class="group flex items-start gap-2 min-w-0">
       <app-literal-value-input
         class="flex flex-1 min-w-0"
         [value]="propertyValue.value"
@@ -108,7 +143,15 @@
         aria-label="View file"
       >👁</button>
 
-      <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL'">
+      <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL' && !isBookkeepingRow">
+        <button
+          *ngIf="canSwitchLiteralToLink(propertyValue)"
+          type="button"
+          class="icon-action-button text-blue-700"
+          (click)="switchLiteralToPendingLink(propertyValue)"
+          matTooltip="Make it a link to an entity"
+          aria-label="Make it a link to an entity"
+        >🔗</button>
         <button
           *ngIf="!isDeleteOnly"
           type="button"
@@ -128,12 +171,14 @@
         >×</button>
       </ng-container>
       <app-source-badge *ngIf="propertyValue.dataSourceKind !== 'INTERNAL'" [dataSourceKind]="propertyValue.dataSourceKind" [dataSourceShortName]="propertyValue.dataSourceShortName"></app-source-badge>
+      <span *ngIf="isBookkeepingRow && propertyValue.dataSourceKind === 'INTERNAL'" class="text-[11px] text-gray-400 shrink-0"
+            matTooltip="Written by the application at each change: it cannot be edited">automatic</span>
     </div>
 
   </ng-container>
 
   <button
-    *ngIf="property.valueKind !== 'IRI' && canAddLiteralValue && !isDeleteOnly && canAddEmptyLiteralValue()"
+    *ngIf="valueKindOfNewValues !== 'IRI' && canAddLiteralValue && !isDeleteOnly && !isBookkeepingRow && canAddEmptyLiteralValue()"
     type="button"
     class="icon-action-button text-blue-700"
     (click)="addEmptyLiteralValue()"

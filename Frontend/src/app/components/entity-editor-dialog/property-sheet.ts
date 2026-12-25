@@ -1,7 +1,8 @@
 // The property sheet of an entity in the entity editor: per ontology tab, its name field, its main property rows and
 // its other properties. Pure functions over an entity and the ontology catalog, used for the displayed entity and for
 // each relation entity of a relation sub-form.
-import { OntologyCatalog, PropertyDefinition } from '../../models/ontology-catalog.model';
+import { ValueKind } from '../../models/entity.model';
+import { OntologyCatalog, PropertyDefinition, PropertyKind } from '../../models/ontology-catalog.model';
 import { compactIri } from '../../shared/utils/curies';
 import { isIriInNamespace, localNameOfIri, namespaceWithSeparatorOf } from '../../shared/utils/iri-names';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
@@ -10,6 +11,37 @@ import {
 } from '../../shared/utils/literal-datatypes';
 
 export const RICO_NAME_PROPERTY_IRI = 'https://www.ica.org/standards/RiC/ontology#name';
+
+/**
+ * The bookkeeping dates (InternalDataBookkeeping): written by the backend, which ignores them in the requests of the
+ * editor; their rows are read-only.
+ */
+export const BOOKKEEPING_PREDICATE_IRIS: ReadonlySet<string> = new Set([
+  'http://purl.org/dc/terms/created',
+  'http://purl.org/dc/terms/modified'
+]);
+
+/** The kind of a row's property, from its definition (the entity's own types first); null outside the defined ontologies. */
+export function propertyKindOfRow(property: any): PropertyKind | null {
+  return property?.propertyKind ?? property?.propertyDefinition?.kind ?? null;
+}
+
+/** A row of a *text or link property*: each value is a literal or a link, a new value starts as a literal. */
+export function isTextOrLinkRow(property: any): boolean {
+  return propertyKindOfRow(property) === 'TEXT_OR_LINK_PROPERTY';
+}
+
+/**
+ * The kind of the new values of a row, which decides what the row offers to add (a link chosen among the range
+ * candidates, or a literal): IRI for an object property, LITERAL for a data property or a text or link property, else
+ * the kind of its first value (a property of no defined ontology).
+ */
+export function valueKindOfNewValuesOf(property: any): ValueKind | null {
+  const propertyKind = propertyKindOfRow(property);
+  if (propertyKind === 'OBJECT_PROPERTY') return 'IRI';
+  if (propertyKind === 'DATA_PROPERTY' || propertyKind === 'TEXT_OR_LINK_PROPERTY') return 'LITERAL';
+  return property?.valueKind ?? null;
+}
 
 /**
  * The key of the unknown-ontologies tab among the ontology namespaces (it cannot be one): the properties of no defined
@@ -129,6 +161,7 @@ function mainPropertyRowSchemaOf(predicateIri: string, propertyDefinition: any):
   return {
     iri: predicateIri,
     label: propertyDefinition.label,
+    kind: propertyDefinition.kind,
     cardinality: propertyDefinition.cardinality,
     ...rangeOfDefinition(propertyDefinition),
     domainIri: propertyDefinition.domainIri,
@@ -190,6 +223,7 @@ export function buildPropertySheets(entity: any, entityTypeIris: string[], ontol
         entityTypeIriSet, entityTypeIrisWithSuperclasses);
       if (!propertyDefinition) continue;
       const { rangeIriOrIris, rangeLocalNameOrNames } = rangeOfDefinition(propertyDefinition);
+      entityProperty.propertyKind = propertyDefinition.kind;
       entityProperty.predicateLabel = propertyDefinition.label;
       entityProperty.cardinality = propertyDefinition.cardinality;
       entityProperty.rangeIriOrIris = rangeIriOrIris === null ? null : [rangeIriOrIris].flat();
@@ -285,6 +319,7 @@ function buildMainPropertyRows(propertySheet: PropertySheet, ontologyNamespace: 
         mainPropertyRowsOfThisType.push({
           predicateIri: predicateIri,
           valueKind: propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'IRI' : 'LITERAL',
+          propertyKind: propertyDefinition.kind,
           values: [],
           propertyDefinition: mainPropertyRowSchema,
         });
@@ -403,15 +438,21 @@ export function allRowsOfPropertySheet(propertySheet: PropertySheet | null | und
 
 /**
  * The properties "+ Add property" offers for an entity in one ontology: those whose domain is one of its types or
- * superclasses, minus those already shown and those never shown (the relation-valued properties).
+ * superclasses (and, in an ontology whose properties apply to any type, those declared without a domain), minus those
+ * already shown and those never shown (the relation-valued properties). One definition per property.
  */
 export function addablePropertyDefinitionsOf(ontologyCatalogEntry: any, typeIrisWithSuperclasses: ReadonlySet<string>,
                                              predicateIrisAlreadyShown: ReadonlySet<string>, hiddenPredicateIris: ReadonlySet<string>): PropertyDefinition[] {
-  return (ontologyCatalogEntry?.propertyDefinitions ?? []).filter((propertyDefinition: PropertyDefinition) =>
-    propertyDefinition.domainIri !== null &&
-    typeIrisWithSuperclasses.has(propertyDefinition.domainIri) &&
-    !predicateIrisAlreadyShown.has(propertyDefinition.iri) &&
-    !hiddenPredicateIris.has(propertyDefinition.iri));
+  const arePropertiesApplicableToAnyType = !!ontologyCatalogEntry?.arePropertiesApplicableToAnyType;
+  const addablePropertyDefinitionByIri = new Map<string, PropertyDefinition>();
+  for (const propertyDefinition of (ontologyCatalogEntry?.propertyDefinitions ?? []) as PropertyDefinition[]) {
+    const isApplicable = propertyDefinition.domainIri !== null
+      ? typeIrisWithSuperclasses.has(propertyDefinition.domainIri)
+      : arePropertiesApplicableToAnyType;
+    if (!isApplicable || predicateIrisAlreadyShown.has(propertyDefinition.iri) || hiddenPredicateIris.has(propertyDefinition.iri)) continue;
+    if (!addablePropertyDefinitionByIri.has(propertyDefinition.iri)) addablePropertyDefinitionByIri.set(propertyDefinition.iri, propertyDefinition);
+  }
+  return [...addablePropertyDefinitionByIri.values()];
 }
 
 /** The predicates a list of rows shows (for "+ Add property", which does not offer them again). */

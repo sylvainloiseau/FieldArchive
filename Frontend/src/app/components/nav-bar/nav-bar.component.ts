@@ -9,6 +9,7 @@ import { ProjectHttpService } from '../../services/project-http.service';
 import { NlQueryService } from '../../services/nl-query.service';
 import { QuestionHistoryEntry } from '../../models/question.model';
 import { NlQueryDialogComponent } from '../nl-query-dialog/nl-query-dialog.component';
+import { PreferencesDialogComponent } from '../preferences-dialog/preferences-dialog.component';
 import { QuestionTextNormalizer } from './question-text-normalizer';
 
 interface NavItem {
@@ -60,6 +61,10 @@ export class NavBarComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.activeProjectSubscription?.unsubscribe();
+  }
+
+  openPreferencesDialog(): void {
+    this.matDialog.open(PreferencesDialogComponent, { width: '480px' });
   }
 
   closeActiveProject(): void {

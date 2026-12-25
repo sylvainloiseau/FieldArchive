@@ -57,6 +57,9 @@ public class DataSourceService {
     private static final Logger LOGGER = LoggerFactory.getLogger(DataSourceService.class);
     private static final ValueFactory VALUE_FACTORY = SimpleValueFactory.getInstance();
 
+    /** The start of the IRI of every data source graph, internal or external. */
+    public static final String DATA_SOURCE_GRAPH_IRI_PREFIX = "urn:datasource:";
+
     // --- IRI helpers ---
     private static IRI metadataGraphCtx() {
         return VALUE_FACTORY.createIRI(NamedGraphs.METADATA_GRAPH_IRI);
@@ -69,7 +72,7 @@ public class DataSourceService {
     /** The named graph (context) that holds the content statements of the source. */
     private static IRI dataSourceGraphCtx(String shortName) {
         // a simple and stable identifier
-        return VALUE_FACTORY.createIRI("urn:datasource:" + shortName);
+        return VALUE_FACTORY.createIRI(DATA_SOURCE_GRAPH_IRI_PREFIX + shortName);
     }
 
     private static IRI typeInternalDataSource() {

@@ -30,7 +30,7 @@ import { ChangedLiteralValue, EditableEntity, literalProblemOf } from './editabl
 import {
   PropertySheet, PropertySheetOptions, UNKNOWN_ONTOLOGIES_TAB_KEY, addablePropertyDefinitionsOf, allRowsOfPropertySheet, buildPropertySheets,
   datatypeOfNewLiteralValue, emptyPropertySheet, hasMainPropertyRows, isBlankValue, predicateIrisOfRows, typeIrisWithAllSuperclasses,
-  unknownOntologyNamespaceOf, unknownOntologyPropertyLabelOf
+  unknownOntologyNamespaceOf, unknownOntologyPropertyLabelOf, valueKindOfNewValuesOf
 } from './property-sheet';
 import {
   INCOMING_STATEMENT_PAGE_SIZE, IncomingPropertyRow, buildIncomingPropertyRowsByTab, incomingStatementsOfDeletedEntity, withNextIncomingStatementPage
@@ -348,7 +348,7 @@ export class EntityEditorDialogComponent implements OnInit {
 
   /** The label of the relation the direct links of a row can turn into (⇄), or null when its property is no direct property. */
   relationLabelOfDirectLinksOf(property: any): string | null {
-    if (property?.valueKind !== 'IRI' || !property?.predicateIri) return null;
+    if (valueKindOfNewValuesOf(property) !== 'IRI' || !property?.predicateIri) return null;
     return relationClassOfDirectProperty(property.predicateIri, this.ontologyCatalog)?.relationClass.label ?? null;
   }
 
@@ -650,7 +650,7 @@ export class EntityEditorDialogComponent implements OnInit {
       ...relationRowsOfActiveTab.flatMap(relationRow => relationRow.bullets.flatMap(relationBullet => relationBullet.subFormRows))
     ];
     for (const shownProperty of shownProperties) {
-      if (shownProperty?.valueKind === 'IRI') this.rangeCandidatesService.loadRangeCandidatesOnce(shownProperty);
+      if (valueKindOfNewValuesOf(shownProperty) === 'IRI') this.rangeCandidatesService.loadRangeCandidatesOnce(shownProperty);
     }
   }
 
@@ -747,8 +747,17 @@ export class EntityEditorDialogComponent implements OnInit {
     return !!ontologyNamespace && this.typeChips.some(typeChip => !!typeChip.iri && isIriInNamespace(typeChip.iri, ontologyNamespace));
   }
 
+  /**
+   * "+ Add property" in a tab: the entity has a type of its ontology, or the ontology's properties apply to any type
+   * (`arePropertiesApplicableToAnyType`, Dublin Core).
+   */
+  canAddPropertyInOntologyTab(ontologyNamespace: string): boolean {
+    if (!ontologyNamespace || ontologyNamespace === UNKNOWN_ONTOLOGIES_TAB_KEY) return false;
+    return this.displayedEntityHasTypeInOntology(ontologyNamespace) || !!this.ontologyCatalog?.[ontologyNamespace]?.arePropertiesApplicableToAnyType;
+  }
+
   openPropertySelectorDialogToAddProperty(): void {
-    if (!this.displayedEntityHasTypeInOntology(this.activeOntologyTab?.key)) return;
+    if (!this.canAddPropertyInOntologyTab(this.activeOntologyTab?.key)) return;
     const typeIrisWithSuperclasses = typeIrisWithAllSuperclasses(this.typeChips.map(typeChip => typeChip.iri), this.ontologyCatalog);
     const predicateIrisAlreadyShown = this.predicateIrisAlreadyShownInOntologyTab(this.activeOntologyTab.key);
     const addablePropertyDefinitions = addablePropertyDefinitionsOf(this.activeOntologyTab.value, typeIrisWithSuperclasses, predicateIrisAlreadyShown,

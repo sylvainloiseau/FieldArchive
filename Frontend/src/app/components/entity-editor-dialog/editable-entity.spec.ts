@@ -1,4 +1,4 @@
-import { EditableEntity } from './editable-entity';
+import { EditableEntity, isPendingLinkValue, turnLiteralValueIntoPendingLink, turnPendingLinkIntoLiteralValue } from './editable-entity';
 
 describe('EditableEntity', () => {
   const RICO = 'https://www.ica.org/standards/RiC/ontology#';
@@ -53,5 +53,66 @@ describe('EditableEntity', () => {
     const request = editableEntity.replaceInternalPartRequest([RICO + 'Activity'], new Set([RICO + 'thingIsSourceOfRelation']));
 
     expect(request.properties.map(property => property.predicateIri)).toEqual([RICO + 'name']);
+  });
+
+  const DC_CREATOR = 'http://purl.org/dc/elements/1.1/creator';
+
+  it('sends each value of a property with its own kind', () => {
+    const editableEntity = new EditableEntity({ iri: 'http://ex.org/record', properties: [
+      { predicateIri: DC_CREATOR, valueKind: 'IRI', values: [
+        { valueKind: 'IRI', value: 'http://ex.org/jean', linkedEntityName: 'Jean Dupont', dataSourceKind: 'INTERNAL' },
+        { valueKind: 'LITERAL', value: 'Anonymous', datatype: null, languageTag: null, dataSourceKind: 'INTERNAL' },
+        { valueKind: 'LITERAL', value: ' ', dataSourceKind: 'INTERNAL' }
+      ] }
+    ] });
+
+    const request = editableEntity.replaceInternalPartRequest([]);
+
+    expect(request.properties[0].values.map(value => `${value.valueKind} ${value.value}`)).toEqual(['IRI http://ex.org/jean', 'LITERAL Anonymous']);
+  });
+
+  it('switches a literal being edited to a pending link and back, keeping its text', () => {
+    const literalValue: any = { valueKind: 'LITERAL', value: 'Jean', datatype: null, languageTag: 'fr', isBeingEdited: true, dataSourceKind: 'INTERNAL' };
+
+    turnLiteralValueIntoPendingLink(literalValue);
+    expect(isPendingLinkValue(literalValue)).toBeTrue();
+    expect(literalValue.isBeingEdited).toBeFalse();
+
+    turnPendingLinkIntoLiteralValue(literalValue);
+    expect(isPendingLinkValue(literalValue)).toBeFalse();
+    expect(literalValue.valueKind).toBe('LITERAL');
+    expect(literalValue.value).toBe('Jean');
+    expect(literalValue.languageTag).toBe('fr');
+    expect(literalValue.isBeingEdited).toBeTrue();
+  });
+
+  it('saves a pending link value as the literal it was, and a new one not at all', () => {
+    const existingLiteral: any = { valueKind: 'LITERAL', value: 'Anonymous edited', isBeingEdited: true, dataSourceKind: 'INTERNAL',
+      savedLiteral: { value: 'Anonymous', datatype: null, languageTag: null } };
+    const newLiteral: any = { valueKind: 'LITERAL', value: 'typed', isBeingEdited: true, dataSourceKind: 'INTERNAL' };
+    const editableEntity = new EditableEntity({ iri: 'http://ex.org/record', properties: [
+      { predicateIri: DC_CREATOR, valueKind: 'LITERAL', values: [existingLiteral, newLiteral] }
+    ] });
+    turnLiteralValueIntoPendingLink(existingLiteral);
+    turnLiteralValueIntoPendingLink(newLiteral);
+
+    const request = editableEntity.replaceInternalPartRequest([]);
+
+    expect(request.properties[0].values.map(value => `${value.valueKind} ${value.value}`)).toEqual(['LITERAL Anonymous']);
+  });
+
+  it('links the entity chosen for a pending link value, unless the property already links it', () => {
+    const pendingLinkValue: any = { valueKind: 'LITERAL', value: '', isBeingEdited: true, dataSourceKind: 'INTERNAL' };
+    const secondPendingLinkValue: any = { valueKind: 'LITERAL', value: '', isBeingEdited: true, dataSourceKind: 'INTERNAL' };
+    const creatorProperty: any = { predicateIri: DC_CREATOR, valueKind: 'LITERAL', values: [pendingLinkValue, secondPendingLinkValue] };
+    const editableEntity = new EditableEntity({ iri: 'http://ex.org/record', properties: [creatorProperty] });
+    turnLiteralValueIntoPendingLink(pendingLinkValue);
+    turnLiteralValueIntoPendingLink(secondPendingLinkValue);
+
+    editableEntity.linkPendingLinkValue(creatorProperty, pendingLinkValue, 'http://ex.org/jean', 'Jean Dupont');
+    editableEntity.linkPendingLinkValue(creatorProperty, secondPendingLinkValue, 'http://ex.org/jean', 'Jean Dupont');
+
+    expect(creatorProperty.values.length).toBe(1);
+    expect(creatorProperty.values[0]).toEqual(jasmine.objectContaining({ valueKind: 'IRI', value: 'http://ex.org/jean', linkedEntityName: 'Jean Dupont', isChoosingLink: false }));
   });
 });

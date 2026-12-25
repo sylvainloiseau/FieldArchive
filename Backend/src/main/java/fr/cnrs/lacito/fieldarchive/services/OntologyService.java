@@ -222,7 +222,8 @@ public class OntologyService {
                     ontologyParameters.containsKey("mainRelations") ? List.copyOf(mainRelationByClassIri.keySet()) : null,
                     ontologyParameters.containsKey("mainRelations") ? mainPropertiesByRelationClassLocalName(mainRelationByClassIri) : null,
                     relationTypeIris,
-                    relationValuedPropertyIris.stream().filter(propertyIri -> IriNames.normalizedNamespaceOf(propertyIri).equals(normalizedNamespace)).sorted().toList()));
+                    relationValuedPropertyIris.stream().filter(propertyIri -> IriNames.normalizedNamespaceOf(propertyIri).equals(normalizedNamespace)).sorted().toList(),
+                    Boolean.TRUE.equals(ontologyParameters.get("arePropertiesApplicableToAnyType"))));
         });
 
         return ontologyCatalog;

@@ -10,6 +10,8 @@ export const STANDARD_NAMESPACE_BY_PREFIX: Record<string, string> = {
   owl: 'http://www.w3.org/2002/07/owl#',
   xsd: 'http://www.w3.org/2001/XMLSchema#',
   dcterms: 'http://purl.org/dc/terms/',
+  dc: 'http://purl.org/dc/elements/1.1/',
+  dcmitype: 'http://purl.org/dc/dcmitype/',
   skos: 'http://www.w3.org/2004/02/skos/core#',
   foaf: 'http://xmlns.com/foaf/0.1/',
   rico: 'https://www.ica.org/standards/RiC/ontology#'

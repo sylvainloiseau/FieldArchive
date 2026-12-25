@@ -244,9 +244,10 @@ public class RdfEntityService {
             Literal createdAt = InternalDataBookkeeping.nowLiteral();
             connection.add(entity, dctermsCreated, createdAt, internalGraph);
 
-            // properties
+            // properties (the bookkeeping dates are the application's: never taken from the request)
             if (request.properties != null) {
                 for (EntityPropertyDto property : request.properties) {
+                    if (property != null && isBookkeepingPredicate(property.predicateIri)) continue;
                     addPropertyValues(connection, entity, property);
                 }
             }
@@ -265,13 +266,17 @@ public class RdfEntityService {
         connection.add(entity, RDF.TYPE, typeIri, internalGraph);
     }
 
+    /** dcterms:created or dcterms:modified (as an IRI or a CURIE): maintained by {@link InternalDataBookkeeping}. */
+    private boolean isBookkeepingPredicate(String predicateIriOrCurie) {
+        if (predicateIriOrCurie == null || predicateIriOrCurie.isBlank()) return false;
+        String predicateIri = expandCurieToIri(predicateIriOrCurie);
+        return InternalDataBookkeeping.DCTERMS_CREATED.equals(predicateIri) || InternalDataBookkeeping.DCTERMS_MODIFIED.equals(predicateIri);
+    }
+
     private void addPropertyValues(RepositoryConnection connection, IRI entity, EntityPropertyDto property) {
         if (property == null) return;
         if (property.predicateIri == null || property.predicateIri.isBlank()) {
             throw new BadRequestException("Predicate is mandatory!");
-        }
-        if (property.valueKind == null) {
-            throw new BadRequestException("Predicate's value kind is mandatory (LITERAL|IRI).");
         }
         if (property.values == null || property.values.isEmpty()) {
             throw new BadRequestException("At least one value is mandatory for predicate: " + property.predicateIri);
@@ -281,7 +286,13 @@ public class RdfEntityService {
         IRI predicate = VALUE_FACTORY.createIRI(expandCurieToIri(property.predicateIri));
 
         for (EntityPropertyValueDto value : property.values) {
-            addValue(connection, entity, predicate, internalGraph, property.valueKind, value);
+            if (value == null) continue;
+            // each value has its own kind (a property may hold literals and IRIs); the property's is the default
+            ValueKind valueKind = value.valueKind != null ? value.valueKind : property.valueKind;
+            if (valueKind == null) {
+                throw new BadRequestException("The value kind (LITERAL or IRI) is mandatory, on the value or on its predicate: " + property.predicateIri);
+            }
+            addValue(connection, entity, predicate, internalGraph, valueKind, value);
         }
     }
 
@@ -324,6 +335,15 @@ public class RdfEntityService {
     }
 
     public List<EntitySummaryDto> listEntitySummariesOfTypes(List<String> typeIrisOrCuries, boolean includeSubtypes) {
+        return listEntitySummariesOfTypes(typeIrisOrCuries, includeSubtypes, null);
+    }
+
+    /**
+     * The entity summaries of the given types, sorted by display name. With {@code limit}, at most that many: the
+     * reading stops as soon as they are found (the entity editor asks for one more than its drop-down shows, to know
+     * whether the list is longer), so that a long list is never read whole.
+     */
+    public List<EntitySummaryDto> listEntitySummariesOfTypes(List<String> typeIrisOrCuries, boolean includeSubtypes, Integer limit) {
         requireProjectOpen();
         if (typeIrisOrCuries == null || typeIrisOrCuries.isEmpty()) {
             throw new BadRequestException("Type parameter is mandatory.");
@@ -346,11 +366,13 @@ public class RdfEntityService {
         Map<IRI, EntitySummaryDto> entitySummaryByEntity = new LinkedHashMap<>();
         Map<IRI, Set<String>> matchedTypeIrisByEntity = new LinkedHashMap<>();
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            readingTypes:
             for (IRI typeIri : typeIrisToList) {
                 try (var statements = connection.getStatements(null, RDF.TYPE, typeIri)) {
                     while (statements.hasNext()) {
                         Resource subject = statements.next().getSubject();
                         if (!(subject instanceof IRI entity)) continue;
+                        if (limit != null && entitySummaryByEntity.size() >= limit && !entitySummaryByEntity.containsKey(entity)) break readingTypes;
                         entitySummaryByEntity.computeIfAbsent(entity, summarizedEntity -> {
                             boolean isInternal = isInternalEntity(connection, summarizedEntity);
                             EntitySummaryDto entitySummary = new EntitySummaryDto();
@@ -374,6 +396,38 @@ public class RdfEntityService {
                 entitySummary.matchedTypeIris = new ArrayList<>(matchedTypeIrisByEntity.get(entity)));
 
         List<EntitySummaryDto> entitySummaries = new ArrayList<>(entitySummaryByEntity.values());
+        entitySummaries.sort(Comparator.comparing(summary -> summary.displayName == null ? "" : summary.displayName));
+        return entitySummaries;
+    }
+
+    /**
+     * The summaries of at most {@code limit} entities of the data sources, whatever their type (typed or not), sorted
+     * by display name: the candidates of a link value of a text or link property.
+     */
+    public List<EntitySummaryDto> listEntitySummariesOfAnyType(int limit) {
+        requireProjectOpen();
+        if (limit < 1) throw new BadRequestException("The limit must be at least 1.");
+        String sparql = "SELECT DISTINCT ?s WHERE { GRAPH ?g { ?s ?p ?o } FILTER(isIRI(?s)) "
+                + "FILTER(STRSTARTS(STR(?g), \"" + DataSourceService.DATA_SOURCE_GRAPH_IRI_PREFIX + "\")) } LIMIT " + limit;
+        List<EntitySummaryDto> entitySummaries = new ArrayList<>();
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
+            try (TupleQueryResult result = query.evaluate()) {
+                while (result.hasNext()) {
+                    if (!(result.next().getValue("s") instanceof IRI entity)) continue;
+                    boolean isInternal = isInternalEntity(connection, entity);
+                    EntitySummaryDto entitySummary = new EntitySummaryDto();
+                    entitySummary.iri = entity.stringValue();
+                    entitySummary.dataSourceKind = DataSourceKind.fromIsInternal(isInternal);
+                    entitySummary.isEditable = isInternal;
+                    entitySummary.displayName = displayNameOf(connection, entity);
+                    entitySummary.createdAt = readCreatedAt(connection, entity);
+                    entitySummary.modifiedAt = readModifiedAt(connection, entity);
+                    entitySummary.matchedTypeIris = readTypeIris(connection, entity);
+                    entitySummaries.add(entitySummary);
+                }
+            }
+        }
         entitySummaries.sort(Comparator.comparing(summary -> summary.displayName == null ? "" : summary.displayName));
         return entitySummaries;
     }
@@ -544,16 +598,19 @@ public class RdfEntityService {
 
                 if (object.isIRI()) {
                     if (property.valueKind == null) property.valueKind = ValueKind.IRI;
+                    value.valueKind = ValueKind.IRI;
                     value.value = object.stringValue();
                     value.linkedEntityName = nameOrEmptyOf(connection, (IRI) object);
                 } else if (object.isLiteral()) {
                     Literal literal = (Literal) object;
                     if (property.valueKind == null) property.valueKind = ValueKind.LITERAL;
+                    value.valueKind = ValueKind.LITERAL;
                     value.value = literal.getLabel();
                     value.datatype = literal.getDatatype() != null ? literal.getDatatype().stringValue() : null;
                     value.languageTag = literal.getLanguage().orElse(null);
                 } else {
                     if (property.valueKind == null) property.valueKind = ValueKind.OTHER;
+                    value.valueKind = ValueKind.OTHER;
                     value.value = object.stringValue();
                 }
 
@@ -595,6 +652,7 @@ public class RdfEntityService {
                             linkedEntity.stringValue().equals(value.value) && value.dataSourceKind == dataSourceKind);
                     if (isAlreadyRead) continue;
                     EntityPropertyValueDto value = new EntityPropertyValueDto();
+                    value.valueKind = ValueKind.IRI;
                     value.value = linkedEntity.stringValue();
                     value.linkedEntityName = nameOrEmptyOf(connection, linkedEntity);
                     value.dataSourceKind = dataSourceKind;
@@ -661,6 +719,8 @@ public class RdfEntityService {
                     if (property == null || property.predicateIri == null || property.predicateIri.isBlank()) {
                         continue;
                     }
+                    // the bookkeeping dates are the application's: never replaced nor deleted by the editor
+                    if (isBookkeepingPredicate(property.predicateIri)) continue;
 
                     IRI predicate = VALUE_FACTORY.createIRI(expandCurieToIri(property.predicateIri));
                     connection.remove(entity, predicate, null, internalGraph);
@@ -843,6 +903,11 @@ public class RdfEntityService {
      * @param typeIri optional; when set, only entities of that type or one of its subtypes
      */
     public List<CandidateEntityDto> searchEntitiesByName(String searchText, String typeIriOrCurie, int limit) {
+        return searchEntitiesByNameAmongTypes(searchText, typeIriOrCurie == null || typeIriOrCurie.isBlank() ? List.of() : List.of(typeIriOrCurie), limit);
+    }
+
+    /** {@link #searchEntitiesByName(String, String, int)} for several types: entities of one of them or of a subtype. */
+    public List<CandidateEntityDto> searchEntitiesByNameAmongTypes(String searchText, List<String> typeIrisOrCuries, int limit) {
         requireProjectOpen();
         Set<String> searchWords = new LinkedHashSet<>(TextNormalizer.foldedTokens(searchText));
         if (searchWords.isEmpty()) return List.of();
@@ -851,9 +916,13 @@ public class RdfEntityService {
         StringBuilder namePredicatesValuesClause = new StringBuilder();
         for (String namePredicate : NAME_PREDICATES) namePredicatesValuesClause.append('<').append(namePredicate).append("> ");
         String typeFilter = "";
-        if (typeIriOrCurie != null && !typeIriOrCurie.isBlank()) {
+        Set<String> typeIrisWithSubtypes = new LinkedHashSet<>();
+        for (String typeIriOrCurie : typeIrisOrCuries == null ? List.<String>of() : typeIrisOrCuries) {
+            if (typeIriOrCurie != null && !typeIriOrCurie.isBlank()) typeIrisWithSubtypes.addAll(ontologyService.typeIriAndSubtypeIris(expandCurieToIri(typeIriOrCurie)));
+        }
+        if (!typeIrisWithSubtypes.isEmpty()) {
             StringBuilder typeIrisValuesClause = new StringBuilder();
-            for (String typeIri : ontologyService.typeIriAndSubtypeIris(expandCurieToIri(typeIriOrCurie))) typeIrisValuesClause.append('<').append(typeIri).append("> ");
+            for (String typeIri : typeIrisWithSubtypes) typeIrisValuesClause.append('<').append(typeIri).append("> ");
             typeFilter = "?s a ?t . VALUES ?t { " + typeIrisValuesClause + "}";
         }
         String sparql = "SELECT ?s ?label WHERE { VALUES ?p { " + namePredicatesValuesClause + "} "

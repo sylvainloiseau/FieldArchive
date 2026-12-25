@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Subject } from 'rxjs';
 import { EntitySummary } from '../../models/entity-summary.model';
+import { ApplicationPreferencesHttpService } from '../../services/application-preferences-http.service';
 import { EntityHttpService } from '../../services/entity-http.service';
 import { localNameOfIri } from '../../shared/utils/iri-names';
 
@@ -11,12 +12,21 @@ export interface RangeCandidateGroup {
   candidateEntities: EntitySummary[];
 }
 
-/** The entities offered by the drop-down of an object property, loaded once per set of ranges. */
+/**
+ * The entities offered by the drop-down of an object property, loaded once per set of ranges (or of a link value of a
+ * text or link property, whatever their type). At most the *maximum drop-down size* are kept: a longer list is
+ * chosen from with the term picker instead (`isLongerThanDropDown`).
+ */
 export interface RangeCandidates {
   isLoading: boolean;
   candidateGroupsByType: RangeCandidateGroup[];
   allCandidateEntities: EntitySummary[];
+  /** There are more candidates than the maximum drop-down size: the row offers the term picker, not the drop-down. */
+  isLongerThanDropDown: boolean;
 }
+
+/** The cache key of the candidates of any type (the link values of the text or link properties). */
+const CACHE_KEY_OF_ANY_TYPE = '<any type>';
 
 /** The range type IRIs of an object property row (main property rows keep them in `propertyDefinition`). */
 export function rangeTypeIrisOf(objectProperty: any): string[] {
@@ -32,6 +42,7 @@ export function rangeTypeIrisOf(objectProperty: any): string[] {
 export class RangeCandidatesService {
 
   private entityHttpService = inject(EntityHttpService);
+  private applicationPreferencesHttpService = inject(ApplicationPreferencesHttpService);
 
   private rangeCandidatesByCacheKey = new Map<string, RangeCandidates>();
 
@@ -52,14 +63,29 @@ export class RangeCandidatesService {
     this.loadRangeCandidatesOfCacheKeyOnce(this.cacheKeyOf(objectProperty));
   }
 
+  /** The candidates of a link value of a text or link property (any entity), or undefined while never requested. */
+  rangeCandidatesOfAnyType(): RangeCandidates | undefined {
+    return this.rangeCandidatesByCacheKey.get(CACHE_KEY_OF_ANY_TYPE);
+  }
+
+  loadRangeCandidatesOfAnyTypeOnce(): void {
+    this.loadRangeCandidatesOfCacheKeyOnce(CACHE_KEY_OF_ANY_TYPE);
+  }
+
   private loadRangeCandidatesOfCacheKeyOnce(cacheKey: string): void {
     if (!cacheKey || this.rangeCandidatesByCacheKey.has(cacheKey)) return;
-    const rangeCandidates: RangeCandidates = { isLoading: true, candidateGroupsByType: [], allCandidateEntities: [] };
+    const rangeCandidates: RangeCandidates = { isLoading: true, candidateGroupsByType: [], allCandidateEntities: [], isLongerThanDropDown: false };
     this.rangeCandidatesByCacheKey.set(cacheKey, rangeCandidates);
-    this.entityHttpService.getEntitySummariesOfTypes(cacheKey.split(' '), true).subscribe({
+    // one more than the drop-down shows, to know whether the list is longer
+    const maximumDropDownSize = this.applicationPreferencesHttpService.currentApplicationPreferences.maximumDropDownSize;
+    const candidateEntities$ = cacheKey === CACHE_KEY_OF_ANY_TYPE
+      ? this.entityHttpService.getEntitySummariesOfAnyType(maximumDropDownSize + 1)
+      : this.entityHttpService.getEntitySummariesOfTypes(cacheKey.split(' '), true, maximumDropDownSize + 1);
+    candidateEntities$.subscribe({
       next: (candidateEntities) => {
-        rangeCandidates.allCandidateEntities = candidateEntities;
-        rangeCandidates.candidateGroupsByType = this.groupRangeCandidatesByMatchedType(candidateEntities);
+        rangeCandidates.isLongerThanDropDown = candidateEntities.length > maximumDropDownSize;
+        rangeCandidates.allCandidateEntities = rangeCandidates.isLongerThanDropDown ? [] : candidateEntities;
+        rangeCandidates.candidateGroupsByType = this.groupRangeCandidatesByMatchedType(rangeCandidates.allCandidateEntities);
         rangeCandidates.isLoading = false;
         this.rangeCandidatesLoaded$.next();
       },

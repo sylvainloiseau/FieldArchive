@@ -7,6 +7,10 @@ import java.util.List;
 public class EntityPropertyDto {
     /** The full IRI of the predicate. */
     public String predicateIri;
+    /**
+     * Read: the kind of the first value read. In a request: the kind of the values that give none. Each value has its
+     * own {@link EntityPropertyValueDto#valueKind}: a property may hold literals and IRIs.
+     */
     public ValueKind valueKind;
     public List<EntityPropertyValueDto> values = new ArrayList<>();
     /** The ontology's definition of the property (cardinality, range, domain…); null if unknown. */

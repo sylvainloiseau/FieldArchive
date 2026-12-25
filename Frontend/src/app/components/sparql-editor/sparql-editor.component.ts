@@ -37,8 +37,8 @@ import { SparqlCodeEditorComponent, SparqlCompletionVocabulary, SparqlSyntaxErro
 import { SparqlResultTableComponent } from '../sparql-result-table/sparql-result-table.component';
 import { PlaceholderKindChange, PlaceholderValueChange, QueryPlaceholderFormComponent } from '../query-placeholder-form/query-placeholder-form.component';
 import {
-  PickedSparqlTerm, SparqlTermPickerDialogComponent, SparqlTermPickerDialogData, SparqlTermPickerKind
-} from '../sparql-term-picker-dialog/sparql-term-picker-dialog.component';
+  PickedTerm, TermPickerDialogComponent, TermPickerDialogData, TermPickerKind
+} from '../term-picker-dialog/term-picker-dialog.component';
 
 /** Where the query in the editor comes from: what the state line says, and what Save does. */
 export type SparqlEditorOrigin =
@@ -458,22 +458,22 @@ export class SparqlEditorComponent implements OnInit, OnDestroy {
     this.replaceSparqlText(sparqlTextWithPrefixDeclarations(this.sparqlText, projectPrefixDeclarations));
   }
 
-  insertPickedTerm(termPickerKind: SparqlTermPickerKind): void {
-    const sparqlTermPickerDialogData: SparqlTermPickerDialogData = {
+  insertPickedTerm(termPickerKind: TermPickerKind): void {
+    const termPickerDialogData: TermPickerDialogData = {
       termPickerKind,
       sparqlTerms: termPickerKind === 'TYPE' ? this.typeTerms : termPickerKind === 'PROPERTY' ? this.propertyTerms : [],
       prefixDeclarations: this.prefixDeclarations
     };
-    this.matDialog.open<SparqlTermPickerDialogComponent, SparqlTermPickerDialogData, PickedSparqlTerm>(SparqlTermPickerDialogComponent,
-      { width: '40rem', data: sparqlTermPickerDialogData })
-      .afterClosed().subscribe(pickedSparqlTerm => {
-        if (!pickedSparqlTerm) return;
+    this.matDialog.open<TermPickerDialogComponent, TermPickerDialogData, PickedTerm>(TermPickerDialogComponent,
+      { width: '40rem', data: termPickerDialogData })
+      .afterClosed().subscribe(pickedTerm => {
+        if (!pickedTerm) return;
         if (termPickerKind === 'ENTITY') {
-          this.insertTextAtCursor(`<${pickedSparqlTerm.iri}>`);
+          this.insertTextAtCursor(`<${pickedTerm.iri}>`);
           return;
         }
-        this.insertTextAtCursor(curieOrBracketedIriOf(pickedSparqlTerm.iri, this.prefixDeclarations));
-        const prefixDeclaration = prefixDeclarationOfIri(pickedSparqlTerm.iri, this.prefixDeclarations);
+        this.insertTextAtCursor(curieOrBracketedIriOf(pickedTerm.iri, this.prefixDeclarations));
+        const prefixDeclaration = prefixDeclarationOfIri(pickedTerm.iri, this.prefixDeclarations);
         if (prefixDeclaration) this.replaceSparqlText(sparqlTextWithPrefixDeclarations(this.sparqlText, [prefixDeclaration]));
       });
   }

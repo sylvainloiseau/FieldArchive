@@ -29,6 +29,9 @@ import java.util.Map;
  *                            relation types used in the project (left out of {@code usedTypeIris})
  * @param relationValuedPropertyIris the properties never shown nor offered because the relation rows replace them:
  *                            role properties and object properties whose range is a relation type
+ * @param arePropertiesApplicableToAnyType the configured {@code arePropertiesApplicableToAnyType}: the properties
+ *                            declared without a domain apply to any entity, and the ontology's tab offers them even to
+ *                            an entity with no type of the ontology (Dublin Core); false when absent
  */
 public record OntologyCatalogEntryDto(
         String name,
@@ -47,5 +50,6 @@ public record OntologyCatalogEntryDto(
         List<String> mainRelationClassIris,
         Map<String, List<String>> mainPropertiesByRelationClassLocalName,
         List<String> relationTypeIris,
-        List<String> relationValuedPropertyIris
+        List<String> relationValuedPropertyIris,
+        boolean arePropertiesApplicableToAnyType
 ) {}

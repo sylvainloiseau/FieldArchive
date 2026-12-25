@@ -14,7 +14,7 @@ FieldArchive help aggregating the information that you have entered in your favo
 
 ## Key features
 
-- Use the [RiC ontology](https://www.ica.org/standards/RiC/RiC-O_1-1.html) as well as a couple of other popular ontologies out of the box
+- Use the [RiC ontology](https://www.ica.org/standards/RiC/RiC-O_1-1.html) as well as a couple of other popular ontologies out of the box (FOAF, SKOS, Dublin Core, BIBO, BIBFRAME…)
 - Create and manage projects.
 - Create and edit entities (person, place, document, event, etc.) within the app.
 - Define optional *ExternalDataSources* for your project: an ExternalDataSource consist of data that are imported from another application (a photo database manager, etc.) that are read-only in FieldArchive and compartimented: you can drop it, replace it with a fresh import -- so that it reflects the changes you have made in the third-party application -- and so on.

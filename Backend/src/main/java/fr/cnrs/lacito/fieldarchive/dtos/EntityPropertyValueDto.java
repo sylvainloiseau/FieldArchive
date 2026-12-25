@@ -2,6 +2,7 @@ package fr.cnrs.lacito.fieldarchive.dtos;
 
 /** One value of an entity property. */
 public class EntityPropertyValueDto {
+    /** LITERAL, IRI or OTHER (a blank node), set on every value read; in a request, null takes its property's kind. */
     public ValueKind valueKind;
     /** The literal, or the IRI of the linked entity. */
     public String value;

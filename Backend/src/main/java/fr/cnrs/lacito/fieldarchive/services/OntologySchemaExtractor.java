@@ -65,7 +65,9 @@ public final class OntologySchemaExtractor {
         model.filter(null, RDF.TYPE, OWL.DATATYPEPROPERTY).subjects().forEach(subject -> {
             if (subject instanceof IRI iri) propertyKinds.put(iri, PropertyKind.DATA_PROPERTY);
         });
-        // bare rdf:Property (e.g. FOAF): the kind is inferred from the range
+        // bare rdf:Property (e.g. FOAF, Dublin Core, the SKOS labels): the kind is inferred from the range; without a
+        // range nothing is known about its values, it is a text or link property (owl:AnnotationProperty says nothing
+        // either: an annotation value may be a literal or an IRI)
         model.filter(null, RDF.TYPE, RDF.PROPERTY).subjects().forEach(subject -> {
             if (subject instanceof IRI iri) propertyKinds.putIfAbsent(iri, PropertyKind.UNKNOWN);
         });
@@ -106,8 +108,8 @@ public final class OntologySchemaExtractor {
             IRI firstDeclaredRangeIri = declaredRangeIris.isEmpty() ? null : declaredRangeIris.get(0);
 
             if (kind == PropertyKind.UNKNOWN) {
-                kind = (firstDeclaredRangeIri != null && isDatatype(firstDeclaredRangeIri))
-                        ? PropertyKind.DATA_PROPERTY : PropertyKind.OBJECT_PROPERTY;
+                kind = firstDeclaredRangeIri == null ? PropertyKind.TEXT_OR_LINK_PROPERTY
+                        : isDatatype(firstDeclaredRangeIri) ? PropertyKind.DATA_PROPERTY : PropertyKind.OBJECT_PROPERTY;
             }
 
             boolean isFunctional = functionalProperties.contains(propertyIri);
@@ -126,7 +128,6 @@ public final class OntologySchemaExtractor {
                 propertyDefinition.setIri(propertyIri.stringValue());
                 propertyDefinition.setLocalName(IriNames.localNameOf(propertyIri.stringValue()));
                 propertyDefinition.setLabel(label);
-                propertyDefinition.setKind(kind);
                 propertyDefinition.setSymmetric(symmetricProperties.contains(propertyIri));
                 IRI inverseProperty = inversePropertyByProperty.get(propertyIri);
                 propertyDefinition.setInversePropertyIri(inverseProperty != null ? inverseProperty.stringValue() : null);
@@ -139,15 +140,24 @@ public final class OntologySchemaExtractor {
                 PropertyAndDomainKey propertyAndDomainKey = domainClass != null ? new PropertyAndDomainKey(propertyIri, domainClass) : null;
                 List<IRI> effectiveRangeIris = (propertyAndDomainKey != null && rangeOverrideByPropertyAndDomain.containsKey(propertyAndDomainKey))
                         ? rangeOverrideByPropertyAndDomain.get(propertyAndDomainKey) : declaredRangeIris;
+                // a restriction of this domain (owl:allValuesFrom…) may give a range to a property declared without one
+                PropertyKind kindForDomain = kind == PropertyKind.TEXT_OR_LINK_PROPERTY && !effectiveRangeIris.isEmpty()
+                        ? (isDatatype(effectiveRangeIris.get(0)) ? PropertyKind.DATA_PROPERTY : PropertyKind.OBJECT_PROPERTY)
+                        : kind;
+                propertyDefinition.setKind(kindForDomain);
 
-                if (kind == PropertyKind.OBJECT_PROPERTY) {
+                if (kindForDomain == PropertyKind.OBJECT_PROPERTY) {
                     List<RangeTypeDto> rangeTypes = effectiveRangeIris.stream()
                             .map(rangeIri -> new RangeTypeDto(rangeIri.stringValue(), IriNames.localNameOf(rangeIri.stringValue())))
                             .collect(Collectors.toList());
                     propertyDefinition.setRangeTypes(rangeTypes);
-                } else if (kind == PropertyKind.DATA_PROPERTY) {
+                } else if (kindForDomain == PropertyKind.DATA_PROPERTY) {
                     IRI effectiveRangeIri = effectiveRangeIris.isEmpty() ? null : effectiveRangeIris.get(0);
                     applyDatatype(propertyDefinition, effectiveRangeIri);
+                } else if (kindForDomain == PropertyKind.TEXT_OR_LINK_PROPERTY) {
+                    // its literal values: any datatype; its links: any entity (no range types)
+                    applyDatatype(propertyDefinition, null);
+                    propertyDefinition.setRangeTypes(List.of());
                 }
 
                 CardinalityDto cardinality = new CardinalityDto();

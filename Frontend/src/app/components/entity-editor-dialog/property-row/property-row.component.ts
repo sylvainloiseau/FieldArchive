@@ -6,15 +6,22 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { EntitySummary } from '../../../models/entity-summary.model';
+import { ValueKind } from '../../../models/entity.model';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/ui/confirm-dialog.component';
 import { SourceBadgeComponent } from '../../../shared/ui/source-badge.component';
 import { localNameOfIri } from '../../../shared/utils/iri-names';
 import { FileViewerComponent } from '../../file-viewer/file-viewer.component';
 import { RangeTypeChoiceDialogComponent, RangeTypeChoiceDialogData } from '../../range-type-choice-dialog/range-type-choice-dialog.component';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../../type-selector-dialog/type-selector-dialog.component';
-import { EditableEntity, literalProblemOf } from '../editable-entity';
+import { PickedTerm, TermPickerDialogComponent, TermPickerDialogData } from '../../term-picker-dialog/term-picker-dialog.component';
+import {
+  EditableEntity, isPendingLinkValue, literalProblemOf, turnLiteralValueIntoPendingLink, turnPendingLinkIntoLiteralValue, valueKindOfValue
+} from '../editable-entity';
 import { LiteralChange, LiteralValueInputComponent } from '../literal-value-input/literal-value-input.component';
-import { RICO_NAME_PROPERTY_IRI, datatypeOfNewLiteralValue, fixedDatatypeIriOf, isBlankValue } from '../property-sheet';
+import {
+  BOOKKEEPING_PREDICATE_IRIS, RICO_NAME_PROPERTY_IRI, datatypeOfNewLiteralValue, fixedDatatypeIriOf, isBlankValue, isTextOrLinkRow,
+  valueKindOfNewValuesOf
+} from '../property-sheet';
 import { RangeCandidates, RangeCandidatesService, rangeTypeIrisOf } from '../range-candidates.service';
 
 /** A direct link of a row whose switch to a relation was asked (⇄). */
@@ -25,10 +32,12 @@ export interface DirectLinkConversionRequest {
 
 /**
  * One property row of the entity editor, for the displayed entity or for a relation entity of a relation sub-form:
- * the label column (name, range, cardinality) and the values: links to entities, literals (literal-value-input),
- * ✎ / ✓ / ×, the file viewer of a file path, "Add a value…" with the range candidates, and "Create" (× only for a
- * delete-only row, `isDeleteOnly`). The row edits
- * its entity (`editableEntity`) and emits `valuesChanged` when it must be saved: its owner saves it.
+ * the label column (name, range, cardinality) and the values, each with its own kind: links to entities, literals
+ * (literal-value-input), ✎ / ✓ / ×, the file viewer of a file path, "Add a value…" with the range candidates (a
+ * drop-down, or the term picker beyond the maximum drop-down size), and "Create" (× only for a delete-only row,
+ * `isDeleteOnly`; nothing for the bookkeeping dates). A text or link property starts its new values as literals, and
+ * its new or edited literal can be switched to a link (🔗) and back (T). The row edits its entity
+ * (`editableEntity`) and emits `valuesChanged` when it must be saved: its owner saves it.
  */
 @Component({
   selector: 'app-property-row',
@@ -90,10 +99,50 @@ export class PropertyRowComponent implements OnInit {
 
   readonly literalProblemOf = literalProblemOf;
   readonly fixedDatatypeIriOf = fixedDatatypeIriOf;
+  readonly isPendingLinkValue = isPendingLinkValue;
 
   ngOnInit(): void {
     this.rangeCandidatesService.rangeCandidatesLoaded$.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.changeDetectorRef.markForCheck());
+    // loaded at once, so that the row shows the drop-down or, for a long list, the term picker button
+    if (this.valueKindOfNewValues === 'IRI' && this.canLinkAnotherEntity && !this.isDeleteOnly && this.rangeTypeIrisOf(this.property).length) {
+      this.rangeCandidatesService.loadRangeCandidatesOnce(this.property);
+    }
+    if ((this.property?.values ?? []).some((value: any) => isPendingLinkValue(value))) this.rangeCandidatesService.loadRangeCandidatesOfAnyTypeOnce();
+  }
+
+  // ── Kinds of values ────────────────────────────────────────────────────────
+
+  /** IRI when the row adds links (an object property), LITERAL when it adds literals. */
+  get valueKindOfNewValues(): ValueKind | null {
+    return valueKindOfNewValuesOf(this.property);
+  }
+
+  get isTextOrLinkRow(): boolean {
+    return isTextOrLinkRow(this.property);
+  }
+
+  /** dcterms:created / dcterms:modified: written by the application, shown read-only. */
+  get isBookkeepingRow(): boolean {
+    return BOOKKEEPING_PREDICATE_IRIS.has(this.property?.predicateIri);
+  }
+
+  valueKindOf(propertyValue: any): ValueKind | null {
+    return valueKindOfValue(propertyValue, this.property);
+  }
+
+  /** 🔗: only for a text or link property, and only on a new value or a value being edited. */
+  canSwitchLiteralToLink(literalValue: any): boolean {
+    return this.isTextOrLinkRow && !this.isDeleteOnly && !!literalValue?.isBeingEdited && literalValue.dataSourceKind === 'INTERNAL';
+  }
+
+  switchLiteralToPendingLink(literalValue: any): void {
+    turnLiteralValueIntoPendingLink(literalValue);
+    this.rangeCandidatesService.loadRangeCandidatesOfAnyTypeOnce();
+  }
+
+  switchPendingLinkToLiteral(pendingLinkValue: any): void {
+    turnPendingLinkIntoLiteralValue(pendingLinkValue);
   }
 
   // ── Object properties ──────────────────────────────────────────────────────
@@ -118,13 +167,51 @@ export class PropertyRowComponent implements OnInit {
     return !this.hiddenValueIris.has(propertyValue?.value);
   }
 
-  onRangeCandidateChosen(selectChangeEvent: Event): void {
+  /** The candidates of the row's new link (its range candidates), or of a pending link value (any entity). */
+  linkCandidatesOf(pendingLinkValue: any | null): RangeCandidates | undefined {
+    return pendingLinkValue ? this.rangeCandidatesService.rangeCandidatesOfAnyType() : this.rangeCandidatesOf(this.property);
+  }
+
+  loadLinkCandidatesOnce(pendingLinkValue: any | null): void {
+    if (pendingLinkValue) this.rangeCandidatesService.loadRangeCandidatesOfAnyTypeOnce();
+    else this.loadRangeCandidatesOnce(this.property);
+  }
+
+  onLinkCandidateChosen(selectChangeEvent: Event, pendingLinkValue: any | null): void {
     const chosenEntityIri = (selectChangeEvent.target as HTMLSelectElement).value;
     if (!chosenEntityIri) return;
-    const chosenRangeCandidate = this.rangeCandidatesOf(this.property)?.allCandidateEntities.find(candidateEntity => candidateEntity.iri === chosenEntityIri);
+    const chosenCandidate = this.linkCandidatesOf(pendingLinkValue)?.allCandidateEntities.find(candidateEntity => candidateEntity.iri === chosenEntityIri);
     (selectChangeEvent.target as HTMLSelectElement).value = '';
-    if (!chosenRangeCandidate) return;
-    this.linkChosenEntity(chosenRangeCandidate.iri, chosenRangeCandidate.displayName);
+    if (!chosenCandidate) return;
+    this.linkChosenEntityToRowOrPendingValue(chosenCandidate.iri, chosenCandidate.displayName, pendingLinkValue);
+  }
+
+  /**
+   * The term picker in place of a drop-down too long to use: the range candidates of the row (its range types and
+   * their subtypes), or for a pending link value any entity, or an IRI typed ("Use this IRI").
+   */
+  openTermPickerToChooseLinkedEntity(pendingLinkValue: any | null): void {
+    const termPickerDialogData: TermPickerDialogData = {
+      termPickerKind: 'ENTITY',
+      entityTypeIris: pendingLinkValue ? [] : this.rangeTypeIrisOf(this.property),
+      canUseTypedIri: !!pendingLinkValue,
+      title: `${this.propertyLabel ?? 'Link'}: choose an entity`
+    };
+    this.matDialog.open<TermPickerDialogComponent, TermPickerDialogData, PickedTerm>(TermPickerDialogComponent, { width: '40rem', data: termPickerDialogData })
+      .afterClosed().subscribe(pickedTerm => {
+        if (!pickedTerm?.iri) return;
+        this.linkChosenEntityToRowOrPendingValue(pickedTerm.iri, pickedTerm.label, pendingLinkValue);
+        this.changeDetectorRef.markForCheck();
+      });
+  }
+
+  private linkChosenEntityToRowOrPendingValue(chosenEntityIri: string, chosenEntityName: string, pendingLinkValue: any | null): void {
+    if (pendingLinkValue) {
+      this.editableEntity.linkPendingLinkValue(this.property, pendingLinkValue, chosenEntityIri, chosenEntityName);
+      this.valuesChanged.emit();
+      return;
+    }
+    this.linkChosenEntity(chosenEntityIri, chosenEntityName);
   }
 
   /** Links a chosen (or created) entity, replacing the internal values when the row asks so, and asks to save. */
@@ -176,14 +263,14 @@ export class PropertyRowComponent implements OnInit {
   // ── Deleting a value ───────────────────────────────────────────────────────
 
   canDeleteValue(propertyValue: any): boolean {
-    if (propertyValue?.dataSourceKind !== 'INTERNAL') return false;
+    if (propertyValue?.dataSourceKind !== 'INTERNAL' || this.isBookkeepingRow) return false;
     return this.canDeleteLastValue || (this.property.values ?? []).filter((value: any) => !isBlankValue(value?.value) && this.isValueShown(value)).length > 1;
   }
 
   confirmAndDeleteValue(valueToDelete: any): void {
     const valueText: string = valueToDelete?.value ?? '';
-    // a value that was never saved (empty, or being typed) is just dropped
-    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && this.property.valueKind === 'LITERAL')) {
+    // a value that was never saved (empty, being typed, or a pending link) is just dropped
+    if (valueText.trim() === '' || (valueToDelete.isBeingEdited && this.valueKindOf(valueToDelete) === 'LITERAL') || isPendingLinkValue(valueToDelete)) {
       this.property.values = this.property.values.filter((value: any) => value !== valueToDelete);
       return;
     }

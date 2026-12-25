@@ -18,6 +18,8 @@ public final class RdfNamespaces {
     public static final String OWL_NAMESPACE = "http://www.w3.org/2002/07/owl#";
     public static final String XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema#";
     public static final String DCTERMS_NAMESPACE = "http://purl.org/dc/terms/";
+    public static final String DC_ELEMENTS_NAMESPACE = "http://purl.org/dc/elements/1.1/";
+    public static final String DCMI_TYPE_NAMESPACE = "http://purl.org/dc/dcmitype/";
     public static final String SKOS_NAMESPACE = "http://www.w3.org/2004/02/skos/core#";
     public static final String FOAF_NAMESPACE = "http://xmlns.com/foaf/0.1/";
 
@@ -34,6 +36,8 @@ public final class RdfNamespaces {
         namespaceByPrefix.put("owl", OWL_NAMESPACE);
         namespaceByPrefix.put("xsd", XSD_NAMESPACE);
         namespaceByPrefix.put("dcterms", DCTERMS_NAMESPACE);
+        namespaceByPrefix.put("dc", DC_ELEMENTS_NAMESPACE);
+        namespaceByPrefix.put("dcmitype", DCMI_TYPE_NAMESPACE);
         namespaceByPrefix.put("skos", SKOS_NAMESPACE);
         namespaceByPrefix.put("foaf", FOAF_NAMESPACE);
         namespaceByPrefix.put("rico", RICO_NAMESPACE);

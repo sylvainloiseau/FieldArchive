@@ -24,8 +24,8 @@ export type PropertySelectorDialogResult = { chosenPropertyDefinition: any } | {
 
 /**
  * "Add property" dialog of the entity editor: the properties the entity's types allow, and the relation classes it can
- * be the source of, filtered by the kind of their value (a literal, an entity of a given type, or a relation). Closes
- * with a PropertySelectorDialogResult.
+ * be the source of, filtered by the kind of their value (a literal, an entity of a given type, or a relation; a text
+ * or link property passes every filter but "relation"). Closes with a PropertySelectorDialogResult.
  */
 @Component({
   selector: 'app-property-selector-dialog',
@@ -93,13 +93,26 @@ export class PropertySelectorDialogComponent implements OnInit {
     } else if (!this.valueKindFilter) {
       this.propertyDefinitionsPassingValueKindFilter = this.proposablePropertyDefinitions;
     } else if (this.valueKindFilter === 'literal') {
-      this.propertyDefinitionsPassingValueKindFilter = this.proposablePropertyDefinitions.filter(propertyDefinition => propertyDefinition.kind === 'DATA_PROPERTY');
+      this.propertyDefinitionsPassingValueKindFilter = this.proposablePropertyDefinitions.filter(propertyDefinition =>
+        propertyDefinition.kind === 'DATA_PROPERTY' || isTextOrLinkPropertyDefinition(propertyDefinition));
     } else {
+      // a text or link property may link an entity of any type
       const rangeTypeIri = this.valueKindFilter;
-      this.propertyDefinitionsPassingValueKindFilter = this.proposablePropertyDefinitions.filter(
-        propertyDefinition => (propertyDefinition.rangeTypes ?? []).some((rangeType: any) => rangeType.iri === rangeTypeIri)
+      this.propertyDefinitionsPassingValueKindFilter = this.proposablePropertyDefinitions.filter(propertyDefinition =>
+        isTextOrLinkPropertyDefinition(propertyDefinition)
+        || (propertyDefinition.rangeTypes ?? []).some((rangeType: any) => rangeType.iri === rangeTypeIri)
       );
     }
+  }
+
+  valueKindChipLabelOf(propertyDefinition: any): string {
+    if (isTextOrLinkPropertyDefinition(propertyDefinition)) return 'text or link';
+    return propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'entity' : 'literal';
+  }
+
+  valueKindChipClassOf(propertyDefinition: any): string {
+    if (isTextOrLinkPropertyDefinition(propertyDefinition)) return 'bg-amber-100 text-amber-800';
+    return propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700';
   }
 
   onOtherRangeTypeSelected(selectChangeEvent: Event) {
@@ -113,4 +126,9 @@ export class PropertySelectorDialogComponent implements OnInit {
   closeWithChosenRelationClass(relationClass: RelationClass) {
     this.dialogRef.close({ chosenRelationClass: relationClass } as PropertySelectorDialogResult);
   }
+}
+
+/** A text or link property (declared without a range): its values may be literals or links to entities of any type. */
+function isTextOrLinkPropertyDefinition(propertyDefinition: any): boolean {
+  return propertyDefinition?.kind === 'TEXT_OR_LINK_PROPERTY';
 }

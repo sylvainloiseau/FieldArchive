@@ -206,7 +206,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **DefinedOntologies** — the ontologies the application understands: those having
   **both** an ontology file (OWL/RDFS) and an entry in the *ontology parameters* file, both
   shipped with the application (`Backend/src/main/resources/ontologies/`). An ontology with
-  only one of the two is ignored. Currently: RiC-O, FOAF, SKOS, PNV, BIO, BIBO, BIBFRAME.
+  only one of the two is ignored. Currently: RiC-O, FOAF, SKOS, PNV, BIO, BIBO, BIBFRAME, and the Dublin Core
+  vocabularies: the fifteen elements (`dc`), the DCMI Metadata Terms (`dcterms`) and the DCMI Type Vocabulary
+  (`dcmitype`).
   Only their types and properties can be offered in the *TypeSelectorDialog* and the
   *PropertySelectorDialog*, because the application knows them from the parsed file
   (domains, ranges, cardinalities, class hierarchy). Adding one means adding both the file
@@ -229,6 +231,13 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   *Create* makes for a value.
 - **Object property / data property** — a property whose values are entities (IRIs) or
   literals (text, dates…).
+- **Text or link property** (code: `TEXT_OR_LINK_PROPERTY`) — a property declared without a range (no
+  `rdfs:range`) and neither `owl:ObjectProperty` nor `owl:DatatypeProperty`: nothing is known about its values, so
+  each of them is a literal or an IRI. A new value starts as a literal; the switch button (🔗, then T to switch
+  back) turns a new or edited value into a link, chosen among the entities of any type, or an IRI outside the
+  project ("Use this IRI" in the *term picker*). The fifteen Dublin Core elements, most DCMI terms (a
+  `dcam:rangeIncludes` is only a suggestion, not read), the SKOS labels and notes, `foaf:membershipClass`.
+  `owl:AnnotationProperty` says nothing about the kind of the values.
 
 - **RiC-O graph** — the named graph holding the RiC-O ontology file in every project
   (`NamedGraphs.RICO_ONTOLOGY_GRAPH_IRI`, `RicoOntologyGraphService`). The file is parsed once for
@@ -240,7 +249,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   `withoutTrailingSeparator`, `RICO_NORMALIZED_NAMESPACE` in `shared/utils/iri-names.ts`).
 - **Local name** — the part of an IRI after its separator: the last `#`, else the last `/`
   (`IriNames.localNameOf`; `namespaceWithSeparatorOf` gives the rest; frontend `localNameOfIri`).
-- **Standard prefixes** — `rdf`, `rdfs`, `owl`, `xsd`, `dcterms`, `skos`, `foaf`, `rico`: the
+- **Standard prefixes** — `rdf`, `rdfs`, `owl`, `xsd`, `dcterms`, `dc`, `dcmitype`, `skos`, `foaf`, `rico`: the
   CURIE prefixes every reader knows (`RdfNamespaces.STANDARD_NAMESPACE_BY_PREFIX`, and its frontend copy
   `STANDARD_NAMESPACE_BY_PREFIX` in `shared/utils/curies.ts`); each reader
   adds its own (the configured ontologies, the data's namespaces, a configuration file's prefixes).
@@ -278,6 +287,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   and, when the relation entity is opened by itself, instead of the mainProperties of its types; `label` replaces
   the class's `rdfs:label`. Checked at startup (an unknown class or property is logged and skipped). Replaces the
   former *contextProperty*, which nothing read. These classes also form the *Relation types* of the TypeNavigator.
+- **arePropertiesApplicableToAnyType** — `true` for an ontology whose properties are meant for any resource (Dublin
+  Core `dc` and `dcterms`): its properties declared without a domain are offered by the *PropertySelectorDialog* for
+  any entity, and its tab offers "+ Add property" even to an entity with no type of the ontology. Absent: false.
 
 ## Entities and editing
 
@@ -303,14 +315,17 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   property card is titled "Triples having the entity as subject", with its properties, triples and, apart, the
   relations of which the entity is the source or a connected entity (stored from the relation, the entity being their
   object); the *incoming statements section* gives its properties and triples. A property can be
-  added in a tab only when the entity has a type of that ontology. The *Unknown ontologies tab* comes last.
+  added in a tab only when the entity has a type of that ontology, or when the ontology's properties apply to any
+  type (*arePropertiesApplicableToAnyType*). The *Unknown ontologies tab* comes last.
 - **Other properties** — the properties of an entity not listed in the *mainProperties* of
   its types.
 - **Bookkeeping triples** — dates maintained by the application whatever the way of writing
   (editor, SPARQL update, question): `dcterms:created` and `dcterms:modified` on internal
   entities, and the modification date of the internal data source and of the project. An
   entity is *created* when it first gets statements in the internal graph, typed or not. Every
-  date the application writes is an `xsd:dateTime` in UTC (`InternalDataBookkeeping.nowLiteral()`).
+  date the application writes is an `xsd:dateTime` in UTC (`InternalDataBookkeeping.nowLiteral()`). The entity
+  endpoints ignore them in the requests (`isBookkeepingPredicate`); the editor shows them read-only ("automatic") in
+  the `dcterms` tab (frontend `BOOKKEEPING_PREDICATE_IRIS`).
 - **Literal datatype** (code: `core/LiteralDatatypes`, `shared/utils/literal-datatypes.ts`) — the datatype
   of one literal value (`"1948"^^xsd:gYear`), or its language tag (`"Paris"@fr`); none for plain text. In
   RDF it belongs to each value, not to the property: RiC-O gives almost every datatype property the range
@@ -347,7 +362,18 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   opens it in the editor.
 - **Range candidates** — the entities offered in the drop-down of an object property: those
   whose type is in the property's *range* (or a subtype of it), grouped by type, loaded once
-  per set of ranges.
+  per set of ranges; for a link value of a *text or link property*, the entities of any type. At most the *maximum
+  drop-down size* are loaded (one more, to know whether there are more): beyond it the row offers the *term picker*
+  instead of the drop-down (`RangeCandidates.isLongerThanDropDown`).
+- **Maximum drop-down size** (code: `maximumDropDownSize`) — an *application preference*, 30 by default: the most
+  entities a drop-down of the entity editor lists.
+- **Application preferences** (code: `ApplicationPreferencesService`, `ApplicationPreferencesDto`,
+  `ApplicationPreferencesHttpService`) — the settings of the application, not of a project, in
+  `$FIELD_ARCHIVE_DATA/settings/application-preferences.json` (never in an export nor a backup), edited in the
+  *Preferences* dialog of the header (`GET` / `PUT /preferences`). A missing or invalid value gives the default.
+- **Value kind** (code: `ValueKind`) — whether one value is a literal, an IRI or another RDF term (a blank node).
+  It belongs to each value (`EntityPropertyValueDto.valueKind`): a property may hold literals and IRIs. The
+  property's own `valueKind` is the kind of its first value read, and in a request the default of its values.
 - **Entity summary** (code: `EntitySummary`, `EntitySummaryDto`) — one row of the entity list:
   IRI, name, internal or external, editable, creation and modification dates. What
   `GET /entities` returns.
@@ -403,8 +429,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   ontology graphs.
 - **Unknown ontologies tab** (code: `UNKNOWN_ONTOLOGIES_TAB_KEY`; plan: `.claude/plans/incoming-statements-section.md`)
   — the last tab of the entity editor, present when the displayed entity has outgoing or incoming statements whose
-  predicate belongs to no *DefinedOntology* (`rdfs:label`, `dcterms:title`, the *bookkeeping triples*, a
-  *UsedOnlyOntology*…). Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
+  predicate belongs to no *DefinedOntology* (`rdfs:label`, a *UsedOnlyOntology*…). Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
   deleted (×); its *incoming statements section* lists the incoming ones.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
   (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,
@@ -572,7 +597,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Entity editor** (`entity-editor-dialog`) — the dialog that shows and edits one entity: name
   and IRI, *Same as*, type chips, then one *ontology tab* per DefinedOntology with the
   *mainProperties* and *other properties*. A value pointing to an entity is chosen in a
-  list of the entities of the property's range, or created on the spot (*Create*).
+  list of the entities of the property's range (the *term picker* when they are more than the *maximum drop-down
+  size*), or created on the spot (*Create*). Each value is shown with its own *value kind*.
 - **TypeSelectorDialog** (*New entity* / *Edit the types*, `type-selector-dialog`) — chooses the
   types of an entity, an ontology then a type (main types, used types, terminologies,
   others), at most one type per ontology; when creating an entity, also asks its name. It
@@ -580,8 +606,14 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   available.
 - **PropertySelectorDialog** (*Add a property*, `property-selector-dialog`) — offers the properties
   of the current tab's ontology whose domain is one of the entity's types or their
-  superclasses, minus the properties already present and those in *hiddenPropertyLocalNames*;
-  it can be filtered with the *value-kind filter*.
+  superclasses (and those without a domain in an ontology whose properties apply to any type), minus the properties
+  already present and those in *hiddenPropertyLocalNames*; it can be filtered with the *value-kind filter*, which a
+  *text or link property* passes whatever the kind chosen, but "relation".
+- **Term picker** (`term-picker-dialog`, formerly `sparql-term-picker-dialog`) — searches an entity by name (possibly
+  among some types and their subtypes only), a type or a property. The SPARQL page inserts the term picked; the entity
+  editor opens it in place of a drop-down of *range candidates* longer than the *maximum drop-down size*, and for a
+  link value of a *text or link property* it also offers "Use this IRI" when the text typed is an IRI or a CURIE.
+- **Preferences** (`preferences-dialog`) — edits the *application preferences*; opened from the header.
 - **Choose a type** (`range-type-choice-dialog`) — asks which type to create when *Create* is
   used on a property whose range allows several types.
 - **Ask about this project** (`nl-query-dialog`) — the *question* dialog: agent and API

@@ -24,25 +24,38 @@ public class EntityController {
         this.incomingStatementService = incomingStatementService;
     }
 
-    /** The entity summaries of the given types; without {@code typeIri}, the entities without rdf:type. */
+    /**
+     * The entity summaries of the given types; without {@code typeIri}, the entities without rdf:type. With
+     * {@code limit} (types given only), at most that many.
+     */
     @GetMapping
     public List<EntitySummaryDto> listEntitySummaries(
             @RequestParam(value = "typeIri", required = false) List<String> typeIris,
-            @RequestParam(value = "includeSubtypes", required = false, defaultValue = "false") boolean includeSubtypes) {
+            @RequestParam(value = "includeSubtypes", required = false, defaultValue = "false") boolean includeSubtypes,
+            @RequestParam(value = "limit", required = false) Integer limit) {
 
         if (typeIris == null || typeIris.isEmpty()) {
             return rdfEntityService.listUntypedEntitySummaries();
         }
 
-        return rdfEntityService.listEntitySummariesOfTypes(typeIris, includeSubtypes);
+        return rdfEntityService.listEntitySummariesOfTypes(typeIris, includeSubtypes, limit == null ? null : Math.max(1, limit));
     }
 
-    /** Entities whose name matches {@code searchText}, best first; with {@code typeIri}, of that type or a subtype. */
+    /** At most {@code limit} entities of the data sources, whatever their type. */
+    @GetMapping("/of-any-type")
+    public List<EntitySummaryDto> listEntitySummariesOfAnyType(@RequestParam("limit") int limit) {
+        return rdfEntityService.listEntitySummariesOfAnyType(Math.max(1, Math.min(limit, 10_001)));
+    }
+
+    /**
+     * Entities whose name matches {@code searchText}, best first; with one or several {@code typeIri}, of one of those
+     * types or of a subtype.
+     */
     @GetMapping("/search")
     public List<CandidateEntityDto> searchEntitiesByName(@RequestParam("searchText") String searchText,
-                                                         @RequestParam(value = "typeIri", required = false) String typeIri,
+                                                         @RequestParam(value = "typeIri", required = false) List<String> typeIris,
                                                          @RequestParam(value = "limit", required = false, defaultValue = "20") int limit) {
-        return rdfEntityService.searchEntitiesByName(searchText, typeIri, Math.max(1, Math.min(limit, 100)));
+        return rdfEntityService.searchEntitiesByNameAmongTypes(searchText, typeIris == null ? List.of() : typeIris, Math.max(1, Math.min(limit, 100)));
     }
 
     /** One entity, its statements of every data source merged. */

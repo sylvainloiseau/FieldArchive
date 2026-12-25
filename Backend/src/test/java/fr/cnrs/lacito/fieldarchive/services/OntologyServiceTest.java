@@ -3,6 +3,7 @@ package fr.cnrs.lacito.fieldarchive.services;
 import fr.cnrs.lacito.fieldarchive.core.ProjectContext;
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.OntologyPropertyDto;
+import fr.cnrs.lacito.fieldarchive.dtos.PropertyKind;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -24,6 +25,36 @@ class OntologyServiceTest {
     @Test
     void aSkosPropertyHasItsDefinition() {
         assertThat(ONTOLOGY_SERVICE.getPropertyDefinition("http://www.w3.org/2004/02/skos/core#prefLabel")).isNotNull();
+    }
+
+    @Test
+    void aPropertyDeclaredWithoutRangeIsATextOrLinkProperty() {
+        for (String propertyIri : List.of("http://purl.org/dc/elements/1.1/creator", "http://purl.org/dc/terms/subject",
+                "http://purl.org/dc/terms/creator", "http://www.w3.org/2004/02/skos/core#prefLabel", "http://xmlns.com/foaf/0.1/membershipClass")) {
+            OntologyPropertyDto propertyDefinition = ONTOLOGY_SERVICE.getPropertyDefinition(propertyIri);
+            assertThat(propertyDefinition).as(propertyIri).isNotNull();
+            assertThat(propertyDefinition.getKind()).as(propertyIri).isEqualTo(PropertyKind.TEXT_OR_LINK_PROPERTY);
+            assertThat(propertyDefinition.getRangeTypes()).as(propertyIri).isEmpty();
+        }
+    }
+
+    @Test
+    void aPropertyWithARangeOrADeclaredKindKeepsItsKind() {
+        assertThat(ONTOLOGY_SERVICE.getPropertyDefinition("http://purl.org/dc/terms/title").getKind()).isEqualTo(PropertyKind.DATA_PROPERTY);
+        assertThat(ONTOLOGY_SERVICE.getPropertyDefinition("http://xmlns.com/foaf/0.1/nick").getKind()).isEqualTo(PropertyKind.DATA_PROPERTY);
+        assertThat(ONTOLOGY_SERVICE.getPropertyDefinition("http://xmlns.com/foaf/0.1/phone").getKind()).isEqualTo(PropertyKind.OBJECT_PROPERTY);
+    }
+
+    @Test
+    void theDublinCoreOntologiesAreInTheCatalog() {
+        var ontologyCatalog = ONTOLOGY_SERVICE.getOntologyCatalog();
+        assertThat(ontologyCatalog).containsKeys("http://purl.org/dc/elements/1.1/", "http://purl.org/dc/terms/", "http://purl.org/dc/dcmitype/");
+        assertThat(ontologyCatalog.get("http://purl.org/dc/elements/1.1/").propertyDefinitions()).hasSize(15);
+        assertThat(ontologyCatalog.get("http://purl.org/dc/elements/1.1/").arePropertiesApplicableToAnyType()).isTrue();
+        assertThat(ontologyCatalog.get("http://purl.org/dc/terms/").arePropertiesApplicableToAnyType()).isTrue();
+        assertThat(ontologyCatalog.get("http://purl.org/dc/dcmitype/").arePropertiesApplicableToAnyType()).isFalse();
+        var dcmiTypeEntry = ontologyCatalog.get("http://purl.org/dc/dcmitype/");
+        assertThat(dcmiTypeEntry.mainTypeIris().size() + dcmiTypeEntry.otherDefinedTypes().size()).isEqualTo(12);
     }
 
     @Test
