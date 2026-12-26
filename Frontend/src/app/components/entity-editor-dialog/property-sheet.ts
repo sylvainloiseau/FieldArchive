@@ -5,7 +5,7 @@ import { ValueKind } from '../../models/entity.model';
 import { OntologyCatalog, PropertyDefinition, PropertyKind } from '../../models/ontology-catalog.model';
 import { compactIri } from '../../shared/utils/curies';
 import { isIriInNamespace, localNameOfIri, namespaceWithSeparatorOf } from '../../shared/utils/iri-names';
-import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
+import { ontologyNamespaceOfProperty } from '../../shared/utils/ontology-catalog';
 import {
   RDFS_LITERAL_IRI, RDF_LANG_STRING_IRI, datatypeIriOfChoice, isLiteralDatatypeChoiceId, isUntypedDatatypeIri
 } from '../../shared/utils/literal-datatypes';
@@ -142,6 +142,11 @@ export function propertyDefinitionForEntity(
     ?? matchingDefinitions[0];
 }
 
+/** Whether a borrowed property is read-only on an entity: only on those of its domain (the backend has the same rule). */
+function isReadOnlyForEntity(propertyDefinition: PropertyDefinition | undefined, entityTypeIrisWithSuperclasses: ReadonlySet<string>): boolean {
+  return !!propertyDefinition?.isReadOnly && !!propertyDefinition.domainIri && entityTypeIrisWithSuperclasses.has(propertyDefinition.domainIri);
+}
+
 /** The range of a definition as the rows keep it: one IRI / local name, or the lists of an owl:unionOf. */
 function rangeOfDefinition(propertyDefinition: any): { rangeIriOrIris: any; rangeLocalNameOrNames: any } {
   if (propertyDefinition?.rangeTypes?.length === 1) {
@@ -193,18 +198,10 @@ export function buildPropertySheets(entity: any, entityTypeIris: string[], ontol
   const unknownOntologiesSheet = emptyPropertySheet();
   for (const entityProperty of entityProperties) {
     if (hiddenPredicateIris.has(entityProperty.predicateIri)) continue;
-    let isInDefinedOntology = false;
-    for (const ontologyNamespace of Object.keys(ontologyCatalog)) {
-      if (isIriInNamespace(entityProperty.predicateIri, ontologyNamespace)) {
-        entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
-        propertySheetByNamespace[ontologyNamespace].otherProperties.push(entityProperty);
-        isInDefinedOntology = true;
-      }
-    }
-    if (!isInDefinedOntology && entityProperty.predicateIri) {
-      entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
-      unknownOntologiesSheet.otherProperties.push(entityProperty);
-    }
+    if (!entityProperty.predicateIri) continue;
+    const ontologyNamespace = ontologyNamespaceOfProperty(entityProperty.predicateIri, ontologyCatalog);
+    entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
+    (ontologyNamespace ? propertySheetByNamespace[ontologyNamespace] : unknownOntologiesSheet).otherProperties.push(entityProperty);
   }
   if (options.hasUnknownOntologiesSheet && unknownOntologiesSheet.otherProperties.length) {
     unknownOntologiesSheet.otherProperties.sort((firstProperty, secondProperty) =>
@@ -233,6 +230,7 @@ export function buildPropertySheets(entity: any, entityTypeIris: string[], ontol
       entityProperty.datatypeCategory = propertyDefinition.datatypeCategory;
       entityProperty.datatypeIri = propertyDefinition.datatypeIri;
       entityProperty.isSymmetric = propertyDefinition.isSymmetric;
+      entityProperty.isReadOnlyRow = isReadOnlyForEntity(propertyDefinition, entityTypeIrisWithSuperclasses);
     }
   }
 
@@ -320,6 +318,7 @@ function buildMainPropertyRows(propertySheet: PropertySheet, ontologyNamespace: 
           predicateIri: predicateIri,
           valueKind: propertyDefinition.kind === 'OBJECT_PROPERTY' ? 'IRI' : 'LITERAL',
           propertyKind: propertyDefinition.kind,
+          isReadOnlyRow: isReadOnlyForEntity(propertyDefinition, entityTypeIrisWithSuperclasses),
           values: [],
           propertyDefinition: mainPropertyRowSchema,
         });
@@ -401,7 +400,7 @@ export function fixedDatatypeIriOf(property: any, propertyDefinition?: any): str
 /** The datatype hint of configuration.json for a property (by its namespace and local name), if any. */
 function hintedDatatypeChoiceIdOf(predicateIri: string | null | undefined, ontologyCatalog: Record<string, any>) {
   if (!predicateIri) return null;
-  const ontologyNamespace = ontologyNamespaceOfType(predicateIri, ontologyCatalog as OntologyCatalog);
+  const ontologyNamespace = ontologyNamespaceOfProperty(predicateIri, ontologyCatalog);
   const hintedChoice = ontologyNamespace ? ontologyCatalog?.[ontologyNamespace]?.datatypeChoiceByPropertyLocalName?.[localNameOfIri(predicateIri)] : null;
   return isLiteralDatatypeChoiceId(hintedChoice) ? hintedChoice : null;
 }
@@ -439,7 +438,7 @@ export function allRowsOfPropertySheet(propertySheet: PropertySheet | null | und
 /**
  * The properties "+ Add property" offers for an entity in one ontology: those whose domain is one of its types or
  * superclasses (and, in an ontology whose properties apply to any type, those declared without a domain), minus those
- * already shown and those never shown (the relation-valued properties). One definition per property.
+ * already shown and those never shown (the relation-valued properties) or read-only (the borrowed ones). One definition per property.
  */
 export function addablePropertyDefinitionsOf(ontologyCatalogEntry: any, typeIrisWithSuperclasses: ReadonlySet<string>,
                                              predicateIrisAlreadyShown: ReadonlySet<string>, hiddenPredicateIris: ReadonlySet<string>): PropertyDefinition[] {
@@ -449,7 +448,7 @@ export function addablePropertyDefinitionsOf(ontologyCatalogEntry: any, typeIris
     const isApplicable = propertyDefinition.domainIri !== null
       ? typeIrisWithSuperclasses.has(propertyDefinition.domainIri)
       : arePropertiesApplicableToAnyType;
-    if (!isApplicable || predicateIrisAlreadyShown.has(propertyDefinition.iri) || hiddenPredicateIris.has(propertyDefinition.iri)) continue;
+    if (!isApplicable || propertyDefinition.isReadOnly || predicateIrisAlreadyShown.has(propertyDefinition.iri) || hiddenPredicateIris.has(propertyDefinition.iri)) continue;
     if (!addablePropertyDefinitionByIri.has(propertyDefinition.iri)) addablePropertyDefinitionByIri.set(propertyDefinition.iri, propertyDefinition);
   }
   return [...addablePropertyDefinitionByIri.values()];

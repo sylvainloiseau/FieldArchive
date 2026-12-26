@@ -20,25 +20,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** The services over a temporary data directory, with the project "alpha" created and open. */
-abstract class OpenProjectTestBase {
+public abstract class OpenProjectTestBase {
 
-    static final String RICO_PERSON = RdfNamespaces.RICO_NAMESPACE + "Person";
-    static final String RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
+    protected static final String RICO_PERSON = RdfNamespaces.RICO_NAMESPACE + "Person";
+    protected static final String RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
 
-    @TempDir Path dataDirectory;
+    @TempDir protected Path dataDirectory;
 
-    ApplicationConfigurationDirectory applicationConfigurationDirectory;
-    ProjectService projectService;
-    ImporterRegistry importerRegistry;
+    protected ApplicationConfigurationDirectory applicationConfigurationDirectory;
+    protected ProjectService projectService;
+    protected ImporterRegistry importerRegistry;
     /** Built before projectService, so without it (the @Lazy cycle of the application): no import. */
-    DataSourceService dataSourceService;
-    InternalDataBookkeeping internalDataBookkeeping;
-    OntologyService ontologyService;
-    RdfEntityService entityService;
-    final List<Object> events = new ArrayList<>();
+    protected DataSourceService dataSourceService;
+    protected InternalDataBookkeeping internalDataBookkeeping;
+    protected OntologyService ontologyService;
+    protected RdfEntityService entityService;
+    protected final List<Object> events = new ArrayList<>();
 
     @BeforeEach
-    void createAndOpenProjectAlpha() throws Exception {
+    protected void createAndOpenProjectAlpha() throws Exception {
         Path projects = Files.createDirectories(dataDirectory.resolve("projects"));
         applicationConfigurationDirectory = new ApplicationConfigurationDirectory() {
             @Override public Path projectsDirectory() { return projects; }
@@ -54,11 +54,11 @@ abstract class OpenProjectTestBase {
     }
 
     @AfterEach
-    void closeOpenProject() {
+    protected void closeOpenProject() {
         ProjectContext.closeOpenProject();
     }
 
-    static EntityPropertyDto literalProperty(String predicateIri, String value) {
+    protected static EntityPropertyDto literalProperty(String predicateIri, String value) {
         EntityPropertyValueDto propertyValue = new EntityPropertyValueDto();
         propertyValue.valueKind = ValueKind.LITERAL;
         propertyValue.value = value;
@@ -69,7 +69,7 @@ abstract class OpenProjectTestBase {
         return property;
     }
 
-    EntityDto createPersonNamed(String name) {
+    protected EntityDto createPersonNamed(String name) {
         CreateEntityRequest request = new CreateEntityRequest();
         EntityTypeDto type = new EntityTypeDto();
         type.iri = RICO_PERSON;

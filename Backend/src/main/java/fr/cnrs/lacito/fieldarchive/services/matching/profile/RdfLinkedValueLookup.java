@@ -2,8 +2,8 @@ package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
 import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.services.RdfEntityService;
-import fr.cnrs.lacito.fieldarchive.services.matching.scoring.DateInterval;
-import fr.cnrs.lacito.fieldarchive.services.matching.scoring.PartialDate;
+import fr.cnrs.lacito.fieldarchive.core.DateInterval;
+import fr.cnrs.lacito.fieldarchive.core.PartialDate;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Resource;

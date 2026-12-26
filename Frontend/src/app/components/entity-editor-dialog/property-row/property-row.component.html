@@ -22,9 +22,14 @@
 
   <div class="min-w-0 space-y-1">
     <ng-container *ngTemplateOutlet="valueListTemplate"></ng-container>
+    <button *ngIf="remainingValueCount > 0" type="button" class="text-xs text-blue-700 hover:underline disabled:text-gray-400"
+            [disabled]="isLoadingNextValuePage" (click)="loadNextValuePage()">
+      {{ isLoadingNextValuePage ? 'Loading…' : 'Show more (' + remainingValueCount + ' left)' }}
+    </button>
+    <div *ngIf="isReadOnlyRow" class="text-[11px] text-gray-400" matTooltip="Files and their paths are checked on the disk before they are changed">Changed from the Files page</div>
 
     <!-- Object property: the drop-down of range candidates (the term picker when they are too many), and "Create" -->
-    <div *ngIf="valueKindOfNewValues === 'IRI' && (showLinkPickerWithoutValue || property.values?.length) && canLinkAnotherEntity && !isDeleteOnly && rangeTypeIrisOf(property).length"
+    <div *ngIf="valueKindOfNewValues === 'IRI' && (showLinkPickerWithoutValue || property.values?.length) && canLinkAnotherEntity && !isDeleteOnly && !isReadOnlyRow && rangeTypeIrisOf(property).length"
          class="flex items-center gap-2">
       <ng-container *ngTemplateOutlet="linkChooserTemplate; context: { pendingLinkValue: null }"></ng-container>
       <button
@@ -143,7 +148,7 @@
         aria-label="View file"
       >👁</button>
 
-      <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL' && !isBookkeepingRow">
+      <ng-container *ngIf="propertyValue.dataSourceKind === 'INTERNAL' && !isBookkeepingRow && !isReadOnlyRow">
         <button
           *ngIf="canSwitchLiteralToLink(propertyValue)"
           type="button"
@@ -178,7 +183,7 @@
   </ng-container>
 
   <button
-    *ngIf="valueKindOfNewValues !== 'IRI' && canAddLiteralValue && !isDeleteOnly && !isBookkeepingRow && canAddEmptyLiteralValue()"
+    *ngIf="valueKindOfNewValues !== 'IRI' && canAddLiteralValue && !isDeleteOnly && !isBookkeepingRow && !isReadOnlyRow && canAddEmptyLiteralValue()"
     type="button"
     class="icon-action-button text-blue-700"
     (click)="addEmptyLiteralValue()"

@@ -13,6 +13,11 @@ public class EntityPropertyDto {
      */
     public ValueKind valueKind;
     public List<EntityPropertyValueDto> values = new ArrayList<>();
+    /**
+     * Read: the number of values, when {@link #values} only has the first of them (the files an Instantiation includes);
+     * null when it has them all.
+     */
+    public Integer valueCount;
     /** The ontology's definition of the property (cardinality, range, domain…); null if unknown. */
     public OntologyPropertyDto propertyDefinition;
 }

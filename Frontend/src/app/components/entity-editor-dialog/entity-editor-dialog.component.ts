@@ -2,6 +2,7 @@ import { Component, OnInit, Inject, inject, ChangeDetectorRef } from '@angular/c
 import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { CommonModule, KeyValue } from '@angular/common';
+import { Router } from '@angular/router';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatDialogModule, MatDialogRef, MatDialog, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -25,6 +26,7 @@ import {
 import { TypeChip } from '../../models/type-chip.model';
 import { ontologyNamespaceOfType } from '../../shared/utils/ontology-catalog';
 import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
+import { fileNameOf } from '../../shared/utils/file-paths';
 import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
 import { ChangedLiteralValue, EditableEntity, literalProblemOf } from './editable-entity';
 import {
@@ -35,6 +37,8 @@ import {
 import {
   INCOMING_STATEMENT_PAGE_SIZE, IncomingPropertyRow, buildIncomingPropertyRowsByTab, incomingStatementsOfDeletedEntity, withNextIncomingStatementPage
 } from './incoming-statement-rows';
+import { EntityFile } from '../../models/folder-item.model';
+import { EntityFilesBlockComponent } from './entity-files-block/entity-files-block.component';
 import { IncomingPropertyRowComponent } from './incoming-property-row/incoming-property-row.component';
 import { DirectLinkConversionRequest, PropertyRowComponent, cancelLiteralValueEditing } from './property-row/property-row.component';
 import {
@@ -71,7 +75,7 @@ interface PendingLiteralEdit extends ChangedLiteralValue {
     SourceBadgeComponent,
     PropertyRowComponent,
     RelationRowComponent,
-    IncomingPropertyRowComponent
+    EntityFilesBlockComponent, IncomingPropertyRowComponent
   ],
   providers: [RangeCandidatesService],
   templateUrl: './entity-editor-dialog.component.html',
@@ -106,6 +110,7 @@ export class EntityEditorDialogComponent implements OnInit {
   private matDialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
   private dataSourceHttpService = inject(DataSourceHttpService);
+  private router = inject(Router);
   private rangeCandidatesService = inject(RangeCandidatesService);
   /** The short name of the internal data source, given to the values and types added here (loaded at open). */
   internalDataSourceShortName: string | null = null;
@@ -485,6 +490,16 @@ export class EntityEditorDialogComponent implements OnInit {
     this.savePendingLiteralEditsThen(() => this.entityEditorDialogRef.close());
   }
 
+  /** Closes the editor and shows a file or folder of the entity on the Files page. */
+  showInFilesPage(entityFile: EntityFile): void {
+    this.savePendingLiteralEditsThen(() => {
+      this.entityEditorDialogRef.close();
+      this.router.navigate(['/files'], {
+        queryParams: { folder: entityFile.definedFolderIri, tab: 'all', view: 'LIST', name: entityFile.relativePath ? fileNameOf(entityFile.relativePath) : null }
+      });
+    });
+  }
+
   // ── Header ─────────────────────────────────────────────────────────────────
 
   /**
@@ -498,9 +513,12 @@ export class EntityEditorDialogComponent implements OnInit {
       if (nameValue) return nameValue.value;
     }
     const FALLBACK_LABEL_PREDICATE_IRIS = [
+      'https://www.ica.org/standards/RiC/ontology#title',
       'http://www.w3.org/2000/01/rdf-schema#label',
       'http://purl.org/dc/terms/title',
-      'http://xmlns.com/foaf/0.1/name'
+      'http://xmlns.com/foaf/0.1/name',
+      'http://www.loc.gov/premis/rdf/v3/originalName',
+      'http://www.w3.org/1999/02/22-rdf-syntax-ns#value' // the path of a storage location
     ];
     for (const labelPredicateIri of FALLBACK_LABEL_PREDICATE_IRIS) {
       const labelProperty = (this.displayedEntity?.properties ?? []).find((entityProperty: any) => entityProperty?.predicateIri === labelPredicateIri);
@@ -522,7 +540,7 @@ export class EntityEditorDialogComponent implements OnInit {
   /** The triples having the displayed entity as subject in a tab: one per value of its property rows that is not blank. */
   countOutgoingTriplesInTab(ontologyNamespace: string): number {
     return allRowsOfPropertySheet(this.propertySheetByNamespace[ontologyNamespace])
-      .reduce((count, property) => count + (property?.values ?? []).filter((value: any) => !isBlankValue(value?.value)).length, 0);
+      .reduce((count, property) => count + (property?.valueCount ?? (property?.values ?? []).filter((value: any) => !isBlankValue(value?.value)).length), 0);
   }
 
   /**

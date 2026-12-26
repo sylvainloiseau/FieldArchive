@@ -2,6 +2,8 @@ package fr.cnrs.lacito.fieldarchive.services;
 
 import fr.cnrs.lacito.fieldarchive.core.IriNames;
 import fr.cnrs.lacito.fieldarchive.core.LiteralDatatypes;
+import fr.cnrs.lacito.fieldarchive.core.PremisTerms;
+import fr.cnrs.lacito.fieldarchive.utils.NaturalOrder;
 import fr.cnrs.lacito.fieldarchive.dtos.ValueKind;
 
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
@@ -12,7 +14,11 @@ import fr.cnrs.lacito.fieldarchive.core.RdfNamespaces;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import fr.cnrs.lacito.fieldarchive.dtos.*;
 import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
+import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
+import fr.cnrs.lacito.fieldarchive.services.files.DefinedFolderStore;
+import fr.cnrs.lacito.fieldarchive.services.files.FileEntityCleaner;
+import fr.cnrs.lacito.fieldarchive.services.files.RecordedGraphWriter;
 import org.eclipse.rdf4j.model.*;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
@@ -49,6 +55,7 @@ public class RdfEntityService {
      */
     public static final List<String> NAME_PREDICATES = List.of(
             RdfNamespaces.RICO_NAMESPACE + "name",
+            RdfNamespaces.RICO_NAMESPACE + "title",
             "http://www.w3.org/2000/01/rdf-schema#label",
             "http://purl.org/dc/terms/title",
             "http://xmlns.com/foaf/0.1/name"
@@ -132,31 +139,60 @@ public class RdfEntityService {
     }
 
     /** The display name of an entity (see {@link #NAME_PREDICATES}); package-private for the services that list entities. */
-    String displayNameOf(RepositoryConnection connection, IRI entity) {
+    public String displayNameOf(RepositoryConnection connection, IRI entity) {
 
-        // 0-3) rico:name (TOP PRIORITY), rdfs:label, dcterms:title, foaf:name
+        // 0-4) rico:name (TOP PRIORITY), rico:title, rdfs:label, dcterms:title, foaf:name
         for (String labelPredicate : NAME_PREDICATES) {
             try (var statements = connection.getStatements(entity, VALUE_FACTORY.createIRI(labelPredicate), null)) {
                 if (statements.hasNext()) return statements.next().getObject().stringValue();
             }
         }
 
-        // 4) a relation entity has no name: its linked entities ("Session 3 → Abigael Kelele", "Cleo — Hugo")
+        // 5) a file and a storage location have no name: the file name, the relative path
+        String fileNameOrPath = fileNameOrPathOrEmptyOf(connection, entity);
+        if (!fileNameOrPath.isEmpty()) return fileNameOrPath;
+
+        // 6) a relation entity has no name: its linked entities ("Session 3 → Abigael Kelele", "Cleo — Hugo")
         Optional<String> relationDisplayName = relationDisplayNameOf(connection, entity);
         if (relationDisplayName.isPresent()) return relationDisplayName.get();
 
-        // 5) fallback: ANY literal except dates
+        // 7) fallback: ANY literal except dates
         try (var statements = connection.getStatements(entity, null, null)) {
             while (statements.hasNext()) {
-                Value object = statements.next().getObject();
+                Statement statement = statements.next();
+                if (isInProjectPropertyGraph(statement)) continue;
+                Value object = statement.getObject();
                 if (object.isLiteral() && !(object instanceof Literal literal && literal.getDatatype().equals(XSD.DATETIME))) {
                     return object.stringValue();
                 }
             }
         }
 
-        // 6) final fallback
+        // 8) final fallback
         return entity.stringValue();
+    }
+
+    /**
+     * The absolute path and the settings of the defined folders are in the project property graph, with the IRI of the
+     * folder as subject: they are never read as values of the entity (the path can reveal a user name).
+     */
+    private static boolean isInProjectPropertyGraph(Statement statement) {
+        return statement.getContext() != null
+                && statement.getContext().equals(ProjectService.projectPropertyGraphCtx(ProjectContext.getOpenProjectName(), VALUE_FACTORY));
+    }
+
+    /** The original name of a {@code premis:File}, the path of a {@code premis:StorageLocation}; "" for any other entity. */
+    private static String fileNameOrPathOrEmptyOf(RepositoryConnection connection, IRI entity) {
+        try (var statements = connection.getStatements(entity, PremisTerms.ORIGINAL_NAME, null)) {
+            if (statements.hasNext()) return statements.next().getObject().stringValue();
+        }
+        if (!connection.hasStatement(entity, RDF.TYPE, PremisTerms.STORAGE_LOCATION, false)) return "";
+        try (var statements = connection.getStatements(entity, PremisTerms.VALUE, null)) {
+            for (Statement statement : statements) {
+                if (!isInProjectPropertyGraph(statement)) return statement.getObject().stringValue();
+            }
+        }
+        return "";
     }
 
     /**
@@ -248,6 +284,8 @@ public class RdfEntityService {
             if (request.properties != null) {
                 for (EntityPropertyDto property : request.properties) {
                     if (property != null && isBookkeepingPredicate(property.predicateIri)) continue;
+                    if (property != null && isReadOnlyPredicateOfTypes(property.predicateIri,
+                            request.types.stream().map(entityType -> expandCurieToIri(entityType.iri)).toList())) continue;
                     addPropertyValues(connection, entity, property);
                 }
             }
@@ -271,6 +309,16 @@ public class RdfEntityService {
         if (predicateIriOrCurie == null || predicateIriOrCurie.isBlank()) return false;
         String predicateIri = expandCurieToIri(predicateIriOrCurie);
         return InternalDataBookkeeping.DCTERMS_CREATED.equals(predicateIri) || InternalDataBookkeeping.DCTERMS_MODIFIED.equals(predicateIri);
+    }
+
+    /**
+     * The files an Instantiation includes and the path of a storage location: written by the Files page, ignored in the
+     * entity requests, as the bookkeeping dates are. Saving an Instantiation would otherwise remove the files that the
+     * editor has not loaded ({@link #PAGED_PREDICATES}).
+     */
+    private boolean isReadOnlyPredicateOfTypes(String predicateIriOrCurie, Collection<String> typeIris) {
+        if (predicateIriOrCurie == null || predicateIriOrCurie.isBlank()) return false;
+        return ontologyService.isReadOnlyPropertyOfTypes(expandCurieToIri(predicateIriOrCurie), typeIris);
     }
 
     private void addPropertyValues(RepositoryConnection connection, IRI entity, EntityPropertyDto property) {
@@ -478,12 +526,13 @@ public class RdfEntityService {
 
     /**
      * Name of a linked entity, for display: the first literal of {@link #NAME_PREDICATES}, in
-     * any graph (the entity may come from an external source), else for a relation entity the
-     * names of the entities it links; "" when it has none, or when the IRI has no statement at
+     * any graph (the entity may come from an external source), else the name or path of a file or
+     * storage location, else for a relation entity the names of the entities it links; "" when it has none, or when the IRI has no statement at
      * all (a dangling link must not prevent opening the entity).
      */
     private String nameOrEmptyOf(RepositoryConnection connection, IRI entity) {
         String name = namePredicateValueOrEmptyOf(connection, entity);
+        if (name.isEmpty()) name = fileNameOrPathOrEmptyOf(connection, entity);
         return name.isEmpty() ? relationDisplayNameOf(connection, entity).orElse("") : name;
     }
 
@@ -529,8 +578,47 @@ public class RdfEntityService {
         }
     }
 
-    /** One entity, its statements of every graph merged, without its relations. */
+    /** The predicates whose values are given by page: an Instantiation can include thousands of files. */
+    private static final Set<IRI> PAGED_PREDICATES = Set.of(PremisTerms.INCLUDES);
+    public static final int DEFAULT_VALUE_PAGE_SIZE = 20;
+    public static final int MAXIMUM_VALUE_PAGE_SIZE = 500;
+
+    /** One page of the values of a property, in the natural order of the names of the linked entities (the "Show more" of a long list). */
+    public EntityPropertyDto getPropertyValuePage(String entityIri, String predicateIri, int offset, int limit) {
+        requireProjectOpen();
+        if (entityIri == null || entityIri.isBlank() || predicateIri == null || predicateIri.isBlank()) throw new BadRequestException("IRI is missing.");
+        if (offset < 0) throw new BadRequestException("The offset cannot be negative.");
+        if (limit < 1 || limit > MAXIMUM_VALUE_PAGE_SIZE) throw new BadRequestException("The limit must be between 1 and " + MAXIMUM_VALUE_PAGE_SIZE + ".");
+        try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            EntityDto entity = readEntity(connection, VALUE_FACTORY.createIRI(entityIri), Integer.MAX_VALUE);
+            EntityPropertyDto property = entity.properties.stream().filter(candidateProperty -> candidateProperty.predicateIri.equals(predicateIri)).findFirst()
+                    .orElseThrow(() -> new NotFoundException("The entity has no value for " + predicateIri + "."));
+            sortValuesByLinkedEntityName(property);
+            keepValuePage(property, offset, limit);
+            return property;
+        }
+    }
+
+    private static void sortValuesByLinkedEntityName(EntityPropertyDto property) {
+        property.values.sort(Comparator.comparing(value -> value.linkedEntityName == null || value.linkedEntityName.isEmpty()
+                ? Objects.requireNonNullElse(value.value, "") : value.linkedEntityName, NaturalOrder.COMPARATOR));
+    }
+
+    private static void keepValuePage(EntityPropertyDto property, int offset, int limit) {
+        property.valueCount = property.values.size();
+        int fromIndex = Math.min(offset, property.values.size());
+        property.values = new ArrayList<>(property.values.subList(fromIndex, (int) Math.min((long) fromIndex + limit, property.values.size())));
+    }
+
     private EntityDto readEntity(RepositoryConnection connection, IRI entity) {
+        return readEntity(connection, entity, DEFAULT_VALUE_PAGE_SIZE);
+    }
+
+    /**
+     * One entity, its statements of every graph but the project property graph merged, without its relations; at most
+     * {@code maximumPagedValueCount} values of each of the {@link #PAGED_PREDICATES}.
+     */
+    private EntityDto readEntity(RepositoryConnection connection, IRI entity, int maximumPagedValueCount) {
         boolean isInternal = isInternalEntity(connection, entity);
         IRI internalGraph = internalGraph();
         String internalDataSourceShortName = dataSourceService.internalDataSourceShortName();
@@ -550,6 +638,7 @@ public class RdfEntityService {
         try (var statements = connection.getStatements(entity, null, null)) {
             while (statements.hasNext()) {
                 Statement statement = statements.next();
+                if (isInProjectPropertyGraph(statement)) continue;
                 IRI predicate = statement.getPredicate();
                 Value object = statement.getObject();
                 Resource graph = statement.getContext();
@@ -619,6 +708,13 @@ public class RdfEntityService {
         }
 
         addRelationWiringAssertedFromLinkedEntities(connection, entity, propertyByPredicateIri, internalGraph, internalDataSourceShortName, dataSourceShortNameByGraph);
+
+        for (IRI pagedPredicate : PAGED_PREDICATES) {
+            EntityPropertyDto pagedProperty = propertyByPredicateIri.get(pagedPredicate.stringValue());
+            if (pagedProperty == null) continue;
+            sortValuesByLinkedEntityName(pagedProperty);
+            if (pagedProperty.values.size() > maximumPagedValueCount) keepValuePage(pagedProperty, 0, maximumPagedValueCount);
+        }
 
         entityDto.types.addAll(entityTypeByTypeIriAndKind.values());
         entityDto.properties.addAll(propertyByPredicateIri.values());
@@ -713,6 +809,7 @@ public class RdfEntityService {
 
             IRI internalGraph = internalGraph();
             if (request.properties != null) {
+                List<String> typeIrisBeforeUpdate = readTypeIris(connection, entity);
 
                 for (EntityPropertyDto property : request.properties) {
 
@@ -721,6 +818,7 @@ public class RdfEntityService {
                     }
                     // the bookkeeping dates are the application's: never replaced nor deleted by the editor
                     if (isBookkeepingPredicate(property.predicateIri)) continue;
+                    if (isReadOnlyPredicateOfTypes(property.predicateIri, typeIrisBeforeUpdate)) continue;
 
                     IRI predicate = VALUE_FACTORY.createIRI(expandCurieToIri(property.predicateIri));
                     connection.remove(entity, predicate, null, internalGraph);
@@ -783,6 +881,13 @@ public class RdfEntityService {
                 );
             }
             IRI internalGraph = internalGraph();
+            boolean isDefinedFolder = DefinedFolderStore.isLocated(connection, entity) || connection.hasStatement(null, PremisTerms.IS_PART_OF, entity, false)
+                    && connection.hasStatement(entity, RDF.TYPE, PremisTerms.STORAGE_LOCATION, false);
+            if (isDefinedFolder && connection.hasStatement(null, null, entity, false, internalGraph)) {
+                throw new ConflictException("Files are stored in this folder: its path and settings are deleted from the files settings page, and its files keep it.");
+            }
+            // the Files, storage locations and checksums that may be left without use
+            List<IRI> filesAndLocations = FileEntityCleaner.filesAndLocationsOf(connection, entity, internalGraph);
             connection.begin();
             // 3. Its relation entities, which would be left without a source or target
             deleteInternalRelationsLinking(connection, entity, internalGraph);
@@ -791,6 +896,9 @@ public class RdfEntityService {
             connection.remove(entity, null, null, internalGraph);
             //    and every statement whose object is the entity, e.g. Photo-001 → rico:creator → Jean Dupont
             connection.remove((Resource) null, null, entity, internalGraph);
+            //    the Files that only it included, but those that the user has described
+            new FileEntityCleaner(new RecordedGraphWriter(connection, internalGraph)).deleteUnused(filesAndLocations);
+            if (isDefinedFolder) DefinedFolderStore.deletePathAndSettings(connection, entity);
 
             // 5. The modification dates
             internalDataBookkeeping.refreshInternalDataSourceModifiedDate(connection);
@@ -1005,7 +1113,7 @@ public class RdfEntityService {
     }
 
     /** 1 for the same words, 0.9 when every query word appears, else a discounted mean best-word similarity. */
-    private static double nameMatchScore(String foldedSearchText, Set<String> searchWords, String name) {
+    public static double nameMatchScore(String foldedSearchText, Set<String> searchWords, String name) {
         List<String> nameWords = TextNormalizer.foldedTokens(name);
         if (nameWords.isEmpty()) return 0;
         if (String.join(" ", nameWords).equals(foldedSearchText)) return 1.0;

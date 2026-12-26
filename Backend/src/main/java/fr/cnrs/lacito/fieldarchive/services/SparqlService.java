@@ -9,9 +9,12 @@ import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.SparqlSyntaxException;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Value;
+import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.RDF4J;
 import org.eclipse.rdf4j.model.vocabulary.XSD;
 import org.eclipse.rdf4j.query.BindingSet;
+import org.eclipse.rdf4j.query.Dataset;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.Statement;
@@ -20,6 +23,7 @@ import org.eclipse.rdf4j.query.QueryLanguage;
 import org.eclipse.rdf4j.query.TupleQuery;
 import org.eclipse.rdf4j.query.TupleQueryResult;
 import org.eclipse.rdf4j.query.Update;
+import org.eclipse.rdf4j.query.impl.SimpleDataset;
 import org.eclipse.rdf4j.query.parser.ParsedOperation;
 import org.eclipse.rdf4j.query.parser.ParsedTupleQuery;
 import org.eclipse.rdf4j.query.parser.ParsedUpdate;
@@ -152,15 +156,53 @@ public class SparqlService {
     }
 
     public List<Map<String, String>> runSparqlSelect(String sparql, int maxExecutionSeconds) {
+        return runSparqlSelect(sparql, maxExecutionSeconds, false);
+    }
+
+    /**
+     * A SELECT asked by a natural-language agent, which sends the result to an external service: it does not see the
+     * project property graph, which holds the absolute paths of the defined folders (they can reveal a user name).
+     */
+    public List<Map<String, String>> runSparqlSelectForAgent(String sparql, int maxExecutionSeconds) {
+        return runSparqlSelect(sparql, maxExecutionSeconds, true);
+    }
+
+    private static final IRI NO_GRAPH = SimpleValueFactory.getInstance().createIRI("urn:fieldarchive:no-graph");
+
+    /** Every graph of the project (or those the query asks for, FROM) but the project property graph. */
+    private static Dataset datasetWithoutProjectPropertyGraph(RepositoryConnection connection, Dataset datasetOfQuery) {
+        IRI projectPropertyGraph = ProjectService.projectPropertyGraphCtx(ProjectContext.getOpenProjectName(), connection.getValueFactory());
+        SimpleDataset dataset = new SimpleDataset();
+        if (datasetOfQuery != null) {
+            datasetOfQuery.getDefaultGraphs().stream().filter(graph -> !projectPropertyGraph.equals(graph)).forEach(dataset::addDefaultGraph);
+            datasetOfQuery.getNamedGraphs().stream().filter(graph -> !projectPropertyGraph.equals(graph)).forEach(dataset::addNamedGraph);
+            // an empty dataset would mean every graph: a graph that does not exist stands for "none"
+            dataset.addDefaultGraph(NO_GRAPH);
+            dataset.addNamedGraph(NO_GRAPH);
+            return dataset;
+        }
+        dataset.addDefaultGraph(RDF4J.NIL); // the statements without a graph
+        try (var graphs = connection.getContextIDs()) {
+            for (Resource graph : graphs) {
+                if (!(graph instanceof IRI graphIri) || projectPropertyGraph.equals(graphIri)) continue;
+                dataset.addDefaultGraph(graphIri);
+                dataset.addNamedGraph(graphIri);
+            }
+        }
+        return dataset;
+    }
+
+    private List<Map<String, String>> runSparqlSelect(String sparql, int maxExecutionSeconds, boolean isForAgent) {
         requireProjectOpen();
 
-        if (!(parseSparqlOperation(sparql) instanceof ParsedTupleQuery)) {
+        if (!(parseSparqlOperation(sparql) instanceof ParsedTupleQuery parsedQuery)) {
             throw new BadRequestException("This endpoint only accepts SELECT queries.");
         }
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
             TupleQuery query = connection.prepareTupleQuery(QueryLanguage.SPARQL, sparql);
             query.setMaxExecutionTime(maxExecutionSeconds);
+            if (isForAgent) query.setDataset(datasetWithoutProjectPropertyGraph(connection, parsedQuery.getDataset()));
             try (TupleQueryResult queryResult = query.evaluate()) {
                 List<String> bindingNames = queryResult.getBindingNames();
                 List<Map<String, String>> resultRows = new ArrayList<>();

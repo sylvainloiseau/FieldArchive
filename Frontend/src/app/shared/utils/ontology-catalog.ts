@@ -14,6 +14,16 @@ export function ontologyNamespaceOfType(
   return Object.keys(ontologyCatalog ?? {}).find(ontologyNamespace => isIriInNamespace(typeIri, ontologyNamespace)) ?? null;
 }
 
+/**
+ * The namespace (key of the ontology catalog) of the ontology in whose tab a property is shown: the ontology that
+ * borrows it, else the one whose namespace holds it; null when none (an unknown ontology).
+ */
+export function ontologyNamespaceOfProperty(propertyIri: string, ontologyCatalog: Record<string, any> | null | undefined): string | null {
+  const borrowingOntology = Object.entries(ontologyCatalog ?? {})
+    .find(([, ontologyCatalogEntry]) => ontologyCatalogEntry?.borrowedPropertyIris?.includes(propertyIri));
+  return borrowingOntology?.[0] ?? ontologyNamespaceOfType(propertyIri, ontologyCatalog as OntologyCatalog);
+}
+
 /** Orders the ontologies of the ontology catalog (for the keyvalue pipe): RiC-O first, then by name. */
 export function ricoFirstThenByOntologyName(
   firstOntologyCatalogEntry: KeyValue<string, OntologyCatalogEntry>,

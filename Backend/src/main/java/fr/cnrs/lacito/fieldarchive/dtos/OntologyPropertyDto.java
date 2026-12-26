@@ -31,6 +31,10 @@ public class OntologyPropertyDto {
     private boolean isSymmetric;
     /** The {@code owl:inverseOf} of the property in its ontology file, either way; null when none. The same for every domain. */
     private String inversePropertyIri;
+    /** The label of the inverse when it has no definition of its own ({@code borrowedProperties} of configuration.json); null when none. */
+    private String inverseLabel;
+    /** A borrowed property that the entity editor shows without letting it be changed; the backend ignores it in the entity requests. */
+    private boolean isReadOnly;
 
     public String getIri() { return iri; }
     public void setIri(String iri) { this.iri = iri; }
@@ -57,6 +61,11 @@ public class OntologyPropertyDto {
     public void setSymmetric(boolean isSymmetric) { this.isSymmetric = isSymmetric; }
     public String getInversePropertyIri() { return inversePropertyIri; }
     public void setInversePropertyIri(String inversePropertyIri) { this.inversePropertyIri = inversePropertyIri; }
+    public String getInverseLabel() { return inverseLabel; }
+    public void setInverseLabel(String inverseLabel) { this.inverseLabel = inverseLabel; }
+    @JsonProperty("isReadOnly")
+    public boolean isReadOnly() { return isReadOnly; }
+    public void setReadOnly(boolean isReadOnly) { this.isReadOnly = isReadOnly; }
     public CardinalityDto getCardinality() { return cardinality; }
     public void setCardinality(CardinalityDto cardinality) { this.cardinality = cardinality; }
 }

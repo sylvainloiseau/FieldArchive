@@ -22,6 +22,10 @@ public final class RdfNamespaces {
     public static final String DCMI_TYPE_NAMESPACE = "http://purl.org/dc/dcmitype/";
     public static final String SKOS_NAMESPACE = "http://www.w3.org/2004/02/skos/core#";
     public static final String FOAF_NAMESPACE = "http://xmlns.com/foaf/0.1/";
+    // PREMIS 3: files and where they are stored (see PremisTerms)
+    public static final String PREMIS_NAMESPACE = "http://www.loc.gov/premis/rdf/v3/";
+    /** The PREMIS relationships, a list of the Library of Congress ({@code inc}: "includes"). */
+    public static final String PREMIS_RELATIONSHIP_NAMESPACE = "http://id.loc.gov/vocabulary/preservation/relationshipSubType/";
 
     /**
      * The standard prefixes, known to every reader of CURIEs (entity endpoints, matching
@@ -41,6 +45,8 @@ public final class RdfNamespaces {
         namespaceByPrefix.put("skos", SKOS_NAMESPACE);
         namespaceByPrefix.put("foaf", FOAF_NAMESPACE);
         namespaceByPrefix.put("rico", RICO_NAMESPACE);
+        namespaceByPrefix.put("premis", PREMIS_NAMESPACE);
+        namespaceByPrefix.put("relSubType", PREMIS_RELATIONSHIP_NAMESPACE);
         STANDARD_NAMESPACE_BY_PREFIX = Collections.unmodifiableMap(namespaceByPrefix);
     }
 }

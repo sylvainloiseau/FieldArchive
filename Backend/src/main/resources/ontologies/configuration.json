@@ -188,6 +188,51 @@
         }
       }
     },
+    "http://www.loc.gov/premis/rdf/v3/": {
+      "name": "premis",
+      "description": "PREMIS 3, the preservation metadata ontology: the files of an instantiation, where they are stored and their technical properties.",
+      "url": "https://id.loc.gov/ontologies/premis-3-0-0.html",
+      "file": "ontologies/premis.rdf",
+      "mainTypes": [
+        "http://www.loc.gov/premis/rdf/v3/File",
+        "http://www.loc.gov/premis/rdf/v3/Representation",
+        "http://www.loc.gov/premis/rdf/v3/StorageLocation"
+      ],
+      "mainTerminologies": [],
+      "mainProperties": {
+        "File": [
+          "http://www.loc.gov/premis/rdf/v3/originalName",
+          "http://www.loc.gov/premis/rdf/v3/storedAt",
+          "http://www.loc.gov/premis/rdf/v3/size",
+          "http://www.loc.gov/premis/rdf/v3/fixity"
+        ],
+        "Representation": [
+          "http://id.loc.gov/vocabulary/preservation/relationshipSubType/inc",
+          "http://www.loc.gov/premis/rdf/v3/storedAt"
+        ]
+      },
+      "borrowedProperties": {
+        "http://id.loc.gov/vocabulary/preservation/relationshipSubType/inc": {
+          "label": "includes",
+          "inverseLabel": "is included in",
+          "domains": [
+            "http://www.loc.gov/premis/rdf/v3/Representation"
+          ],
+          "ranges": [
+            "http://www.loc.gov/premis/rdf/v3/File"
+          ],
+          "isReadOnly": true
+        },
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": {
+          "label": "value",
+          "domains": [
+            "http://www.loc.gov/premis/rdf/v3/StorageLocation",
+            "http://www.loc.gov/premis/rdf/v3/Fixity"
+          ],
+          "isReadOnly": true
+        }
+      }
+    },
     "http://xmlns.com/foaf/0.1/": {
       "name": "foaf",
       "file": "ontologies/foaf.ttl",

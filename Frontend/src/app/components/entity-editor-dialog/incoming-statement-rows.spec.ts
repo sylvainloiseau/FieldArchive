@@ -46,6 +46,19 @@ describe('incoming statement rows', () => {
     expect(tabKeyOfPredicate('http://purl.org/dc/terms/subject', ontologyCatalog)).toBe(UNKNOWN_ONTOLOGIES_TAB_KEY);
   });
 
+  it('puts a borrowed predicate in the tab of the ontology that borrows it, labelled with its inverse label', () => {
+    const includesIri = 'http://id.loc.gov/vocabulary/preservation/relationshipSubType/inc';
+    const premisNamespace = 'http://www.loc.gov/premis/rdf/v3/';
+    const catalogWithPremis: any = { ...ontologyCatalog, [premisNamespace]: { name: 'premis', borrowedPropertyIris: [includesIri], propertyDefinitions: [] } };
+    const includesDefinition: any = { iri: includesIri, localName: 'inc', label: 'includes', inverseLabel: 'is included in', isSymmetric: false };
+
+    const rowsByTab = buildIncomingPropertyRowsByTab({ entityIri: 'http://ex.org/file1', incomingProperties: [
+      incomingProperty(includesIri, [statement('S3 (4K)')], { propertyDefinition: includesDefinition })
+    ] }, catalogWithPremis);
+
+    expect(rowsByTab[premisNamespace].map(row => [row.label, row.storedPredicateLabel])).toEqual([['is included in', '← includes']]);
+  });
+
   it('labels a row after the inverse property, with the stored predicate under it; else with ←; a symmetric one as it is', () => {
     const rowsByTab = buildIncomingPropertyRowsByTab({ entityIri: 'http://ex.org/ada', incomingProperties: [
       incomingProperty(RICO + 'isOrWasPerformedBy', [statement('Session 3')], { inversePropertyIri: RICO + 'performsOrPerformed' }),

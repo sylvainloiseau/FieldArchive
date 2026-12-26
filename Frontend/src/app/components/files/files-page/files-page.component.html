@@ -1,0 +1,133 @@
+<div class="flex flex-col h-full bg-gray-50">
+  <div class="px-6 pt-4 pb-2 flex flex-wrap items-center gap-3">
+    <h1 class="text-xl font-semibold">Files</h1>
+    @if (definedFolders.length) {
+      <select [ngModel]="state.definedFolderIri" (ngModelChange)="showState({ definedFolderIri: $event })" aria-label="Defined folder" class="max-w-md px-2 py-1.5 text-sm border rounded-lg border-gray-200 bg-white">
+        @for (definedFolderOption of definedFolders; track definedFolderOption.iri) {
+          <option [value]="definedFolderOption.iri" [disabled]="definedFolderOption.availability !== 'AVAILABLE'">{{ labelOfDefinedFolder(definedFolderOption) }}</option>
+        }
+      </select>
+    }
+    @if (folderItemQuery && state.tab !== 'withoutFile') {
+      <button type="button" class="icon-action-button" matTooltip="The folder itself: associate it with an entity, like its subfolders" aria-label="Show the folder itself" (click)="folderItemList?.focusDefinedFolder()">📁</button>
+    }
+    @if (scan; as scan) {
+      <span class="text-xs text-gray-500 flex items-center gap-1">
+        <button type="button" class="icon-action-button" matTooltip="Read the disk again" aria-label="Read the disk again" [disabled]="scan.state === 'RUNNING'" (click)="rescan()">⟳</button>
+        @if (scan.state === 'RUNNING') { reading the disk… {{ countText(scan.itemCount, 'item') }} } @else if (scan.finishedAt) { read {{ scan.finishedAt | date:'short' }} }
+      </span>
+    }
+    <span class="flex-1"></span>
+    @if (folderItemQuery) {
+      <button mat-stroked-button (click)="openFileVerificationDialog()" matTooltip="Compare the associated files with their recorded size and checksum">Verify the files…</button>
+      <button mat-stroked-button (click)="openFileReportDialog()" matTooltip="A CSV file with one line per file">Report…</button>
+    }
+    <a mat-stroked-button routerLink="/files/settings" [queryParams]="state.definedFolderIri ? { folder: state.definedFolderIri } : {}">⚙ Files settings</a>
+  </div>
+
+  <div class="px-6 space-y-2 text-sm">
+    @if (loadErrorMessage) { <p class="p-2 rounded bg-red-50 border border-red-200 text-red-800">{{ loadErrorMessage }}</p> }
+    @if (scan?.errorMessage; as scanErrorMessage) { <p class="p-2 rounded bg-red-50 border border-red-200 text-red-800">{{ scanErrorMessage }}</p> }
+    @if (scan?.isTruncated) { <p class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800">⚠ This folder contains too many files: only the first {{ scan?.itemCount }} are read. Exclude some folders in its settings.</p> }
+    @if (scan?.problems?.length) {
+      <details class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800"><summary class="cursor-pointer">⚠ {{ countText(scan!.problems.length, 'item') }} could not be read</summary>
+        <ul class="mt-1 text-xs max-h-32 overflow-y-auto">@for (problem of scan!.problems; track problem) { <li class="break-all">{{ problem }}</li> }</ul>
+      </details>
+    }
+    @for (unavailableDefinedFolder of unavailableDefinedFolders; track unavailableDefinedFolder.iri) {
+      <p class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800">⚠
+        @if (unavailableDefinedFolder.availability === 'NOT_LOCATED') {
+          {{ unavailableDefinedFolder.dataSourceKind === 'EXTERNAL' ? unavailableDefinedFolder.dataSourceShortName : 'The project' }} names the folder "{{ unavailableDefinedFolder.name }}" ({{ countText(unavailableDefinedFolder.associatedFileCount, 'file') }}), not located on this computer.
+        } @else {
+          "{{ unavailableDefinedFolder.name }}": {{ unavailableDefinedFolder.availabilityMessage || 'the folder cannot be read.' }}
+        }
+        <a class="underline" routerLink="/files/settings" [queryParams]="{ folder: unavailableDefinedFolder.iri }">{{ unavailableDefinedFolder.availability === 'NOT_LOCATED' ? 'Choose its path…' : 'See its settings…' }}</a>
+      </p>
+    }
+  </div>
+
+  @if (areDefinedFoldersLoaded && !definedFolders.length && !loadErrorMessage) {
+    <div class="m-6 p-8 bg-white rounded-xl border border-gray-200 text-center text-sm text-gray-600 space-y-3">
+      <p>Choose the folders of your computer that contain the files of this project: they are then listed here, to be linked to the entities that describe them.</p>
+      <a mat-flat-button color="primary" routerLink="/files/settings">Add a folder…</a>
+    </div>
+  } @else if (areDefinedFoldersLoaded) {
+    <div class="flex flex-1 min-h-0 gap-4 px-6 py-3">
+      <section class="flex flex-col flex-1 min-w-0 bg-white rounded-xl border border-gray-200">
+        <!-- tabs -->
+        <div class="flex items-center gap-1 px-3 pt-2 border-b border-gray-200 shrink-0" role="tablist">
+          @for (tabChoice of tabs; track tabChoice.tab) {
+            <button type="button" role="tab" [attr.aria-selected]="state.tab === tabChoice.tab" class="px-3 py-1.5 text-sm -mb-px border-b-2 cursor-pointer" [matTooltip]="tabChoice.tooltip" (click)="showTab(tabChoice.tab)"
+                    [ngClass]="state.tab === tabChoice.tab ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-gray-600 hover:text-gray-900'">{{ tabChoice.label
+              }}@if (countOfTab(tabChoice.tab) !== null) { <span class="ml-1 text-xs text-gray-400">{{ countOfTab(tabChoice.tab) }}</span> }</button>
+          }
+        </div>
+
+        @if (state.tab === 'withoutFile') {
+          <app-entity-without-file-list [definedFolders]="definedFolders" [reloadCount]="associationsChangeCount" (pageLoaded)="entityWithoutFileCount = $event.totalCount" (entityOpenRequested)="openEntityEditor($event)"></app-entity-without-file-list>
+        } @else if (folderItemQuery) {
+          <!-- filters -->
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm shrink-0">
+            <div class="inline-flex rounded-lg border overflow-hidden border-gray-200">
+              <button type="button" class="px-2.5 py-1 cursor-pointer" [ngClass]="state.view === 'TREE' ? 'bg-blue-600 text-white' : 'bg-white'" (click)="showState({ view: 'TREE' })">Tree</button>
+              <button type="button" class="px-2.5 py-1 cursor-pointer" [ngClass]="state.view === 'LIST' ? 'bg-blue-600 text-white' : 'bg-white'" (click)="showState({ view: 'LIST' })">List</button>
+            </div>
+            <select [ngModel]="state.itemKind" (ngModelChange)="showState({ itemKind: $event })" aria-label="Files or folders" class="px-2 py-1 border rounded border-gray-200 bg-white">
+              <option [ngValue]="null">files and folders</option><option value="FILE">files</option><option value="FOLDER">folders</option>
+            </select>
+            @if (state.tab !== 'missing') {
+              <select [ngModel]="state.mediaKind" (ngModelChange)="showState({ mediaKind: $event })" aria-label="Kind of file" class="px-2 py-1 border rounded border-gray-200 bg-white">
+                <option [ngValue]="null">any kind</option>
+                @for (mediaKindChoice of mediaKinds; track mediaKindChoice.mediaKind) { <option [value]="mediaKindChoice.mediaKind">{{ mediaKindChoice.glyph }} {{ mediaKindChoice.label }}</option> }
+              </select>
+              <select [ngModel]="state.extension" (ngModelChange)="showState({ extension: $event })" aria-label="Extension" class="px-2 py-1 border rounded border-gray-200 bg-white">
+                <option [ngValue]="null">any extension</option>
+                @for (extensionChoice of extensions; track extensionChoice.extension) { <option [value]="extensionChoice.extension">.{{ extensionChoice.extension }} ({{ extensionChoice.fileCount }})</option> }
+              </select>
+              <button type="button" [matMenuTriggerFor]="dateMenu" class="px-2 py-1 border rounded border-gray-200 bg-white cursor-pointer" [class.text-blue-700]="state.dateFrom || state.dateTo">{{ state.dateFrom || state.dateTo ? state.dateField + ' ' + (state.dateFrom ?? '…') + ' – ' + (state.dateTo ?? '…') : 'any date' }} ▾</button>
+              <mat-menu #dateMenu="matMenu">
+                <div class="p-3 space-y-2 text-sm" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                  <select [ngModel]="state.dateField" (ngModelChange)="showState({ dateField: $event })" aria-label="Which date" class="w-full px-2 py-1 border rounded border-gray-200 bg-white">
+                    <option value="modified">modified</option><option value="created">created</option>
+                  </select>
+                  <label class="flex items-center justify-between gap-2">from <input type="date" [ngModel]="state.dateFrom" (ngModelChange)="showState({ dateFrom: $event || null })" class="px-2 py-1 border rounded border-gray-200"></label>
+                  <label class="flex items-center justify-between gap-2">to <input type="date" [ngModel]="state.dateTo" (ngModelChange)="showState({ dateTo: $event || null })" class="px-2 py-1 border rounded border-gray-200"></label>
+                </div>
+              </mat-menu>
+            }
+            <input type="search" [(ngModel)]="state.nameText" (ngModelChange)="nameTextChanged$.next()" placeholder="Name or *.wav" aria-label="Name" class="flex-1 min-w-32 px-2 py-1 border rounded border-gray-200">
+            @if (hasFilter) { <button type="button" class="text-xs text-blue-700 hover:underline cursor-pointer" (click)="clearFilters()">Clear the filters</button> }
+          </div>
+
+          @if (sureSuggestions.length && (state.tab === 'toAssociate' || state.tab === 'all')) {
+            <p class="mx-3 mb-2 px-3 py-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm shrink-0">{{ sureSuggestionsText }}
+              <button type="button" class="ml-2 underline cursor-pointer" (click)="openSureSuggestionsDialog()">Review…</button></p>
+          }
+
+          <app-folder-item-list [folderItemQuery]="folderItemQuery" [definedFolderName]="definedFolder?.name ?? ''" (pageLoaded)="onPageLoaded($event)" (itemFocused)="focusedItem = $event" (selectionChanged)="selectedItems = $event"
+                                (actionRequested)="onActionRequested($event)" (entityOpenRequested)="openEntityEditor($event)" (sortRequested)="sortBy($event)"></app-folder-item-list>
+
+          <!-- footer -->
+          <div class="flex items-center gap-2 px-3 py-2 border-t border-gray-200 text-sm shrink-0">
+            @if (selectedItems.length) {
+              <span>{{ selectedItems.length }} selected</span>
+              <button mat-stroked-button type="button" (click)="describeSelectionTogether()">Describe together…</button>
+              <button type="button" class="text-xs text-gray-500 hover:underline cursor-pointer" (click)="folderItemList?.clearSelection()">Clear</button>
+            }
+            <span class="flex-1"></span>
+            <span class="text-xs text-gray-400">⌨ j/k move · ←/→ close/open · space play · enter open the entity · c create all · e create… · / search · x select</span>
+          </div>
+        } @else {
+          <p class="p-6 text-center text-sm text-gray-500">No defined folder is available on this computer.</p>
+        }
+      </section>
+
+      @if (focusedItem && folderItemQuery && state.tab !== 'withoutFile') {
+        <aside class="w-96 shrink-0 overflow-y-auto bg-white rounded-xl border border-gray-200">
+          <app-folder-item-panel [item]="focusedItem" [definedFolderName]="definedFolder?.name ?? ''" (closeRequested)="folderItemList?.focus(null)" (actionRequested)="onActionRequested($event)"
+                                 (entityOpenRequested)="openEntityEditor($event)"></app-folder-item-panel>
+        </aside>
+      }
+    </div>
+  }
+</div>

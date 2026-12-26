@@ -87,6 +87,35 @@ describe('buildPropertySheets', () => {
   });
 });
 
+describe('borrowed properties', () => {
+  const PREMIS_NAMESPACE = 'http://www.loc.gov/premis/rdf/v3/';
+  const INCLUDES_IRI = 'http://id.loc.gov/vocabulary/preservation/relationshipSubType/inc';
+  const includesDefinition: any = {
+    iri: INCLUDES_IRI, localName: 'inc', label: 'includes', inverseLabel: 'is included in', isReadOnly: true, kind: 'OBJECT_PROPERTY',
+    domainIri: PREMIS_NAMESPACE + 'Representation', domainLocalName: 'Representation', rangeTypes: [{ iri: PREMIS_NAMESPACE + 'File', localName: 'File' }]
+  };
+  const ontologyCatalog: any = {
+    [PREMIS_NAMESPACE]: { name: 'premis', borrowedPropertyIris: [INCLUDES_IRI], propertyDefinitions: [includesDefinition], superclassIrisByClassIri: {} }
+  };
+  const entityIncludingAFile = () => ({ iri: 'http://ex.org/inst', properties: [
+    { predicateIri: INCLUDES_IRI, valueKind: 'IRI', valueCount: 48, values: [{ valueKind: 'IRI', value: 'http://ex.org/file1', dataSourceKind: 'INTERNAL' }] }
+  ] });
+
+  it('are shown in the tab of the ontology that borrows them, read-only on an entity of their domain', () => {
+    const sheets = buildPropertySheets(entityIncludingAFile(), [PREMIS_NAMESPACE + 'Representation'], ontologyCatalog, { hasUnknownOntologiesSheet: true });
+    const includesRow = sheets[PREMIS_NAMESPACE].otherProperties[0];
+
+    expect(Object.keys(sheets)).toEqual([PREMIS_NAMESPACE]);
+    expect(includesRow.isReadOnlyRow).toBeTrue();
+    expect(includesRow.predicateLabel).toBe('includes');
+    expect(buildPropertySheets(entityIncludingAFile(), [], ontologyCatalog)[PREMIS_NAMESPACE].otherProperties[0].isReadOnlyRow).toBeFalse();
+  });
+
+  it('are never offered by "+ Add property" when they are read-only', () => {
+    expect(addablePropertyDefinitionsOf(ontologyCatalog[PREMIS_NAMESPACE], new Set([PREMIS_NAMESPACE + 'Representation']), new Set(), new Set())).toEqual([]);
+  });
+});
+
 describe('text or link properties and properties applicable to any type', () => {
   const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/';
   const FOAF_NAMESPACE = 'http://xmlns.com/foaf/0.1/';

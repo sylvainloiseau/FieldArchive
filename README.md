@@ -14,11 +14,12 @@ FieldArchive help aggregating the information that you have entered in your favo
 
 ## Key features
 
-- Use the [RiC ontology](https://www.ica.org/standards/RiC/RiC-O_1-1.html) as well as a couple of other popular ontologies out of the box (FOAF, SKOS, Dublin Core, BIBO, BIBFRAME…)
+- Use the [RiC ontology](https://www.ica.org/standards/RiC/RiC-O_1-1.html) as well as a couple of other popular ontologies out of the box (FOAF, SKOS, Dublin Core, PREMIS, BIBO, BIBFRAME…)
 - Create and manage projects.
 - Create and edit entities (person, place, document, event, etc.) within the app.
 - Define optional *ExternalDataSources* for your project: an ExternalDataSource consist of data that are imported from another application (a photo database manager, etc.) that are read-only in FieldArchive and compartimented: you can drop it, replace it with a fresh import -- so that it reflects the changes you have made in the third-party application -- and so on.
 - Perform *record linkage* (matching, deduplication) in order to identify IRI that describe identical entities in the different DataSources, producing an aggregated description of the places, persons, events, documents and realia coming from various annotation tools.
+- Link the files and folders of your computer to the entities that describe them: suggestions from names, dates and contents, creation of the instantiation, record and activity in one click, transcriptions recognised, moved and altered files found again. The full paths never enter the data.
 - Extend the application with additional RDF ontologies (for complex biographical information, detailed proper-name descriptions, etc.): the ontologies are loaded by the application at startup, and the types and properties they define become available in every editing form.
 - Query the data with SPARQL, use an LLM to generate SPARQL query from natural language query
 
@@ -256,6 +257,19 @@ The backend exposes the following endpoints on `http://localhost:8080/`:
 | PUT | /data-sources/{shortName} | Modify a source |
 | DELETE | /data-sources/{shortName} | Delete a source |
 | POST | /data-sources/{shortName}/sync | Sync an external source |
+
+#### Files
+
+| Method | URL | Description |
+|---------|-----|-------------|
+| GET, POST | /files/defined-folders | List and add the folders of the project |
+| PUT | /files/defined-folders/by-iri/root-path | Give the path of a folder on this computer |
+| GET | /files/items | Files and folders of a defined folder, with their associations |
+| GET | /files/candidates | Entities proposed for a file, with their reasons |
+| POST | /files/associations | Associate files or a folder with entities, existing or new |
+| POST | /files/association-changes/{changeId}/undo | Undo a change |
+| GET | /files/report | CSV report |
+| ...  | ... | ... |
 
 #### SPARQL
 

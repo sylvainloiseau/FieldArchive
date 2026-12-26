@@ -177,6 +177,40 @@ The *Demo queries* menu (and the side column of the SPARQL page) offers sample q
 
 A query may contain **placeholders**, written between double braces: `{{entity}}`, `{{property}}`, `{{source}}`… A form under the editor then asks for each value (an entity found by its name, a property or a type of the ontologies, a data source, or a text), and the query runs once they are all given. You can write placeholders in your own queries too; they are saved with the query.
 
+### Files page
+
+The **Files** page links the files and folders of your computer to the entities that describe them. It never moves, changes or deletes a file.
+
+**1. Choose your folders** (*Files settings*). *＋ Add folder* asks for a folder of your computer, the *defined folder*, and proposes its name. In the data, a file is known by the name of its folder and its path inside it (`Sessions/S3/S3.wav`), not by its full path: if the folder moves, or if you open the project on another computer, choose the new path once (*Change…*) and every link works again. For each folder you can leave out subfolders, kinds of files or name patterns (`*.wav`, `tmp/`); the preview shows what is kept and which rule left out the others.
+
+A folder marked ⚠ is not available: its disk is not connected, or it was named by a data source and has no path on this computer yet. *Delete* forgets the path and the settings of a folder; the descriptions stay, and choosing the path again restores the links.
+
+**2. Find the work left to do.** The tabs give the files *To associate*, *Associated*, *Missing* (described, but no longer on the disk), the instantiations of the project *Without file*, and *All*. The files are shown as a tree or as a list, filtered by kind, extension, date or name. ⟳ reads the disk again.
+
+**3. Describe a file.** Select it: the panel on the right plays or shows it, gives its dates, and proposes entities with the reason for each (*same base name as S3.mp4*, *date close to…*). Each button says what it creates:
+
+- **⚡ Create all** creates the instantiation, its record and its activity, linked together, with the default names and the best known date (from the name of the file, else from inside the file, else from the disk). *Undo* is in the message that follows.
+- **＋ Create…** shows the same chain first, so that you can change the names and the date, or choose an existing record or activity.
+- **a suggestion, or an entity found by the search**, is linked to the file, and what is missing below it is created.
+
+An instantiation can have several files: a recording that a camera cut in several parts, the pages of a notebook. When you add a file to an instantiation that has one, the page asks whether it is another part of it, or another version of the same record.
+
+**Folders** can be described too. A folder is either *a group of records* (a record set, a record or a part of a record), or *one instantiation made of all its files* (scans of a notebook, card of a camera): each of its files is then also linked to this instantiation.
+
+**Several files at once**: tick them and press *Describe together…* to say what they share (instantiation, record, activity). The result is shown before anything is written.
+
+**Sure suggestions**: a green line appears when several files can be described without ambiguity: the parts of one recording, files whose path is known already, and transcriptions. ELAN, Praat, FLEx, Transcriber, CLAN and EXMARaLDA files and subtitles are recognised, as well as the recording that they transcribe; a transcription gets a record of its own, linked to that of the recording. *Review…* lists them, and you untick those you do not want.
+
+**4. Keep the links alive.** For a missing file, *Relink…* looks for the same content or the same name elsewhere. When a folder was renamed, relink the folder: everything inside follows. *Verify the files…* compares every associated file with its recorded size, and with its checksum if you turned checksums on in the settings.
+
+**5. Check a deposit.** *Report…* saves a CSV file with one line per file: path in the folder, size, format, state, instantiation, record, activity and date.
+
+In the entity editor, a *Files* block shows the files of an instantiation or of a record, with a preview.
+
+Keys: `j`/`k` or the arrows move in the list, `←`/`→` close and open a folder, the space bar plays the preview, `Enter` opens the entity, `c` creates all, `e` opens *Create…*, `/` searches, `x` selects.
+
+**Privacy.** The full paths of your folders, which may contain your user name, stay out of the data, of the Turtle export and of the report. They are in the project *backup*, so that it can be restored as it was: keep this in mind before you share one.
+
 ## Asking questions in natural language
 
 ![IA assistant page](img/IAAssistant.png)

@@ -48,6 +48,12 @@
         </repository>
     </repositories>
     <dependencies>
+		<!-- Dates, duration and format read inside the media files (Files page) -->
+		<dependency>
+			<groupId>com.drewnoakes</groupId>
+			<artifactId>metadata-extractor</artifactId>
+			<version>2.22.0</version>
+		</dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

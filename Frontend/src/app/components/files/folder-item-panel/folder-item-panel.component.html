@@ -1,0 +1,95 @@
+<div class="p-4 space-y-4 text-sm">
+  <!-- identity -->
+  <header>
+    <div class="flex items-start gap-2">
+      <h2 class="font-semibold break-all flex-1"><span class="text-gray-400" aria-hidden="true">{{ glyphOfItem(item) }}</span> {{ item.name || definedFolderName }}</h2>
+      <button type="button" class="icon-action-button shrink-0" aria-label="Close the panel" (click)="closeRequested.emit()">✕</button>
+    </div>
+    <p class="text-xs text-gray-500 break-all">{{ definedFolderName }}{{ item.relativePath ? '/' + item.relativePath : '' }}</p>
+    <p class="text-xs text-gray-500">
+      @if (item.itemKind === 'FILE') { {{ sizeText(item.sizeInBytes) }} }
+      @else if (details) { {{ countText(details.item.matchingFileCount, 'file') }}{{ details.item.fileCountToAssociate ? ', ' + details.item.fileCountToAssociate + ' to associate' : '' }} }
+      @for (technicalProperty of details?.technicalProperties ?? []; track technicalProperty.label) { · <span [title]="technicalProperty.label">{{ technicalProperty.value }}</span> }
+    </p>
+  </header>
+  <!-- actions: above what is loaded later, so that they do not move under the pointer -->
+  <div class="flex flex-wrap gap-2">
+    @if (item.associationState === 'NOT_ASSOCIATED') {
+      <button mat-flat-button color="primary" type="button" (click)="requestAction('CREATE_ALL')">⚡ Create all</button>
+      <button mat-stroked-button type="button" (click)="requestAction('CREATE')">＋ Create…</button>
+    }
+    @if (item.associationState === 'ASSOCIATED' && item.integrity !== 'ALTERED' && item.itemKind === 'FILE') { <button mat-stroked-button type="button" (click)="updateTechnicalProperties()">Update the technical properties</button> }
+    @if (canShowInFileManager && details?.actualPath) { <button mat-stroked-button type="button" (click)="showInFileManager()">Show in the file manager</button> }
+  </div>
+  @if (transcribedRecordingName) { <p class="text-xs text-emerald-700">✎ Transcription of {{ transcribedRecordingName }}: its record is linked to that of the recording, which is described at the same time if it is not yet.</p> }
+  @if (isLoading && !details) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
+  @if (errorMessage) { <p class="text-xs text-red-700">{{ errorMessage }}</p> }
+
+  @if (item.itemKind === 'FILE' && details?.actualPath; as actualPath) {
+    <div class="rounded-lg border border-gray-200 bg-gray-50 p-2" [class.min-h-60]="item.mediaKind === 'STILL_IMAGE' || item.mediaKind === 'VIDEO'"><app-file-preview [actualPath]="actualPath" maximumHeight="220px"></app-file-preview></div>
+  }
+
+  <!-- dates -->
+  @if (item.associationState !== 'MISSING') {
+    <dl class="text-xs grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-gray-600">
+      @for (estimatedDate of details?.estimatedDates ?? []; track estimatedDate.origin) {
+        <dt>{{ estimatedDate.date }}</dt><dd class="text-gray-500">{{ labelByDateOrigin[estimatedDate.origin] }}</dd>
+      }
+    </dl>
+    @if (details?.isDateDoubtful) { <p class="text-xs text-amber-700">⚠ The date of the name and that of the inside of the file differ: the clock of the recorder was probably wrong.</p> }
+  }
+
+  <!-- association -->
+  @if (item.associationState === 'MISSING') {
+    <div class="p-2 rounded bg-red-50 border border-red-200 text-red-800 space-y-1">
+      <p>This {{ item.itemKind === 'FOLDER' ? 'folder' : 'file' }} is no longer on the disk. Its description is kept.</p>
+      <button mat-stroked-button type="button" (click)="requestAction('RELINK')">Relink…</button>
+    </div>
+  }
+  @if (item.integrity === 'ALTERED') {
+    <div class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-800 space-y-1">
+      <p>The size of this file is not the recorded one: it was altered since it was described.</p>
+      <button mat-stroked-button type="button" (click)="updateTechnicalProperties()">Update the technical properties</button>
+    </div>
+  }
+  <!-- shown with what is above it, so that its buttons do not move under the pointer -->
+  @if (areDetailsReady) {
+    @for (association of item.associations; track association.describedEntity.iri) {
+      <section class="rounded-lg border border-gray-200 p-3 space-y-1">
+        @if (association.fileIri; as fileIri) {
+          <div class="text-xs"><button type="button" class="hover:underline cursor-pointer text-gray-600" matTooltip="Open the file, to describe it" (click)="openFileEntity(fileIri)">File {{ item.name }}</button></div>
+        }
+        <div>
+          <span class="text-gray-400 mr-1" aria-hidden="true">{{ glyphByLevel[association.describedEntity.level] }}</span>
+          <button type="button" class="font-medium hover:underline cursor-pointer text-left" (click)="entityOpenRequested.emit(association.describedEntity)">{{ association.describedEntity.name }}</button>
+          <div class="text-xs text-gray-500">{{ typeLabelOfEntity(association.describedEntity) }}@if (placeTextOfAssociation(association); as placeText) { · {{ placeText }} }
+            <app-source-badge [dataSourceKind]="association.dataSourceKind" [dataSourceShortName]="association.dataSourceShortName"></app-source-badge></div>
+        </div>
+        @for (entity of association.recordResources.concat(association.events); track entity.iri) {
+          <div class="pl-3 border-l-2 border-gray-100">
+            <span class="text-gray-400 mr-1" aria-hidden="true">{{ glyphByLevel[entity.level] }}</span>
+            <button type="button" class="hover:underline cursor-pointer text-left" (click)="entityOpenRequested.emit(entity)">{{ entity.name }}</button>
+            <span class="text-xs text-gray-500"> {{ typeLabelOfEntity(entity) }}{{ entity.date ? ' · ' + entity.date : '' }}</span>
+          </div>
+        }
+        <div class="pt-1">
+          @if (association.dataSourceKind === 'INTERNAL') {
+            <button mat-button type="button" color="warn" class="text-xs!" (click)="removeAssociation(association)">Remove the association…</button>
+          } @else {
+            <p class="text-xs text-gray-400">Written by {{ association.dataSourceShortName }}: it is changed there.</p>
+          }
+        </div>
+      </section>
+    }
+  }
+  <!-- suggestions and search -->
+  @if (areCandidatesShown) {
+    <section>
+      <h3 class="section-label mb-1">{{ item.associationState === 'ASSOCIATED' ? (item.itemKind === 'FILE' ? 'Move to another entity' : 'Associate with another entity') : 'Suggestions' }}</h3>
+      <app-description-candidate-list [definedFolderIri]="item.definedFolderIri" [relativePath]="item.relativePath" [estimatedDate]="estimatedDate" [actionLabelOf]="actionLabelOf" [isDisabled]="isSaving || !areDetailsReady"
+                                      [reloadCount]="reloadCount" (candidateChosen)="associateWithCandidate($event)" (entityOpenRequested)="entityOpenRequested.emit($event)"></app-description-candidate-list>
+    </section>
+  } @else if (item.associationState === 'ASSOCIATED') {
+    <button type="button" class="text-xs text-blue-700 hover:underline cursor-pointer" (click)="focusSearch()">{{ item.itemKind === 'FILE' ? 'Move to another entity…' : 'Associate with another entity…' }}</button>
+  }
+</div>

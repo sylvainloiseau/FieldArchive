@@ -42,6 +42,10 @@ export interface PropertyDefinition {
   isSymmetric: boolean;
   /** The owl:inverseOf of the property (declared either way), null when none. */
   inversePropertyIri?: string | null;
+  /** The label of the inverse, when it has no definition of its own (a borrowed property: "is included in"). */
+  inverseLabel?: string | null;
+  /** A borrowed property shown on an entity of its domain without being editable: the backend ignores it when saving. */
+  isReadOnly?: boolean;
 }
 
 /** How a relation class links entities: a source and a target, or connected entities. */
@@ -107,6 +111,11 @@ export interface OntologyCatalogEntry {
    * to any entity, and the ontology's tab offers them even to an entity with no type of the ontology.
    */
   arePropertiesApplicableToAnyType: boolean;
+  /**
+   * The *borrowed properties*: properties of other vocabularies used with this ontology and shown in its tab
+   * ("includes" and rdf:value with PREMIS); their definitions are among `propertyDefinitions`.
+   */
+  borrowedPropertyIris?: string[];
 }
 
 /** The ontology catalog, keyed by the ontology's namespace. */

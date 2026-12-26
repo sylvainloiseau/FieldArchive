@@ -29,6 +29,7 @@ export class NavBarComponent implements OnInit, OnDestroy {
     { label: 'Datasources', path: '/data-sources', needsProject: true },
     { label: 'Entities', path: '/entities', needsProject: true },
     { label: 'SPARQL', path: '/sparql', needsProject: true },
+    { label: 'Files', path: '/files', needsProject: true },
   ];
 
   readonly activeProject$;

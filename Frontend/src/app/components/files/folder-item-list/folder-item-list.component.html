@@ -1,0 +1,85 @@
+@if (isLoading) { <mat-progress-bar mode="indeterminate" class="shrink-0"></mat-progress-bar> } @else { <div class="h-1 shrink-0"></div> }
+@if (errorMessage) { <p class="m-2 p-2 rounded bg-red-50 border border-red-200 text-red-800 text-sm">{{ errorMessage }}</p> }
+
+<div class="flex flex-col flex-1 min-h-0 text-sm">
+  <!-- the columns are those of the rows below -->
+  <div class="grid grid-cols-[1.75rem_minmax(10rem,5fr)_minmax(10rem,6fr)_5rem_4.5rem_6rem] gap-2 px-2 py-1.5 text-xs font-medium text-gray-500 border-b border-gray-200 shrink-0">
+    <input type="checkbox" class="justify-self-center" [checked]="areAllFilesSelected" [disabled]="!rows.length || isMissingTab" (change)="toggleSelectionOfAllFiles()" aria-label="Select all the files shown">
+    @for (column of sortableColumns; track column.sortKey) {
+      <button type="button" class="text-left hover:text-gray-900 cursor-pointer truncate" (click)="sortRequested.emit(column.sortKey)">{{ column.label
+        }}@if ((folderItemQuery.sortBy ?? 'NAME') === column.sortKey) { <span aria-hidden="true"> {{ folderItemQuery.isDescending ? '↓' : '↑' }}</span> }</button>
+    }
+  </div>
+
+  <cdk-virtual-scroll-viewport [itemSize]="rowHeightInPixels" class="flex-1 min-h-0">
+    <div *cdkVirtualFor="let row of rows; index as rowIndex; trackBy: identityOfRow" (click)="focusRow(rowIndex)" [style.height.px]="rowHeightInPixels"
+         class="group grid grid-cols-[1.75rem_minmax(10rem,5fr)_minmax(10rem,6fr)_5rem_4.5rem_6rem] gap-2 px-2 items-center border-b border-gray-100 cursor-pointer"
+         [class.bg-blue-50]="row.item.relativePath === focusedRelativePath" [class.hover:bg-gray-50]="row.item.relativePath !== focusedRelativePath">
+      <input type="checkbox" class="justify-self-center" [checked]="isSelected(row.item)" [disabled]="isMissingTab" (click)="$event.stopPropagation()" (change)="toggleSelection(row.item)" [attr.aria-label]="'Select ' + row.item.name">
+
+      <!-- name -->
+      <div class="flex items-center gap-1 min-w-0" [style.padding-left.px]="row.depth * 16">
+        @if (isTree) {
+          @if (row.item.itemKind === 'FOLDER') {
+            <button type="button" class="w-5 shrink-0 text-gray-500 hover:text-gray-900 cursor-pointer" [attr.aria-label]="(row.isExpanded ? 'Close ' : 'Open ') + row.item.name" [attr.aria-expanded]="row.isExpanded"
+                    (click)="$event.stopPropagation(); toggleFolder(row.item)">{{ row.isExpanded ? '▾' : '▸' }}</button>
+          } @else { <span class="w-5 shrink-0"></span> }
+        }
+        <span class="w-4 shrink-0 text-center text-gray-500" aria-hidden="true" [matTooltip]="labelOfMediaKind(row.item.mediaKind)">{{ glyphOfItem(row.item) }}</span>
+        <div class="min-w-0">
+          <div class="truncate" [class.font-medium]="row.item.itemKind === 'FOLDER'" [class.text-red-700]="row.item.associationState === 'MISSING'" [title]="row.item.relativePath" (dblclick)="row.item.itemKind === 'FOLDER' && isTree && toggleFolder(row.item)">
+            {{ row.item.name }}
+            @if (row.item.integrity === 'ALTERED') { <span class="ml-1 px-1 rounded text-[10px] bg-amber-100 text-amber-800" matTooltip="Its size is not the recorded one">altered</span> }
+            @if (row.item.isRecognisedTranscription && row.item.associationState === 'NOT_ASSOCIATED') { <span class="ml-1 px-1 rounded text-[10px] bg-gray-100 text-gray-600">transcription</span> }
+          </div>
+          @if (!isTree && parentPathOf(row.item.relativePath); as parentPath) { <div class="text-xs text-gray-400 truncate">{{ parentPath }}</div> }
+          @if (isTree && row.item.itemKind === 'FOLDER' && countTextOfFolder(row.item); as folderCountText) { <div class="text-xs text-gray-400">{{ folderCountText }}</div> }
+        </div>
+      </div>
+
+      <!-- described by -->
+      <div class="min-w-0 flex items-center gap-1">
+        @if (row.item.associations[0]; as association) {
+          <div class="min-w-0 flex-1">
+            <div class="truncate">
+              <span class="text-gray-400 mr-1" aria-hidden="true">{{ glyphByLevel[association.describedEntity.level] }}</span>
+              <button type="button" class="hover:underline cursor-pointer" [title]="typeLabelOfEntity(association.describedEntity) + ': ' + association.describedEntity.name"
+                      (click)="$event.stopPropagation(); entityOpenRequested.emit(association.describedEntity)">{{ association.describedEntity.name }}</button>
+              @if (row.item.associations.length > 1) { <span class="text-xs text-gray-400"> +{{ row.item.associations.length - 1 }}</span> }
+              @if (placeTextOfAssociation(association); as placeText) { <span class="text-xs" [class.text-gray-500]="!association.missingFileCount" [class.text-amber-700]="association.missingFileCount"> · {{ placeText }}</span> }
+            </div>
+            @if (chainAbove(association); as chain) {
+              @if (chain.length) {
+                <div class="text-xs text-gray-500 truncate">
+                  @for (entity of chain; track entity.iri) {
+                    <span aria-hidden="true"> › </span><button type="button" class="hover:underline cursor-pointer" [title]="typeLabelOfEntity(entity) + ': ' + entity.name"
+                                                              (click)="$event.stopPropagation(); entityOpenRequested.emit(entity)">{{ entity.name }}{{ entity.date ? ' · ' + entity.date : '' }}</button>
+                  }
+                </div>
+              }
+            }
+          </div>
+        } @else if (row.item.associationState === 'NOT_ASSOCIATED') {
+          <span class="flex items-center gap-1" [ngClass]="row.item.itemKind === 'FOLDER' && row.item.relativePath !== focusedRelativePath ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : ''">
+            <button type="button" class="icon-action-button" matTooltip="Create all: the instantiation, its record and its activity, with the default names" aria-label="Create all" (click)="$event.stopPropagation(); focusRow(rowIndex); actionRequested.emit({ action: 'CREATE_ALL', item: row.item })">⚡</button>
+            <button type="button" class="icon-action-button" matTooltip="Create…: choose the names, the dates and the links first" aria-label="Create…" (click)="$event.stopPropagation(); focusRow(rowIndex); actionRequested.emit({ action: 'CREATE', item: row.item })">＋</button>
+            <button type="button" class="icon-action-button" matTooltip="Associate with an existing entity" aria-label="Associate with an existing entity" (click)="$event.stopPropagation(); focusRow(rowIndex); actionRequested.emit({ action: 'SEARCH', item: row.item })">🔗</button>
+          </span>
+        }
+        @if (row.item.associationState === 'MISSING') {
+          <button type="button" class="shrink-0 text-xs text-blue-700 hover:underline cursor-pointer" (click)="$event.stopPropagation(); focusRow(rowIndex); actionRequested.emit({ action: 'RELINK', item: row.item })">Relink…</button>
+        }
+      </div>
+
+      <span class="text-xs text-gray-500 truncate">{{ row.item.itemKind === 'FOLDER' ? 'folder' : labelOfMediaKind(row.item.mediaKind) }}</span>
+      <span class="text-xs text-gray-500">{{ row.item.itemKind === 'FILE' ? sizeText(row.item.sizeInBytes) : '' }}</span>
+      <span class="text-xs text-gray-500">{{ row.item.modifiedAt | date:'yyyy-MM-dd' }}</span>
+    </div>
+  </cdk-virtual-scroll-viewport>
+
+  @if (!rows.length && !isLoading && !errorMessage) { <p class="flex-1 p-6 text-center text-gray-500">{{ emptyText }}</p> }
+  @if (totalCount > shownItemCount && !isLoading) {
+    <p class="shrink-0 p-2 text-center text-xs text-gray-500 border-t border-gray-100">{{ shownItemCount }} of {{ totalCount }} shown ·
+      <button type="button" class="text-blue-700 hover:underline cursor-pointer" (click)="showMore()">Show more</button></p>
+  }
+</div>

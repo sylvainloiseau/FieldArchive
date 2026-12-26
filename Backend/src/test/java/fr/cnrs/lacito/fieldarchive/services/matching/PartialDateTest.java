@@ -1,5 +1,7 @@
 package fr.cnrs.lacito.fieldarchive.services.matching;
 
+import fr.cnrs.lacito.fieldarchive.core.DateInterval;
+import fr.cnrs.lacito.fieldarchive.core.PartialDate;
 import fr.cnrs.lacito.fieldarchive.services.matching.scoring.*;
 import org.junit.jupiter.api.Test;
 

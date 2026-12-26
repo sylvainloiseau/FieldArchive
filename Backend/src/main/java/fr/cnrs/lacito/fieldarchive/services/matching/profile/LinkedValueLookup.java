@@ -1,6 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
-import fr.cnrs.lacito.fieldarchive.services.matching.scoring.DateInterval;
+import fr.cnrs.lacito.fieldarchive.core.DateInterval;
 
 import java.util.Optional;
 

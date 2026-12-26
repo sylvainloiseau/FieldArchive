@@ -1,4 +1,4 @@
-package fr.cnrs.lacito.fieldarchive.services.matching.scoring;
+package fr.cnrs.lacito.fieldarchive.core;
 
 import java.time.LocalDate;
 
