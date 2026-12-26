@@ -56,7 +56,7 @@ Electron main (electron/main.js)
 
 - **Every project is its own RDF4J `NativeStore`**, at `$FIELD_ARCHIVE_DATA/projects/<projectName>/store`. `ProjectService.createProjectStoreRepository()` builds it (directories from `ApplicationConfigurationDirectory`) with the triple indexes `PROJECT_STORE_TRIPLE_INDEXES` (`spoc,posc,ospc`: `ospc` serves the statements whose object is given; an older store is re-indexed once at its opening; the read of a closed project's properties opens it without indexes, which keeps those it has); the list of projects is just the set of directories containing a `store/` subdirectory.
 - **`core/ProjectContext` is a static, process-global singleton** holding the single open `Repository` plus its project name. Every service starts with `ProjectContext.getOpenProjectRepository()` / `requireProjectOpen()`. Consequences to keep in mind: only one project can be open at a time, opening a project closes the previous one, and there is no per-request or per-user isolation.
-- CORS is open to `http://localhost:4200` only (`config/CorsConfig`).
+- CORS is open to `http://localhost:4200` only (`config/CorsConfig`). The backend listens on `127.0.0.1` only (`server.address`): it reads the files of the computer, so nothing else on the network may reach it.
 - `FIELD_ARCHIVE_DATA` is read only by `utils/ApplicationConfigurationDirectory` (`projectsDirectory()`, `settingsDirectory()`, `userPluginDirectory()`); `FieldArchiveApplication.main` checks it before Spring starts.
 
 ### REST endpoints (mounted at the root, *not* under `/api`)

@@ -242,7 +242,8 @@ app.whenReady().then(async () => {
     await startBackend();
 
     console.log('[Electron] Waiting for the backend to start...');
-    await waitForBackend('http://localhost:8080/data-sources');
+    // the backend listens on 127.0.0.1 only (server.address): localhost may resolve to ::1 first
+    await waitForBackend('http://127.0.0.1:8080/data-sources');
 
     createWindow();
 
