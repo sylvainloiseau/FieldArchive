@@ -125,7 +125,7 @@ class AssociationPlannerTest extends FilesTestBase {
         assertEquals(List.of("Notebooks/N1/page_002.tif"), notebook.request().excludedRelativePaths());
         FileAssociationResultDto result = fileAssociationService.associate(notebook.request(), false);
         assertEquals(2, result.associatedFileCount());
-        assertTrue(ask("?i premis:storedAt/rdf:value \"Notebooks/N1\" ; relSubType:inc/premis:originalName \"page_003.tif\""));
+        assertTrue(ask("?i dcterms:relation/rdf:value \"Notebooks/N1\" ; relSubType:inc/premis:originalName \"page_003.tif\""));
     }
 
     // ---- several files ----
@@ -164,7 +164,7 @@ class AssociationPlannerTest extends FilesTestBase {
     void oneInstantiationForAllAndItsFolder() {
         GroupingOptionsDto options = new GroupingOptionsDto(InstantiationGrouping.ONE_FOR_ALL, true, true, RecordGrouping.ONE_FOR_ALL, true, EventGrouping.NONE, null, null, false);
         describeTogether(options, "Notebooks/N1/page_001.tif", "Notebooks/N1/page_003.tif");
-        assertTrue(ask("?i rico:name \"N1\" ; premis:storedAt/rdf:value \"Notebooks/N1\" ; relSubType:inc ?a, ?b . FILTER (?a != ?b) FILTER NOT EXISTS { ?i relSubType:inc/premis:originalName \"page_002.tif\" }"));
+        assertTrue(ask("?i rico:name \"N1\" ; dcterms:relation/rdf:value \"Notebooks/N1\" ; relSubType:inc ?a, ?b . FILTER (?a != ?b) FILTER NOT EXISTS { ?i relSubType:inc/premis:originalName \"page_002.tif\" }"));
         assertFalse(ask("?a a rico:Activity"));
     }
 

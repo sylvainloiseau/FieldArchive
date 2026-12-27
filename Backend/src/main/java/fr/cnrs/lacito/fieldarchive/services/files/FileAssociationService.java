@@ -275,7 +275,7 @@ public class FileAssociationService {
             FileEntityCleaner cleaner = new FileEntityCleaner(writer);
             for (InclusionToRemove inclusion : inclusionsToRemove) fileAssociationWriter.removeInclusion(inclusion.instantiation(), inclusion.file());
             for (FolderAssociation folder : foldersToRemove) {
-                writer.remove(folder.entity(), folder.folderRole() == FolderRole.INSTANTIATION ? PremisTerms.STORED_AT : PremisTerms.RELATION, folder.location().storageLocation());
+                writer.remove(folder.entity(), PremisTerms.RELATION, folder.location().storageLocation());
                 cleaner.deleteLocationIfUnused(folder.location().storageLocation());
             }
             for (InclusionToRemove inclusion : inclusionsToRemove) cleaner.deleteFileIfUnused(inclusion.file());

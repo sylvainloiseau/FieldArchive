@@ -207,8 +207,7 @@
           "http://www.loc.gov/premis/rdf/v3/fixity"
         ],
         "Representation": [
-          "http://id.loc.gov/vocabulary/preservation/relationshipSubType/inc",
-          "http://www.loc.gov/premis/rdf/v3/storedAt"
+          "http://id.loc.gov/vocabulary/preservation/relationshipSubType/inc"
         ]
       },
       "borrowedProperties": {

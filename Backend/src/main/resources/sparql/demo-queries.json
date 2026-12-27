@@ -214,9 +214,9 @@
   {
     "id": "instantiations-without-file",
     "name": "Instantiations without file",
-    "description": "The instantiations that include no file and are not stored in a folder; analogue ones (a tape, a notebook on paper) are left out.",
+    "description": "The instantiations that include no file and are not linked to a folder; analogue ones (a tape, a notebook on paper) are left out.",
     "operation": "SELECT",
     "placeholders": [],
-    "sparql": "PREFIX rico: <https://www.ica.org/standards/RiC/ontology#>\nPREFIX premis: <http://www.loc.gov/premis/rdf/v3/>\nPREFIX relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/>\nPREFIX dcterms: <http://purl.org/dc/terms/>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nSELECT DISTINCT ?instantiation ?recordResource\nWHERE {\n  ?instantiation a rico:Instantiation .\n  FILTER NOT EXISTS { ?instantiation relSubType:inc|^relSubType:isi ?file }\n  FILTER NOT EXISTS { ?instantiation premis:storedAt ?location }\n  FILTER NOT EXISTS { ?instantiation rico:isOrWasAnalogueInstantiationOf|^rico:hasOrHadAnalogueInstantiation ?analogueRecordResource }\n  OPTIONAL { ?instantiation rico:isOrWasDigitalInstantiationOf|rico:isOrWasInstantiationOf|^rico:hasOrHadDigitalInstantiation|^rico:hasOrHadInstantiation ?recordResource }\n}\nORDER BY ?instantiation\n"
+    "sparql": "PREFIX rico: <https://www.ica.org/standards/RiC/ontology#>\nPREFIX premis: <http://www.loc.gov/premis/rdf/v3/>\nPREFIX relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/>\nPREFIX dcterms: <http://purl.org/dc/terms/>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nSELECT DISTINCT ?instantiation ?recordResource\nWHERE {\n  ?instantiation a rico:Instantiation .\n  FILTER NOT EXISTS { ?instantiation relSubType:inc|^relSubType:isi ?file }\n  FILTER NOT EXISTS { ?instantiation dcterms:relation ?location . ?location a premis:StorageLocation }\n  FILTER NOT EXISTS { ?instantiation rico:isOrWasAnalogueInstantiationOf|^rico:hasOrHadAnalogueInstantiation ?analogueRecordResource }\n  OPTIONAL { ?instantiation rico:isOrWasDigitalInstantiationOf|rico:isOrWasInstantiationOf|^rico:hasOrHadDigitalInstantiation|^rico:hasOrHadInstantiation ?recordResource }\n}\nORDER BY ?instantiation\n"
   }
 ]

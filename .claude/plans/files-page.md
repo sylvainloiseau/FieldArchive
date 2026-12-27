@@ -16,9 +16,11 @@ Status: plan, nothing implemented.
 - **Paths are recorded with PREMIS 3**, not with `rico:Identifier` (§2).
 - **An Instantiation is not a file: it includes one or more `premis:File`** (§2.2). A 4K recording cut into files of
   4 GB is one Instantiation.
-- **A folder is what the user says it is** (§2.4): a RecordSet, a Record or a RecordPart, linked to the folder with
-  `dcterms:relation`; or one Instantiation made of all its files, linked to the folder with `premis:storedAt` **and** to
-  each file with `relSubType:inc`. A file is therefore described in the same way in every case.
+- **A folder is what the user says it is** (§2.4): a RecordSet, a Record or a RecordPart; or one Instantiation made of
+  all its files, also linked to each file with `relSubType:inc`. A file is therefore described in the same way in every
+  case.
+- **One property for every folder**: `dcterms:relation`, from the entity to the storage location of the folder. The type
+  of the entity says what the folder is. `premis:storedAt` is for the Files only.
 - **The actual path of a file is the path of its defined folder + `/` + its relative path.**
 - **The defined folder is an entity of the data**, with its name. Only its absolute path, which can reveal a
   user name, stays in the project property graph (§2.3).
@@ -91,7 +93,7 @@ Status: plan, nothing implemented.
     "mainTerminologies": [],
     "mainProperties": {
       "File": ["…/storedAt", "…/originalName", "…/size", "…/fixity"],
-      "Representation": ["…/relationshipSubType/inc", "…/storedAt"]
+      "Representation": ["…/relationshipSubType/inc"]
     }
   }
   ```
@@ -245,9 +247,13 @@ SELECT of the natural-language agents could send the path to an external service
 Any folder can be associated, at any depth, including the defined folder itself. The user says what it is. The page
 gives a folder **one role only**; if an external source gives it the other one, both are shown.
 
-**a) A group of records: RecordSet (the default), Record or RecordPart.** The folder is not an Instantiation, and
-`premis:storedAt` does not apply. A plain link to its location is enough to remember that the folder `S3` is
-"Session 3":
+**The entity is always linked to the storage location of the folder with `dcterms:relation`**, and its type says what the
+folder is: an Instantiation (or a `premis:Representation`) made of all its files, otherwise a group of records.
+`premis:storedAt` would be more precise for an Instantiation, but does not apply to a record resource: the same fact would
+then be written with two properties. It is kept for the Files.
+
+**a) A group of records: RecordSet (the default), Record or RecordPart.** The folder is not an Instantiation. The link to
+its location is enough to remember that the folder `S3` is "Session 3":
 
 ```turtle
 ex:recordSet1 a rico:RecordSet ;                      # or a Record, or a RecordPart
@@ -268,7 +274,7 @@ is linked to the folder **and** to each file, and the files are described as in 
 ```turtle
 ex:inst2 a rico:Instantiation , premis:Representation ;
     rico:isOrWasDigitalInstantiationOf ex:record2 ;
-    premis:storedAt ex:storageLocation4 ;             # the folder
+    dcterms:relation ex:storageLocation4 ;            # the folder
     relSubType:inc ex:file3 , ex:file4 .              # each of its files
 ex:storageLocation4 a premis:StorageLocation ;
     rdf:value "Notebooks/Notebook1" ;
@@ -288,7 +294,7 @@ ex:storageLocation6 a premis:StorageLocation ;
     dcterms:isPartOf ex:definedFolder1 .
 ```
 
-- **`relSubType:inc` alone says which files belong to the Instantiation.** `premis:storedAt` says that the folder as a
+- **`relSubType:inc` alone says which files belong to the Instantiation.** `dcterms:relation` says that the folder as a
   whole is this Instantiation. Everything that concerns files (state, size, checksum, missing files, report) therefore
   works in the same way, whether they are alone in their folder or not.
 - **Which files**: all those that the page shows in the folder, subfolders included. Hidden, sidecar and excluded files
@@ -297,16 +303,14 @@ ex:storageLocation6 a premis:StorageLocation ;
 - **A file added to the folder later** is *to associate*, with the sure suggestion "in the folder of Notebook 1" (§3.3).
   Nothing is added without the user. A file left out by hand is suggested again, since refusals are not recorded: the
   user describes it otherwise, or excludes it in the settings of the defined folder. The same suggestion completes
-  an Instantiation that has `premis:storedAt` without its files, written by an external source or typed in the
-  editor.
+  an Instantiation linked to the folder without its files, by an external source or in the editor.
 - **Removing the association** of the folder asks: the folder and its files (the default), or the folder alone, which
   leaves an Instantiation with several files (§2.2).
 - **Size**: with the default properties, each file adds 11 triples (File, storage location, link, creation dates). A
   folder of 5 000 images adds 55 000, written in about half a second in a test on this computer. The dialog gives
   the number of files before anything is written.
 
-For the defined folder itself, `dcterms:relation` or `premis:storedAt` points to `ex:definedFolder1`, without another
-location.
+For the defined folder itself, `dcterms:relation` points to `ex:definedFolder1`, without another location.
 
 ### 2.5 Technical properties, with PREMIS
 
@@ -347,7 +351,7 @@ ex:fixity1 a premis:Fixity , <http://id.loc.gov/vocabulary/preservation/cryptogr
 | Item | Associated through | Then |
 |---|---|---|
 | One or more files | Instantiation `relSubType:inc` File | Instantiation → Record (default) or RecordPart: `rico:isOrWasDigitalInstantiationOf` |
-| Folder, one instantiation | Instantiation `premis:storedAt` location of the folder, and `relSubType:inc` each File | the same |
+| Folder, one instantiation | Instantiation `dcterms:relation` location of the folder, and `relSubType:inc` each File | the same |
 | Folder, group of records | RecordSet, Record or RecordPart `dcterms:relation` location | |
 | | | RecordPart → Record: `rico:isOrWasConstituentOf` |
 | | | Record → RecordSet of a parent folder (optional): `rico:isOrWasIncludedIn` |
@@ -476,7 +480,7 @@ Each candidate says **why** it is proposed, with its data source:
 | Reason | Rule |
 |---|---|
 | Same path | its `rico:identifier` equals the relative path, or one ends with the other: sources imported before §2.7 |
-| Same location | its `premis:storedAt` is this file or a folder above it, and it does not include the file (§2.4) |
+| Same location | it is linked to a folder above this file, and does not include the file (§2.4) |
 | Same file name | its name, title, identifier or original name is the file name |
 | Same base name | it describes `S3.mp4`, next to `S3.wav` |
 | Same content | one of its files has the same checksum |
@@ -590,8 +594,8 @@ To check on real cards first: some cameras put the part number before the record
 ### 3.7 Entities without file
 
 The *Without file* tab is the reverse view: the Instantiations of the project that include no File
-and are not stored in a folder, by data source. Those linked by `rico:hasOrHadAnalogueInstantiation` are left out,
-a tape having no file; those stored in a folder without listing its files are a sure suggestion (§3.3). Each line
+and are not linked to a folder, by data source. Those linked by `rico:hasOrHadAnalogueInstantiation` are left out,
+a tape having no file; those linked to a folder without listing its files are a sure suggestion (§3.3). Each line
 offers the files to associate, with the reasons of §3.3, and *Choose a file…*.
 
 ### 3.8 Recognising transcription files
@@ -791,8 +795,9 @@ applies at any depth, a trailing `/` means a folder and its content.
 the usage profile. Every association is resolved to its **actual path**: a file seen through two defined folders,
 for example an internal one and that of lameta, is known to be associated in both.
 
-The index follows the three links of §2.6: `inc` then `storedAt` for files, `storedAt` or `dcterms:relation` for
-folders. A file is associated only through `inc`; a folder above it gives a suggestion, never an association.
+The index follows the links of §2.6: `inc` then `storedAt` for files, `dcterms:relation` for folders, whose role comes
+from the type of the entity. A file is associated only through `inc`; a folder above it gives a suggestion, never an
+association.
 
 **A folder that is one Instantiation** is read again from the disk when it is associated, since the snapshot may be
 old. The operation is refused if a part of the folder cannot be read, rather than list some of the files only.
@@ -987,7 +992,8 @@ Backend, on `OpenProjectTestBase` and a temporary directory:
 - `FileAssociationServiceTest`: the examples of §2.2 and §2.4 read and written; a file added to an Instantiation that
   has one, then removed; a folder as RecordSet, Record and RecordPart; a folder as Instantiation, with all its
   files, with a file that already has an Instantiation, with a file added later, with an unreadable subfolder, then
-  removed with and without its files; an Instantiation stored in a folder that lists no file; a described File kept; a
+  removed with and without its files; an Instantiation linked to a folder that lists no file; the role of a folder given by
+  the type of its entity, `premis:storedAt` on an Instantiation left alone; a described File kept; a
   File that an external source includes elsewhere; the defined folder itself; `isi` read; another use of
   `dcterms:relation` left alone; reuse of Files and storage locations; two identical copies; external entity,
   removal, undo and its refusal, one transaction (a failure writes nothing).
@@ -1021,8 +1027,8 @@ permission).
     report or the agents;
   - an Instantiation (also a `premis:Representation`) is never a `premis:File`: it includes one or more of them
     (`relSubType:inc`), and the technical properties are those of each File;
-  - a folder is linked to a RecordSet, a Record or a RecordPart with `dcterms:relation`, or to one Instantiation made of
-    all its files with `premis:storedAt`, which also includes each File;
+  - the entity that describes a folder is linked to its storage location with `dcterms:relation`: a RecordSet, a Record
+    or a RecordPart, or one Instantiation made of all its files, which also includes each File; its type says which;
   - `relSubType:inc` alone says which files belong to an Instantiation; the editor never writes it;
   - relative paths are in NFC with `/`; the key of a defined folder is its IRI.
 - *Ontology handling*: domains written as `owl:unionOf`.

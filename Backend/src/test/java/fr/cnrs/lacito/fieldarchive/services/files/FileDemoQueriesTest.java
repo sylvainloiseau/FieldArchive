@@ -49,6 +49,8 @@ class FileDemoQueriesTest extends FilesTestBase {
         assertEquals("Record S3", filesWithEntities.get(0).get("recordResource").displayName());
         assertEquals("Event resulting in S3", filesWithEntities.get(0).get("event").displayName());
 
+        importTurtle("ex:i2 a rico:Instantiation ; dcterms:relation ex:location . ex:location a premis:StorageLocation ; rdf:value \"S3\" ; dcterms:isPartOf <" + definedFolder.iri() + "> .");
+        importTurtle("ex:i1 dcterms:relation ex:r1 ."); // another use of dcterms:relation
         assertEquals(List.of(EX + "i1"), rowsOf("instantiations-without-file").stream().map(row -> row.get("instantiation").value()).toList());
     }
 

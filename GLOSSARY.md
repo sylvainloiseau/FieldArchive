@@ -555,8 +555,9 @@ How files and folders of the computer are associated with the entities that desc
 
 - **File association** — the link between a file or a folder and the entity that describes it.
 - **Folder role** (code: `FolderRole`) — what an associated folder is: a **group of records** (a RecordSet, a Record or a
-  RecordPart, `dcterms:relation`, without Instantiation), or **one instantiation** made of all its files (the scans of a
-  notebook, the card of a camera: `premis:storedAt`, and each file is also included as a File).
+  RecordPart, without Instantiation), or **one instantiation** made of all its files (the scans of a notebook, the card of a
+  camera: each file is also included as a File). Both are linked to the *storage location* of the folder with
+  `dcterms:relation`: the type of the entity gives the role. `premis:storedAt` links a File, never a folder.
 - **Association state** (code: `AssociationState`) — *not associated*, *associated* or *missing*.
 - **Missing file** — an associated file that is no longer in its available defined folder; **relinking** (`relink`) gives it,
   or its whole folder, a new relative path.
@@ -573,7 +574,7 @@ How files and folders of the computer are associated with the entities that desc
   same folder, same name but for consecutive numbers, sizes at the limit. They are the Files of one Instantiation.
 - **Association change** (code: `FileAssociationService`, `changeId`) — one transaction of the Files page. The last ones can be
   undone until the project is closed; an undo is refused when an entity it created was edited since.
-- **Entity without file** (code: `EntityWithoutFileService`) — a digital Instantiation that includes no File and is stored in no
+- **Entity without file** (code: `EntityWithoutFileService`) — a digital Instantiation that includes no File and is linked to no
   folder.
 - **File report** (code: `FileReportService`) — the CSV file with one line per file, its state and its description chain, without
   any absolute path.

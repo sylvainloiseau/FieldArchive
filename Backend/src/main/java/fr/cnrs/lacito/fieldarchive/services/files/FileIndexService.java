@@ -71,9 +71,9 @@ public class FileIndexService {
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
         var definedFolders = definedFolderStore.listDefinedFolders();
         try (RepositoryConnection connection = repository.getConnection()) {
-            FileIndexes fileIndexes = new FileIndexes(
-                    FileAssociationIndex.load(connection, definedFolders, internalGraph, dataSourceShortNameByGraph),
-                    DescribableEntityIndex.load(connection, rdfEntityService, ontologyService, internalGraph, dataSourceShortNameByGraph));
+            DescribableEntityIndex describableEntityIndex = DescribableEntityIndex.load(connection, rdfEntityService, ontologyService, internalGraph, dataSourceShortNameByGraph);
+            FileAssociationIndex associationIndex = FileAssociationIndex.load(connection, definedFolders, describableEntityIndex, internalGraph, dataSourceShortNameByGraph);
+            FileIndexes fileIndexes = new FileIndexes(associationIndex, describableEntityIndex);
             cachedFileIndexes = new CachedFileIndexes(repository, currentDataChangeCount, fileIndexes);
             return fileIndexes;
         }

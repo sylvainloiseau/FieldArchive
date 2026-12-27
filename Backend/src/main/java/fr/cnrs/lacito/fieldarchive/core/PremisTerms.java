@@ -29,6 +29,7 @@ public final class PremisTerms {
     public static final IRI REPRESENTATION = premis("Representation");
     public static final IRI STORAGE_LOCATION = premis("StorageLocation");
     public static final IRI FIXITY = premis("Fixity");
+    /** A File is stored at its storage location. A folder is not a File: see {@link #RELATION}. */
     public static final IRI STORED_AT = premis("storedAt");
     public static final IRI ORIGINAL_NAME = premis("originalName");
     public static final IRI SIZE = premis("size");
@@ -45,7 +46,7 @@ public final class PremisTerms {
     public static final IRI VALUE = RDF.VALUE;
     /** A storage location is part of its defined folder. */
     public static final IRI IS_PART_OF = dcterms("isPartOf");
-    /** A RecordSet, Record or RecordPart is linked to the storage location of its folder. */
+    /** The entity that describes a folder (RecordSet, Record, RecordPart or Instantiation) is linked to the storage location of the folder. */
     public static final IRI RELATION = dcterms("relation");
     public static final IRI FORMAT = dcterms("format");
     public static final IRI FILE_FORMAT = dcterms("FileFormat");

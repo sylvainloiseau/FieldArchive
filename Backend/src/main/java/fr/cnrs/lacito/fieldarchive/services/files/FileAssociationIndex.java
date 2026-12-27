@@ -2,6 +2,7 @@ package fr.cnrs.lacito.fieldarchive.services.files;
 
 import fr.cnrs.lacito.fieldarchive.core.PremisTerms;
 import fr.cnrs.lacito.fieldarchive.dtos.DataSourceKind;
+import fr.cnrs.lacito.fieldarchive.dtos.files.FileDtos.DescriptionLevel;
 import fr.cnrs.lacito.fieldarchive.dtos.files.FileDtos.FolderRole;
 import fr.cnrs.lacito.fieldarchive.services.files.DefinedFolderStore.StoredDefinedFolder;
 import fr.cnrs.lacito.fieldarchive.utils.NaturalOrder;
@@ -17,9 +18,9 @@ import java.util.*;
 
 /**
  * The associations between paths and entities, read from the data source graphs: the Files, their storage locations and
- * the Instantiations that include them; the folders of Instantiations ({@code premis:storedAt}) and of record resources
- * ({@code dcterms:relation}). A file or folder is found by its actual path, so that one seen through two defined
- * folders is known in both. Immutable; see {@link FileIndexService}.
+ * the Instantiations that include them; the folders of Instantiations and of record resources ({@code dcterms:relation}
+ * for both). A file or folder is found by its actual path, so that one seen through two defined folders is known in
+ * both. Immutable; see {@link FileIndexService}.
  */
 public final class FileAssociationIndex {
 
@@ -69,15 +70,17 @@ public final class FileAssociationIndex {
         this.definedFolderByIri = definedFolderByIri;
     }
 
-    static FileAssociationIndex load(RepositoryConnection connection, List<StoredDefinedFolder> definedFolders, IRI internalGraph, Map<IRI, String> dataSourceShortNameByGraph) {
+    /** @param describableEntityIndex says what a folder is, from the type of its entity */
+    static FileAssociationIndex load(RepositoryConnection connection, List<StoredDefinedFolder> definedFolders, DescribableEntityIndex describableEntityIndex,
+                                     IRI internalGraph, Map<IRI, String> dataSourceShortNameByGraph) {
         Map<String, StoredDefinedFolder> definedFolderByIri = new LinkedHashMap<>();
         for (StoredDefinedFolder definedFolder : definedFolders) definedFolderByIri.put(definedFolder.iri().stringValue(), definedFolder);
         FileAssociationIndex index = new FileAssociationIndex(definedFolderByIri);
-        index.readGraphs(connection, internalGraph, dataSourceShortNameByGraph);
+        index.readGraphs(connection, describableEntityIndex, internalGraph, dataSourceShortNameByGraph);
         return index;
     }
 
-    private void readGraphs(RepositoryConnection connection, IRI internalGraph, Map<IRI, String> dataSourceShortNameByGraph) {
+    private void readGraphs(RepositoryConnection connection, DescribableEntityIndex describableEntityIndex, IRI internalGraph, Map<IRI, String> dataSourceShortNameByGraph) {
         Resource[] graphs = dataSourceShortNameByGraph.keySet().toArray(new Resource[0]);
 
         // 1. the storage locations that have a path in a defined folder, and the defined folders themselves
@@ -101,13 +104,10 @@ public final class FileAssociationIndex {
         forEach(connection, RDF.TYPE, PremisTerms.FILE, graphs, statement -> {
             if (statement.getSubject() instanceof IRI file) fileByIri.computeIfAbsent(file, FileEntity::new);
         });
-        List<FolderAssociation> folderAssociations = new ArrayList<>();
         forEach(connection, PremisTerms.STORED_AT, null, graphs, statement -> {
             LocationReference location = locationByStorageLocation.get(statement.getObject());
-            if (location == null || !(statement.getSubject() instanceof IRI subject)) return;
-            FileEntity file = fileByIri.get(subject);
-            if (file == null) folderAssociations.add(folderAssociationOf(subject, FolderRole.INSTANTIATION, location, statement, internalGraph, dataSourceShortNameByGraph));
-            else if (!file.locations.contains(location)) file.locations.add(location);
+            FileEntity file = fileByIri.get(statement.getSubject());
+            if (location != null && file != null && !file.locations.contains(location)) file.locations.add(location);
         });
         forEach(connection, PremisTerms.ORIGINAL_NAME, null, graphs, statement -> {
             FileEntity file = fileByIri.get(statement.getSubject());
@@ -128,18 +128,21 @@ public final class FileAssociationIndex {
         forEach(connection, PremisTerms.INCLUDES, null, graphs, statement -> addInclusion(statement.getSubject(), statement.getObject(), statement, internalGraph, dataSourceShortNameByGraph));
         forEach(connection, PremisTerms.IS_INCLUDED_IN, null, graphs, statement -> addInclusion(statement.getObject(), statement.getSubject(), statement, internalGraph, dataSourceShortNameByGraph));
 
-        // 4. the folders of record resources: dcterms:relation has other uses, only its links to a storage location count
+        // 4. the folders: dcterms:relation has other uses, only its links to a storage location count
+        List<FolderAssociation> folderAssociations = new ArrayList<>();
         forEach(connection, PremisTerms.RELATION, null, graphs, statement -> {
             LocationReference location = locationByStorageLocation.get(statement.getObject());
             if (location != null && statement.getSubject() instanceof IRI entity && !fileByIri.containsKey(entity)) {
-                folderAssociations.add(folderAssociationOf(entity, FolderRole.RECORD_RESOURCE, location, statement, internalGraph, dataSourceShortNameByGraph));
+                FolderRole folderRole = isInstantiation(entity, connection, describableEntityIndex, graphs) ? FolderRole.INSTANTIATION : FolderRole.RECORD_RESOURCE;
+                folderAssociations.add(new FolderAssociation(entity, folderRole, location, DataSourceKind.fromIsInternal(internalGraph.equals(statement.getContext())),
+                        dataSourceShortNameByGraph.get(statement.getContext())));
             }
         });
 
         folderAssociations.sort(Comparator.comparing(association -> association.dataSourceKind() != DataSourceKind.INTERNAL));
         for (FolderAssociation folderAssociation : folderAssociations) {
             List<FolderAssociation> associationsOfLocation = folderAssociationsByLocationKey.computeIfAbsent(locationKeyOf(folderAssociation.location()), absentKey -> new ArrayList<>());
-            boolean isAlreadyKnown = associationsOfLocation.stream().anyMatch(known -> known.entity().equals(folderAssociation.entity()) && known.folderRole() == folderAssociation.folderRole());
+            boolean isAlreadyKnown = associationsOfLocation.stream().anyMatch(known -> known.entity().equals(folderAssociation.entity()));
             if (isAlreadyKnown) continue;
             associationsOfLocation.add(folderAssociation);
             folderAssociationsByEntity.computeIfAbsent(folderAssociation.entity(), absentEntity -> new ArrayList<>()).add(folderAssociation);
@@ -169,10 +172,10 @@ public final class FileAssociationIndex {
         }
     }
 
-    private static FolderAssociation folderAssociationOf(IRI entity, FolderRole folderRole, LocationReference location, Statement statement,
-                                                         IRI internalGraph, Map<IRI, String> dataSourceShortNameByGraph) {
-        return new FolderAssociation(entity, folderRole, location, DataSourceKind.fromIsInternal(internalGraph.equals(statement.getContext())),
-                dataSourceShortNameByGraph.get(statement.getContext()));
+    /** A {@code premis:Representation} without RiC-O type is an Instantiation too. */
+    private static boolean isInstantiation(IRI entity, RepositoryConnection connection, DescribableEntityIndex describableEntityIndex, Resource[] graphs) {
+        DescribableEntityIndex.DescribableEntity describableEntity = describableEntityIndex.entityOf(entity);
+        return describableEntity == null ? connection.hasStatement(entity, RDF.TYPE, PremisTerms.REPRESENTATION, false, graphs) : describableEntity.level() == DescriptionLevel.INSTANTIATION;
     }
 
     private static Long longValueOrNullOf(Value value) {

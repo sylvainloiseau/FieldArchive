@@ -207,11 +207,42 @@ class FileAssociationServiceTest extends FilesTestBase {
         FileAssociationResultDto result = fileAssociationService.associate(folderRequest(FolderRole.INSTANTIATION, "Notebooks/Notebook1", created("Notebook 1")), false);
         assertEquals(3, result.associatedFileCount(), "subfolders included, hidden files left out");
         assertEquals(1, result.associatedFolderCount());
-        assertTrue(ask("?i rico:name \"Notebook 1\" ; premis:storedAt ?l ; relSubType:inc ?f . ?l rdf:value \"Notebooks/Notebook1\" . ?f premis:originalName \"page_003.tif\""));
+        assertTrue(ask("?i rico:name \"Notebook 1\" ; dcterms:relation ?l ; relSubType:inc ?f . ?l rdf:value \"Notebooks/Notebook1\" . ?f premis:originalName \"page_003.tif\""));
+        assertFalse(ask("?i a rico:Instantiation ; premis:storedAt ?l"), "the property of the Files only");
+        assertEquals(FolderRole.INSTANTIATION, associationOf("Notebooks/Notebook1").folderRole());
         assertEquals("Notebook 1", associationOf("Notebooks/Notebook1/page_002.tif").describedEntity().name());
         assertEquals(3, associationOf("Notebooks/Notebook1").fileCount());
         assertThrows(ConflictException.class, () -> fileAssociationService.associate(folderRequest(FolderRole.RECORD_RESOURCE, "Notebooks/Notebook1", created("Set")), false),
                 "one role only");
+    }
+
+    @Test
+    void theTypeOfTheEntitySaysWhatAFolderIs() throws IOException {
+        importExternalTurtle("other", "ex:inst a rico:Instantiation ; rico:title \"Notebook\" ; dcterms:relation ex:notebook . ex:set a rico:RecordSet ; rico:title \"Session 3\" ; dcterms:relation ex:session .\n"
+                + "ex:representation a premis:Representation ; dcterms:relation ex:sessions . ex:stored a rico:Instantiation, premis:Representation ; premis:storedAt ex:notebooks .\n"
+                + locationTurtle("notebook", "Notebooks/Notebook1") + locationTurtle("session", "Sessions/S3") + locationTurtle("sessions", "Sessions") + locationTurtle("notebooks", "Notebooks"));
+        folderScanService.scanAndWait(definedFolderStore.getDefinedFolder(corpusIri));
+        assertEquals(FolderRole.INSTANTIATION, associationOf("Notebooks/Notebook1").folderRole());
+        assertEquals(3, associationOf("Notebooks/Notebook1").notIncludedFileCount(), "an external source that does not list the files");
+        assertEquals(FolderRole.RECORD_RESOURCE, associationOf("Sessions/S3").folderRole());
+        assertEquals(FolderRole.INSTANTIATION, associationOf("Sessions").folderRole(), "a Representation without RiC-O type");
+        assertFalse(isAssociated("Notebooks"), "premis:storedAt is for the Files");
+    }
+
+    private String locationTurtle(String localName, String relativePath) {
+        return "ex:" + localName + " a premis:StorageLocation ; rdf:value \"" + relativePath + "\" ; dcterms:isPartOf <" + corpusIri + "> .\n";
+    }
+
+    @Test
+    void anInstantiationIsARepresentationAsLongAsItHasAFileOrAFolder() {
+        importTurtle("ex:inst a rico:Instantiation ; rico:title \"Notebook 1\" ; dcterms:relation ex:something .");
+        fileAssociationService.associate(folderRequest(FolderRole.INSTANTIATION, "Notebooks/Notebook1", existing("inst"), "Notebooks/Notebook1/page_002.tif", "Notebooks/Notebook1/more/page_003.tif"), false);
+        fileAssociationService.removeAssociation(corpusIri, "Notebooks/Notebook1/page_001.tif", null, false, false);
+        assertFalse(ask("ex:inst relSubType:inc ?f"));
+        assertTrue(ask("ex:inst a premis:Representation"), "it still has a folder");
+        fileAssociationService.removeAssociation(corpusIri, "Notebooks/Notebook1", null, false, false);
+        assertFalse(ask("ex:inst a premis:Representation"));
+        assertTrue(ask("ex:inst dcterms:relation ex:something"));
     }
 
     @Test

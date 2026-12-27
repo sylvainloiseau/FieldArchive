@@ -270,9 +270,8 @@ final class FileAssociationWriter {
                         + ", \"" + nameOf(folderAssociation.entity()) + "\": remove this association first.");
             }
         }
-        IRI storageLocation = writeStorageLocation(definedFolder, relativePath);
-        if (plan.folderRole == FolderRole.INSTANTIATION) writer.add(plan.instantiation.writtenIri, PremisTerms.STORED_AT, storageLocation);
-        else writer.add(plan.recordResource.writtenIri, PremisTerms.RELATION, storageLocation);
+        PlannedEntity entityOfFolder = plan.folderRole == FolderRole.INSTANTIATION ? plan.instantiation : plan.recordResource;
+        writer.add(entityOfFolder.writtenIri, PremisTerms.RELATION, writeStorageLocation(definedFolder, relativePath));
         associatedFolderCount++;
     }
 
@@ -404,7 +403,17 @@ final class FileAssociationWriter {
     void removeRepresentationTypeIfUnused(IRI instantiation) {
         var connection = writer.connection();
         boolean isUsed = connection.hasStatement(instantiation, PremisTerms.INCLUDES, null, false) || connection.hasStatement(null, PremisTerms.IS_INCLUDED_IN, instantiation, false)
-                || connection.hasStatement(instantiation, PremisTerms.STORED_AT, null, false);
+                || hasFolder(instantiation);
         if (!isUsed) writer.remove(instantiation, RDF.TYPE, PremisTerms.REPRESENTATION);
+    }
+
+    /** {@code dcterms:relation} has other uses: only a link to a storage location counts. */
+    private boolean hasFolder(IRI entity) {
+        try (var statements = writer.connection().getStatements(entity, PremisTerms.RELATION, null, false)) {
+            for (var statement : statements) {
+                if (statement.getObject() instanceof IRI object && writer.connection().hasStatement(object, RDF.TYPE, PremisTerms.STORAGE_LOCATION, false)) return true;
+            }
+        }
+        return false;
     }
 }

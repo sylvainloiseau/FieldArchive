@@ -5,7 +5,6 @@ import fr.cnrs.lacito.fieldarchive.dtos.files.FileAssociationDtos.EntityWithoutF
 import fr.cnrs.lacito.fieldarchive.dtos.files.FileAssociationDtos.EntityWithoutFilePageDto;
 import fr.cnrs.lacito.fieldarchive.dtos.files.FileAssociationDtos.FileCandidateDto;
 import fr.cnrs.lacito.fieldarchive.dtos.files.FileDtos.DescriptionLevel;
-import fr.cnrs.lacito.fieldarchive.dtos.files.FileDtos.FolderRole;
 import fr.cnrs.lacito.fieldarchive.services.files.DefinedFolderStore.StoredDefinedFolder;
 import fr.cnrs.lacito.fieldarchive.services.files.DescribableEntityIndex.DescribableEntity;
 import fr.cnrs.lacito.fieldarchive.services.files.candidate.DescriptionCandidateService;
@@ -17,7 +16,7 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 
 /**
- * The reverse view (files-page.md §3.7): the Instantiations that include no File and are not stored in a folder, with
+ * The reverse view (files-page.md §3.7): the Instantiations that include no File and are not linked to a folder, with
  * the files of the scanned folders that may be theirs. An analogue instantiation (a tape) is left out.
  */
 @Service
@@ -37,7 +36,7 @@ public class EntityWithoutFileService {
     static List<DescribableEntity> instantiationsWithoutFile(FileIndexService.FileIndexes indexes) {
         return indexes.describableEntities().entitiesOfLevel(DescriptionLevel.INSTANTIATION).stream()
                 .filter(instantiation -> indexes.associations().filesOfInstantiation(instantiation.iri()).isEmpty()
-                        && indexes.associations().folderAssociationsOf(instantiation.iri()).stream().noneMatch(folder -> folder.folderRole() == FolderRole.INSTANTIATION)
+                        && indexes.associations().folderAssociationsOf(instantiation.iri()).isEmpty()
                         && !indexes.describableEntities().isAnalogueInstantiation(instantiation.iri()))
                 .sorted(Comparator.comparing((DescribableEntity instantiation) -> String.valueOf(instantiation.dataSourceShortName())).thenComparing(DescribableEntity::name, NaturalOrder.COMPARATOR))
                 .toList();
