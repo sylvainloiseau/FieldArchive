@@ -16,12 +16,24 @@ export function ontologyNamespaceOfType(
 
 /**
  * The namespace (key of the ontology catalog) of the ontology in whose tab a property is shown: the ontology that
- * borrows it, else the one whose namespace holds it; null when none (an unknown ontology).
+ * borrows it, else the one whose namespace holds it; null when none (an unknown ontology). A borrowed property may be
+ * shown on the entities of its domains only (rdf:value): `subjectTypeIrisWithSuperclasses` are the types of the entity
+ * that has the property; without them it is taken as not borrowed.
  */
-export function ontologyNamespaceOfProperty(propertyIri: string, ontologyCatalog: Record<string, any> | null | undefined): string | null {
+export function ontologyNamespaceOfProperty(propertyIri: string, ontologyCatalog: Record<string, any> | null | undefined,
+                                            subjectTypeIrisWithSuperclasses: ReadonlySet<string> = new Set()): string | null {
   const borrowingOntology = Object.entries(ontologyCatalog ?? {})
-    .find(([, ontologyCatalogEntry]) => ontologyCatalogEntry?.borrowedPropertyIris?.includes(propertyIri));
+    .find(([, ontologyCatalogEntry]) => ontologyCatalogEntry?.borrowedPropertyIris?.includes(propertyIri)
+      && isBorrowedPropertyShownFor(propertyIri, ontologyCatalogEntry, subjectTypeIrisWithSuperclasses));
   return borrowingOntology?.[0] ?? ontologyNamespaceOfType(propertyIri, ontologyCatalog as OntologyCatalog);
+}
+
+/** Whether a borrowed property goes in the tab of the ontology that borrows it, on an entity of these types. */
+function isBorrowedPropertyShownFor(propertyIri: string, borrowingOntologyCatalogEntry: any, subjectTypeIrisWithSuperclasses: ReadonlySet<string>): boolean {
+  const definitionsLimitedToTheirDomain: any[] = (borrowingOntologyCatalogEntry?.propertyDefinitions ?? [])
+    .filter((propertyDefinition: any) => propertyDefinition.iri === propertyIri && propertyDefinition.isShownForDomainsOnly);
+  return !definitionsLimitedToTheirDomain.length
+    || definitionsLimitedToTheirDomain.some(propertyDefinition => subjectTypeIrisWithSuperclasses.has(propertyDefinition.domainIri));
 }
 
 /** Orders the ontologies of the ontology catalog (for the keyvalue pipe): RiC-O first, then by name. */

@@ -111,6 +111,32 @@ describe('borrowed properties', () => {
     expect(buildPropertySheets(entityIncludingAFile(), [], ontologyCatalog)[PREMIS_NAMESPACE].otherProperties[0].isReadOnlyRow).toBeFalse();
   });
 
+  it('are shown on the entities of their domains only when the configuration says so (rdf:value), else as an unknown ontology', () => {
+    const RDF_VALUE_IRI = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#value';
+    const valueDefinitionFor = (domainLocalName: string) => ({
+      iri: RDF_VALUE_IRI, localName: 'value', label: 'value', isReadOnly: true, isShownForDomainsOnly: true, kind: 'DATA_PROPERTY',
+      domainIri: PREMIS_NAMESPACE + domainLocalName, domainLocalName, rangeTypes: null
+    });
+    const catalogWithValue: any = { [PREMIS_NAMESPACE]: {
+      name: 'premis', borrowedPropertyIris: [INCLUDES_IRI, RDF_VALUE_IRI], superclassIrisByClassIri: {},
+      propertyDefinitions: [includesDefinition, valueDefinitionFor('StorageLocation'), valueDefinitionFor('Fixity')]
+    } };
+    const sheetsOfEntityWithValue = (typeIris: string[]) => buildPropertySheets({ iri: 'http://ex.org/entity', properties: [
+      { predicateIri: RDF_VALUE_IRI, valueKind: 'LITERAL', values: [{ value: 'Sessions/S3', dataSourceKind: 'INTERNAL' }] }
+    ] }, typeIris, catalogWithValue, { hasUnknownOntologiesSheet: true });
+
+    for (const domainLocalName of ['StorageLocation', 'Fixity']) {
+      const sheets = sheetsOfEntityWithValue([PREMIS_NAMESPACE + domainLocalName]);
+      expect(sheets[PREMIS_NAMESPACE].otherProperties.map((row: any) => [row.predicateIri, row.isReadOnlyRow])).toEqual([[RDF_VALUE_IRI, true]]);
+      expect(sheets[UNKNOWN_ONTOLOGIES_TAB_KEY]).toBeUndefined();
+    }
+    for (const typeIris of [[], ['http://ex.org/Measurement'], [PREMIS_NAMESPACE + 'File']]) {
+      const sheets = sheetsOfEntityWithValue(typeIris);
+      expect(sheets[PREMIS_NAMESPACE].otherProperties).toEqual([]);
+      expect(sheets[UNKNOWN_ONTOLOGIES_TAB_KEY].otherProperties.map((row: any) => [row.predicateIri, row.isReadOnlyRow])).toEqual([[RDF_VALUE_IRI, false]]);
+    }
+  });
+
   it('are never offered by "+ Add property" when they are read-only', () => {
     expect(addablePropertyDefinitionsOf(ontologyCatalog[PREMIS_NAMESPACE], new Set([PREMIS_NAMESPACE + 'Representation']), new Set(), new Set())).toEqual([]);
   });

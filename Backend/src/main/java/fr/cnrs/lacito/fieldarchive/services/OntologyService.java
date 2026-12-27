@@ -373,6 +373,7 @@ public class OntologyService {
                 propertyDefinition.setLabel(parameters.get("label") instanceof String label ? label : IriNames.localNameOf(propertyIri));
                 propertyDefinition.setInverseLabel(parameters.get("inverseLabel") instanceof String inverseLabel ? inverseLabel : null);
                 propertyDefinition.setReadOnly(Boolean.TRUE.equals(parameters.get("isReadOnly")));
+                propertyDefinition.setShownForDomainsOnly(Boolean.TRUE.equals(parameters.get("isShownForDomainsOnly")));
                 propertyDefinition.setDomainIri(domainIri);
                 propertyDefinition.setDomainLocalName(IriNames.localNameOf(domainIri));
                 propertyDefinition.setCardinality(new CardinalityDto());

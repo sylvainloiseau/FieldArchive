@@ -280,8 +280,13 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   `rico:isCreatorOf`, inverse of `rico:hasCreator`).
 - **Borrowed properties** (`borrowedProperties` of `configuration.json`; code: `borrowedPropertyIris`) — properties of another
   vocabulary used with an ontology, which no loaded ontology defines: they are described in the configuration (label,
-  inverse label, domain, range, read-only) and shown in the *ontology tab* of the ontology that borrows them. With PREMIS:
-  *includes* (`relSubType:inc`) and `rdf:value`, both read-only, since only the *Files page* writes them.
+  inverse label, domains, range, read-only) and shown in the *ontology tab* of the ontology that borrows them. Two
+  settings depend on the type of the entity: `isReadOnly` (the value cannot be changed on an entity of the domains, since
+  only the *Files page* writes it there) and `isShownForDomainsOnly` (for a property that has other uses: on an entity of
+  no such type, it is in the *Unknown ontologies tab*). With PREMIS:
+  - *includes* (`relSubType:inc`): in the PREMIS tab on any entity; read-only on a `premis:Representation`;
+  - `rdf:value`: in the PREMIS tab, read-only, on a `premis:StorageLocation` (a path) or a `premis:Fixity` (a checksum)
+    only; in the *Unknown ontologies tab* on any other entity.
 - **datatypeHints** (code: `datatypeChoiceByPropertyLocalName`) — per property (by local name), the
   *datatype choice* offered first for its new values when its range leaves the datatype free (`rdfs:Literal`):
   the RiC-O date properties (`birthDate`, `beginningDate`, `date`…) get *Date*, `normalizedDateValue` gets
@@ -436,7 +441,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   ontology graphs.
 - **Unknown ontologies tab** (code: `UNKNOWN_ONTOLOGIES_TAB_KEY`; plan: `.claude/plans/incoming-statements-section.md`)
   — the last tab of the entity editor, present when the displayed entity has outgoing or incoming statements whose
-  predicate belongs to no *DefinedOntology* (`rdfs:label`, a *UsedOnlyOntology*…). Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
+  predicate belongs to no *DefinedOntology* (`rdfs:label`, a *UsedOnlyOntology*…) and is not a *borrowed property* of one
+  for this entity. Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
   deleted (×); its *incoming statements section* lists the incoming ones.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
   (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,

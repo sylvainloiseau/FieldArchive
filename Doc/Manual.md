@@ -108,7 +108,7 @@ When you delete an entity, the confirmation says how many statements of other en
 
 #### Unknown ontologies
 
-Properties that belong to none of the ontologies of `configuration.json` (`rdfs:label`, a vocabulary brought by an import…) are shown in a last tab, **Unknown ontologies**, by their prefixed name (`rdfs:label`). Nothing is known of them, so they cannot be edited nor added: a value of the project's own data can only be deleted, with ×. The tab also lists the triples of such properties having the entity as object.
+Properties that belong to none of the ontologies of `configuration.json` (`rdfs:label`, a vocabulary brought by an import…) are shown in a last tab, **Unknown ontologies**, by their prefixed name (`rdfs:label`). Nothing is known of them, so they cannot be edited nor added: a value of the project's own data can only be deleted, with ×. The tab also lists the triples of such properties having the entity as object. `rdf:value` is shown in this tab too, except on a storage location (the path of a file or a folder) and on a checksum, where it is in the `premis` tab, read-only.
 
 The creation and modification dates (`dcterms:created`, `dcterms:modified`) are shown in the `dcterms` tab, marked *automatic*: the application writes them at each change, and they cannot be edited nor deleted.
 

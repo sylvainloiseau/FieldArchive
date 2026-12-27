@@ -35,6 +35,11 @@ public class OntologyPropertyDto {
     private String inverseLabel;
     /** A borrowed property that the entity editor shows without letting it be changed; the backend ignores it in the entity requests. */
     private boolean isReadOnly;
+    /**
+     * A borrowed property shown in the tab of the ontology that borrows it on the entities of its domains only, since it
+     * has other uses ({@code rdf:value}): on any other entity it is a property of an unknown ontology. The same for every domain.
+     */
+    private boolean isShownForDomainsOnly;
 
     public String getIri() { return iri; }
     public void setIri(String iri) { this.iri = iri; }
@@ -66,6 +71,9 @@ public class OntologyPropertyDto {
     @JsonProperty("isReadOnly")
     public boolean isReadOnly() { return isReadOnly; }
     public void setReadOnly(boolean isReadOnly) { this.isReadOnly = isReadOnly; }
+    @JsonProperty("isShownForDomainsOnly")
+    public boolean isShownForDomainsOnly() { return isShownForDomainsOnly; }
+    public void setShownForDomainsOnly(boolean isShownForDomainsOnly) { this.isShownForDomainsOnly = isShownForDomainsOnly; }
     public CardinalityDto getCardinality() { return cardinality; }
     public void setCardinality(CardinalityDto cardinality) { this.cardinality = cardinality; }
 }

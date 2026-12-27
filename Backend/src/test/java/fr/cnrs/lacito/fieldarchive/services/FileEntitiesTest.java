@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -136,6 +137,9 @@ class FileEntitiesTest extends OpenProjectTestBase {
         assertEquals("premis", premis.name());
         assertEquals(List.of(PremisTerms.INCLUDES.stringValue(), PremisTerms.VALUE.stringValue()), premis.borrowedPropertyIris());
         assertTrue(premis.propertyDefinitions().stream().filter(definition -> premis.borrowedPropertyIris().contains(definition.getIri())).allMatch(OntologyPropertyDto::isReadOnly));
+        // rdf:value has other uses than PREMIS, "includes" has none
+        assertEquals(Set.of(PremisTerms.VALUE.stringValue()), premis.propertyDefinitions().stream()
+                .filter(OntologyPropertyDto::isShownForDomainsOnly).map(OntologyPropertyDto::getIri).collect(Collectors.toSet()));
         assertTrue(ontologyService.isReadOnlyPropertyOfTypes(PremisTerms.VALUE.stringValue(), List.of(PremisTerms.STORAGE_LOCATION.stringValue())));
         assertFalse(ontologyService.isReadOnlyPropertyOfTypes(PremisTerms.VALUE.stringValue(), List.of(RICO_PERSON)));
     }

@@ -46,6 +46,11 @@ export interface PropertyDefinition {
   inverseLabel?: string | null;
   /** A borrowed property shown on an entity of its domain without being editable: the backend ignores it when saving. */
   isReadOnly?: boolean;
+  /**
+   * A borrowed property with other uses (rdf:value): in the tab of the ontology that borrows it on the entities of its
+   * domains only, else a property of an unknown ontology.
+   */
+  isShownForDomainsOnly?: boolean;
 }
 
 /** How a relation class links entities: a source and a target, or connected entities. */
@@ -113,7 +118,8 @@ export interface OntologyCatalogEntry {
   arePropertiesApplicableToAnyType: boolean;
   /**
    * The *borrowed properties*: properties of other vocabularies used with this ontology and shown in its tab
-   * ("includes" and rdf:value with PREMIS); their definitions are among `propertyDefinitions`.
+   * ("includes" and rdf:value with PREMIS), on any entity or on those of their domains only (`isShownForDomainsOnly`);
+   * their definitions are among `propertyDefinitions`.
    */
   borrowedPropertyIris?: string[];
 }

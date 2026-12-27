@@ -179,7 +179,8 @@ function mainPropertyRowSchemaOf(predicateIri: string, propertyDefinition: any):
 
 /**
  * Builds the sheets of an entity, one per ontology of the catalog:
- * 1. each property goes to the "other properties" of its ontology (hidden ones are left out);
+ * 1. each property goes to the "other properties" of its ontology (hidden ones are left out), which for a borrowed
+ *    property may depend on the entity's types;
  * 2. each gets its ontology definition (label, range, domain, datatype, cardinality);
  * 3. the configured main properties of the entity's types (and superclasses) move out of the other properties into
  *    the main property rows, an empty placeholder standing for one the entity does not have;
@@ -193,13 +194,15 @@ export function buildPropertySheets(entity: any, entityTypeIris: string[], ontol
 
   const entityProperties: any[] = entity?.properties ?? [];
   const hiddenPredicateIris = options.hiddenPredicateIris ?? new Set<string>();
+  const entityTypeIriSet = new Set(entityTypeIris);
+  const entityTypeIrisWithSuperclasses = typeIrisWithAllSuperclasses(entityTypeIris, ontologyCatalog);
 
   // 1. distribute
   const unknownOntologiesSheet = emptyPropertySheet();
   for (const entityProperty of entityProperties) {
     if (hiddenPredicateIris.has(entityProperty.predicateIri)) continue;
     if (!entityProperty.predicateIri) continue;
-    const ontologyNamespace = ontologyNamespaceOfProperty(entityProperty.predicateIri, ontologyCatalog);
+    const ontologyNamespace = ontologyNamespaceOfProperty(entityProperty.predicateIri, ontologyCatalog, entityTypeIrisWithSuperclasses);
     entityProperty.predicateLocalName = localNameOfIri(entityProperty.predicateIri);
     (ontologyNamespace ? propertySheetByNamespace[ontologyNamespace] : unknownOntologiesSheet).otherProperties.push(entityProperty);
   }
@@ -210,8 +213,6 @@ export function buildPropertySheets(entity: any, entityTypeIris: string[], ontol
   }
 
   // 2. attach the definitions
-  const entityTypeIriSet = new Set(entityTypeIris);
-  const entityTypeIrisWithSuperclasses = typeIrisWithAllSuperclasses(entityTypeIris, ontologyCatalog);
   for (const entityProperty of entityProperties) {
     for (const ontologyCatalogEntry of Object.values<any>(ontologyCatalog)) {
       const definitionsOfThisProperty = (ontologyCatalogEntry.propertyDefinitions ?? [])

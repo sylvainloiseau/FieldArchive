@@ -110,12 +110,17 @@ Status: plan, nothing implemented.
       { "label": "includes", "domains": ["…/Representation"], "ranges": ["…/File"], "isReadOnly": true,
         "inverseLabel": "is included in" },
     "http://www.w3.org/1999/02/22-rdf-syntax-ns#value":
-      { "label": "value", "domains": ["…/StorageLocation", "…/Fixity"], "isReadOnly": true }
+      { "label": "value", "domains": ["…/StorageLocation", "…/Fixity"], "isReadOnly": true,
+        "isShownForDomainsOnly": true }
   }
   ```
   Only one term of the Library of Congress list is needed, so the list itself is not installed. Both are
   read-only in the editor: files and paths are changed from the Files page, which checks them. The label of the
   inverse is for the page of a File, whose Instantiation is an *incoming statement*.
+- `rdf:value` is a generic property: an external source may use it for something else than a path or a checksum.
+  `isShownForDomainsOnly` keeps it in the PREMIS tab on a StorageLocation or a Fixity only; on any other entity it is
+  in *Unknown ontologies*, like any property that nothing describes. *includes* comes from the PREMIS vocabulary
+  itself and stays in the PREMIS tab on any entity.
 
 ### 2.2 Instantiations and files
 

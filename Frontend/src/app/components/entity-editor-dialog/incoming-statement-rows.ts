@@ -27,7 +27,11 @@ export interface IncomingPropertyRow {
   externalDataSourceShortNames: string[];
 }
 
-/** The tab of a predicate: the ontology of the catalog that borrows it or whose namespace holds it, else the unknown-ontologies tab. */
+/**
+ * The tab of a predicate: the ontology of the catalog that borrows it or whose namespace holds it, else the
+ * unknown-ontologies tab. A row gathers subjects of any type: a predicate borrowed for its domains only (rdf:value) is
+ * not taken as borrowed.
+ */
 export function tabKeyOfPredicate(predicateIri: string, ontologyCatalog: Record<string, any>): string {
   return ontologyNamespaceOfProperty(predicateIri, ontologyCatalog) ?? UNKNOWN_ONTOLOGIES_TAB_KEY;
 }

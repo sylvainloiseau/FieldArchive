@@ -59,6 +59,17 @@ describe('incoming statement rows', () => {
     expect(rowsByTab[premisNamespace].map(row => [row.label, row.storedPredicateLabel])).toEqual([['is included in', '← includes']]);
   });
 
+  it('puts a predicate borrowed for its domains only (rdf:value) in the unknown-ontologies tab', () => {
+    const rdfValueIri = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#value';
+    const premisNamespace = 'http://www.loc.gov/premis/rdf/v3/';
+    const catalogWithPremis: any = { ...ontologyCatalog, [premisNamespace]: {
+      name: 'premis', borrowedPropertyIris: [rdfValueIri],
+      propertyDefinitions: [{ iri: rdfValueIri, label: 'value', domainIri: premisNamespace + 'StorageLocation', isShownForDomainsOnly: true }]
+    } };
+
+    expect(tabKeyOfPredicate(rdfValueIri, catalogWithPremis)).toBe(UNKNOWN_ONTOLOGIES_TAB_KEY);
+  });
+
   it('labels a row after the inverse property, with the stored predicate under it; else with ←; a symmetric one as it is', () => {
     const rowsByTab = buildIncomingPropertyRowsByTab({ entityIri: 'http://ex.org/ada', incomingProperties: [
       incomingProperty(RICO + 'isOrWasPerformedBy', [statement('Session 3')], { inversePropertyIri: RICO + 'performsOrPerformed' }),
