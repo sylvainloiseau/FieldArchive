@@ -15,8 +15,17 @@ export const RECORD_RESOURCE_TYPES = [
   { typeIri: RICO + 'RecordPart', label: 'Record part' }
 ];
 
-/** From a record resource to an event; only an Activity can be documented. */
-export const EVENT_LINK_PROPERTIES = [
+export interface EventLinkProperty {
+  propertyIri: string;
+  label: string;
+  isForActivitiesOnly: boolean;
+}
+
+/**
+ * From a record resource to an event; only an Activity can be documented. The first one that applies to the event is the
+ * default link: the backend has the same rule (FileAssociationWriter.writeLinksOfRecordResource).
+ */
+const EVENT_LINK_PROPERTIES: EventLinkProperty[] = [
   { propertyIri: RICO + 'documents', label: 'documents', isForActivitiesOnly: true },
   { propertyIri: RICO + 'resultsOrResultedFrom', label: 'results or resulted from', isForActivitiesOnly: false },
   { propertyIri: RICO + 'isAssociatedWithEvent', label: 'is associated with event', isForActivitiesOnly: false },
@@ -93,6 +102,18 @@ export function isChainOfInstantiationUsed(choices: DescribeItemChoices): boolea
 export function isEventAsked(choices: DescribeItemChoices): boolean {
   if (isChainOfInstantiationUsed(choices) || choices.recordResourceChoice === 'NONE') return false;
   return choices.recordResourceChoice === 'NEW' || choices.eventsOfExistingRecordResource.length === 0;
+}
+
+/** The properties that can link the record to the event of the choices, the default one first; a new event is an Activity. */
+export function eventLinkPropertiesOf(choices: DescribeItemChoices): EventLinkProperty[] {
+  const typeIriOfExistingEvent = choices.eventChoice === 'EXISTING' ? choices.existingEvent?.typeIri : null;
+  const isActivity = !typeIriOfExistingEvent || typeIriOfExistingEvent === ACTIVITY_TYPE_IRI;
+  return EVENT_LINK_PROPERTIES.filter(linkProperty => isActivity || !linkProperty.isForActivitiesOnly);
+}
+
+/** After another event is chosen: back to the default link when the chosen property does not apply to it ("documents" and an event that is not an Activity). */
+export function resetEventLinkWhenNotApplicable(choices: DescribeItemChoices): void {
+  if (!eventLinkPropertiesOf(choices).some(linkProperty => linkProperty.propertyIri === choices.eventLinkPropertyIri)) choices.eventLinkPropertyIri = null;
 }
 
 /** What is left to choose or to type before the request can be sent; null when nothing. */

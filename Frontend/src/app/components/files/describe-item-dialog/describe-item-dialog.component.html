@@ -134,13 +134,13 @@
         <section class="rounded-xl border border-gray-200 p-3 space-y-2">
           <div class="flex flex-wrap items-center gap-3">
             <h3 class="font-semibold w-28">◷ Activity</h3>
-            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NEW" [(ngModel)]="choices.eventChoice"> New</label>
-            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="EXISTING" [(ngModel)]="choices.eventChoice"> Existing</label>
-            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NONE" [(ngModel)]="choices.eventChoice"> None</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NEW" [(ngModel)]="choices.eventChoice" (ngModelChange)="resetEventLinkWhenNotApplicable(choices)"> New</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="EXISTING" [(ngModel)]="choices.eventChoice" (ngModelChange)="resetEventLinkWhenNotApplicable(choices)"> Existing</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NONE" [(ngModel)]="choices.eventChoice" (ngModelChange)="resetEventLinkWhenNotApplicable(choices)"> None</label>
             @if (choices.eventChoice !== 'NONE') {
               <select [(ngModel)]="choices.eventLinkPropertyIri" aria-label="Link from the record to the event" class="ml-auto px-2 py-1 border rounded border-gray-200 bg-white">
-                <option [ngValue]="null">default link</option>
-                @for (linkProperty of eventLinkProperties; track linkProperty.propertyIri) { <option [ngValue]="linkProperty.propertyIri">{{ linkProperty.label }}</option> }
+                <option [ngValue]="null">default link ({{ eventLinkPropertiesOf(choices)[0].label }})</option>
+                @for (linkProperty of eventLinkPropertiesOf(choices); track linkProperty.propertyIri) { <option [ngValue]="linkProperty.propertyIri">{{ linkProperty.label }}</option> }
               </select>
             }
           </div>

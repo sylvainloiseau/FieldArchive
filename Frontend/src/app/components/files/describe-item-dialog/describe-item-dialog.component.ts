@@ -13,8 +13,8 @@ import { fileNameOf, parentPathOf } from '../../../shared/utils/file-paths';
 import { LABEL_BY_DATE_ORIGIN, countText, sizeText, typeLabelOfEntity } from '../../../shared/utils/file-texts';
 import { DescriptionCandidateListComponent } from '../description-candidate-list/description-candidate-list.component';
 import {
-  ACTIVITY_TYPE_IRI, DescribeItemChoices, EVENT_LINK_PROPERTIES, RECORD_RESOURCE_TYPES, choicesOfProposal, isChainOfInstantiationUsed, isEventAsked, isGroupOfRecords, missingChoiceOf,
-  requestOfChoices, sentenceOfRequest
+  DescribeItemChoices, RECORD_RESOURCE_TYPES, choicesOfProposal, eventLinkPropertiesOf, isChainOfInstantiationUsed, isEventAsked, isGroupOfRecords, missingChoiceOf, requestOfChoices,
+  resetEventLinkWhenNotApplicable, sentenceOfRequest
 } from './describe-item-choices';
 
 export interface DescribeItemDialogData {
@@ -45,6 +45,8 @@ export class DescribeItemDialogComponent implements OnInit {
   readonly isGroupOfRecords = isGroupOfRecords;
   readonly isChainOfInstantiationUsed = isChainOfInstantiationUsed;
   readonly isEventAsked = isEventAsked;
+  readonly eventLinkPropertiesOf = eventLinkPropertiesOf;
+  readonly resetEventLinkWhenNotApplicable = resetEventLinkWhenNotApplicable;
   readonly typeLabelOfEntity = typeLabelOfEntity;
   readonly fileNameOf = fileNameOf;
   readonly parentPathOf = parentPathOf;
@@ -135,16 +137,13 @@ export class DescribeItemDialogComponent implements OnInit {
   }
 
   useEvent(candidate: DescriptionCandidate): void {
-    if (this.choices) this.choices.existingEvent = candidate.entity;
+    if (!this.choices) return;
+    this.choices.existingEvent = candidate.entity;
+    resetEventLinkWhenNotApplicable(this.choices);
   }
 
   openEntityEditor(entity: DescribedEntity): void {
     if (entity.iri) this.entityEditorDialogService.loadOntologyCatalogThenOpenEntityEditor(entity.iri).subscribe();
-  }
-
-  get eventLinkProperties(): typeof EVENT_LINK_PROPERTIES {
-    const isActivity = this.choices?.eventChoice === 'NEW' || !this.choices?.existingEvent || this.choices.existingEvent.typeIri === ACTIVITY_TYPE_IRI;
-    return EVENT_LINK_PROPERTIES.filter(linkProperty => isActivity || !linkProperty.isForActivitiesOnly);
   }
 
   /** The other dates of the file, to use instead. */
