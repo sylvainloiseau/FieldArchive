@@ -182,7 +182,7 @@ class FileAssociationServiceTest extends FilesTestBase {
     // ---- folders (§2.4) ----
 
     @Test
-    void aFolderIsAGroupOfRecords() {
+    void aFolderIsARecordResource() {
         importTurtle("ex:record a rico:Record ; rico:title \"R\" ; dcterms:relation ex:something . ex:part a rico:RecordPart ; rico:title \"P\" .");
         fileAssociationService.associate(folderRequest(FolderRole.RECORD_RESOURCE, "Sessions", created("All sessions")), false);
         fileAssociationService.associate(folderRequest(FolderRole.RECORD_RESOURCE, "Sessions/S3", existing("record")), false);

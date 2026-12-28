@@ -103,7 +103,7 @@ class AssociationPlannerTest extends FilesTestBase {
     // ---- folders ----
 
     @Test
-    void aFolderIsAGroupOfRecordsUnlessItHoldsNumberedPages() {
+    void aFolderIsARecordResourceUnlessItHoldsNumberedPages() {
         AssociationProposalDto session = proposalFor("Sessions/S3");
         assertEquals(FolderRole.RECORD_RESOURCE, session.request().folderRole());
         assertEquals("S3", session.request().recordResource().newEntity().name());

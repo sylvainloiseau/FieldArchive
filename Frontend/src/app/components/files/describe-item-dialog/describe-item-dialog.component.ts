@@ -13,8 +13,8 @@ import { fileNameOf, parentPathOf } from '../../../shared/utils/file-paths';
 import { LABEL_BY_DATE_ORIGIN, countText, sizeText, typeLabelOfEntity } from '../../../shared/utils/file-texts';
 import { DescriptionCandidateListComponent } from '../description-candidate-list/description-candidate-list.component';
 import {
-  DescribeItemChoices, RECORD_RESOURCE_TYPES, choicesOfProposal, eventLinkPropertiesOf, isChainOfInstantiationUsed, isEventAsked, isGroupOfRecords, missingChoiceOf, requestOfChoices,
-  resetEventLinkWhenNotApplicable, sentenceOfRequest
+  DescribeItemChoices, RECORD_RESOURCE_TYPES, choicesOfProposal, eventLinkPropertiesOf, isChainOfInstantiationUsed, isEventAsked, isFolderDescribedAsRecordResource, missingChoiceOf,
+  requestOfChoices, resetEventLinkWhenNotApplicable, sentenceOfRequest
 } from './describe-item-choices';
 
 export interface DescribeItemDialogData {
@@ -42,7 +42,7 @@ export class DescribeItemDialogComponent implements OnInit {
   readonly item = this.dialogData.item;
   readonly recordResourceTypes = RECORD_RESOURCE_TYPES;
   readonly labelByDateOrigin = LABEL_BY_DATE_ORIGIN;
-  readonly isGroupOfRecords = isGroupOfRecords;
+  readonly isFolderDescribedAsRecordResource = isFolderDescribedAsRecordResource;
   readonly isChainOfInstantiationUsed = isChainOfInstantiationUsed;
   readonly isEventAsked = isEventAsked;
   readonly eventLinkPropertiesOf = eventLinkPropertiesOf;

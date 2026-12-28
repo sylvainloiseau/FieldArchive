@@ -423,7 +423,7 @@ public class AssociationPlanner {
         planning.plans.add(plan);
     }
 
-    private void addPlanOfGroupOfRecords(Planning planning, String folderPath) {
+    private void addPlanOfFolderAsRecordResource(Planning planning, String folderPath) {
         ScannedItem folder = planning.itemAt(folderPath);
         String folderName = folderPath.isEmpty() ? planning.definedFolder.name() : folder.name();
         AssociationPlan plan = planOf(planning, List.of(folderPath));
@@ -478,7 +478,7 @@ public class AssociationPlanner {
                         planning.isAssociated(file.relativePath()) ? "already has an instantiation" : planning.transcriptions.containsKey(file.relativePath()) ? "is a transcription" : null)).toList();
                 addPlanOfFolderAsOneInstantiation(planning, firstItem.relativePath(),
                         filesOfFolder.stream().filter(file -> file.reasonLeftOut() == null).map(ProposedFolderFileDto::relativePath).collect(Collectors.toSet()));
-            } else addPlanOfGroupOfRecords(planning, firstItem.relativePath());
+            } else addPlanOfFolderAsRecordResource(planning, firstItem.relativePath());
         } else {
             addPlansOfFiles(planning, normalizedPaths, true);
             RecognizedTranscription transcription = isOneInstantiation ? null : planning.transcriptions.get(firstItem.relativePath());

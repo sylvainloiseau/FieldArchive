@@ -18,7 +18,7 @@ export interface FolderScan {
 export type FolderItemKind = 'FILE' | 'FOLDER';
 export type AssociationState = 'NOT_ASSOCIATED' | 'ASSOCIATED' | 'MISSING';
 export type FolderItemView = 'TREE' | 'LIST';
-/** What a folder is: a group of records (RecordSet, Record or RecordPart), or one instantiation made of all its files. */
+/** What a folder is: a RecordResource (Record, RecordSet or RecordPart), or one instantiation made of all its files. */
 export type FolderRole = 'RECORD_RESOURCE' | 'INSTANTIATION';
 export type FileIntegrity = 'NOT_CHECKED' | 'UNCHANGED' | 'ALTERED';
 /** The three levels of the description chain. */

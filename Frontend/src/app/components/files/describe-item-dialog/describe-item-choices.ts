@@ -89,13 +89,13 @@ export function choicesOfProposal(proposal: AssociationProposal): DescribeItemCh
   };
 }
 
-export function isGroupOfRecords(choices: DescribeItemChoices): boolean {
+export function isFolderDescribedAsRecordResource(choices: DescribeItemChoices): boolean {
   return choices.folderRole === 'RECORD_RESOURCE';
 }
 
 /** The Record and the event of an existing Instantiation are shown, not asked. */
 export function isChainOfInstantiationUsed(choices: DescribeItemChoices): boolean {
-  return !isGroupOfRecords(choices) && choices.instantiationChoice === 'EXISTING';
+  return !isFolderDescribedAsRecordResource(choices) && choices.instantiationChoice === 'EXISTING';
 }
 
 /** The event is not asked without a record resource, nor when the existing one has an event already. */
@@ -118,11 +118,11 @@ export function resetEventLinkWhenNotApplicable(choices: DescribeItemChoices): v
 
 /** What is left to choose or to type before the request can be sent; null when nothing. */
 export function missingChoiceOf(choices: DescribeItemChoices): string | null {
-  if (!isGroupOfRecords(choices)) {
+  if (!isFolderDescribedAsRecordResource(choices)) {
     if (choices.instantiationChoice === 'EXISTING') return choices.existingInstantiation ? null : 'Choose an instantiation.';
     if (!choices.instantiationName.trim()) return 'Give a name to the instantiation.';
   }
-  if (choices.recordResourceChoice === 'NONE' && isGroupOfRecords(choices)) return 'Choose what the folder is.';
+  if (choices.recordResourceChoice === 'NONE' && isFolderDescribedAsRecordResource(choices)) return 'Choose what the folder is.';
   if (choices.recordResourceChoice === 'EXISTING' && !choices.existingRecordResource) return 'Choose a record.';
   if (choices.recordResourceChoice === 'NEW' && !choices.recordResourceName.trim()) return 'Give a name to the record.';
   if (isEventAsked(choices)) {
@@ -138,7 +138,7 @@ export function requestOfChoices(proposedRequest: FileAssociationRequest, choice
   const newEntityChoice = (typeIri: string | null, name: string, date: string | null = null): EntityChoice =>
     ({ existingIri: null, newEntity: { typeIri, name: name.trim(), date: date || null, activityTypeIri: null } });
 
-  const instantiation = isGroupOfRecords(choices) ? null
+  const instantiation = isFolderDescribedAsRecordResource(choices) ? null
     : isChainUsed ? existingEntityChoice(choices.existingInstantiation!.entity.iri!) : newEntityChoice(null, choices.instantiationName);
   const recordResource = isChainUsed || choices.recordResourceChoice === 'NONE' ? null
     : choices.recordResourceChoice === 'EXISTING' ? existingEntityChoice(choices.existingRecordResource!.iri!) : newEntityChoice(choices.recordResourceTypeIri, choices.recordResourceName);

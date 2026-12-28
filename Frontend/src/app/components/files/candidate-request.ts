@@ -41,14 +41,14 @@ export function requestOfCandidate(proposal: AssociationProposal, candidate: Des
 
 /** The button of a candidate says what is created below it. */
 export function actionLabelOfCandidate(candidate: DescriptionCandidate, folderRole: FolderRole | null): string {
-  const isGroupOfRecords = folderRole === 'RECORD_RESOURCE';
+  const isFolderDescribedAsRecordResource = folderRole === 'RECORD_RESOURCE';
   switch (candidate.entity.level) {
     case 'INSTANTIATION':
       return folderRole === null ? 'Add to this instantiation' : 'Associate with all its files';
     case 'RECORD_RESOURCE':
       if (isRecordOfTranscribedRecording(candidate)) return 'Create its transcription record';
-      return isGroupOfRecords ? 'Associate' : 'Create its instantiation';
+      return isFolderDescribedAsRecordResource ? 'Associate' : 'Create its instantiation';
     case 'EVENT':
-      return isGroupOfRecords ? 'Create record set' : 'Create record + instantiation';
+      return isFolderDescribedAsRecordResource ? 'Create record set' : 'Create record + instantiation';
   }
 }

@@ -97,7 +97,7 @@ public final class FileAssociationDtos {
      * @param relativePaths                several files are Files of the same Instantiation; a folder is a single path
      * @param folderRole                   null for files
      * @param excludedRelativePaths        a folder that is one instantiation: its files left out
-     * @param instantiation                required but for a group of records
+     * @param instantiation                required, except for a folder described as a RecordResource (Record, RecordSet or RecordPart)
      * @param recordResource               null: none, or those that the existing Instantiation has already
      * @param includedInRecordSetIri       the record set (or the Record, for a RecordPart) that contains the record resource
      * @param eventLinkPropertyIri         null: {@code rico:documents} for an Activity, else {@code rico:resultsOrResultedFrom}

@@ -266,7 +266,7 @@ final class FileAssociationWriter {
         String relativePath = RelativePath.normalize(plan.relativePaths.get(0));
         for (FolderAssociation folderAssociation : associationIndex.folderAssociationsAt(plan.definedFolderIri, relativePath)) {
             if (folderAssociation.dataSourceKind() == DataSourceKind.INTERNAL && folderAssociation.folderRole() != plan.folderRole) {
-                throw new ConflictException("This folder is already " + (folderAssociation.folderRole() == FolderRole.INSTANTIATION ? "one instantiation" : "a group of records")
+                throw new ConflictException("This folder is already " + (folderAssociation.folderRole() == FolderRole.INSTANTIATION ? "one instantiation" : "a RecordResource (Record, RecordSet or RecordPart)")
                         + ", \"" + nameOf(folderAssociation.entity()) + "\": remove this association first.");
             }
         }

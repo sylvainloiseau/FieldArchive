@@ -89,7 +89,7 @@ describe('choices of the describe dialog', () => {
     expect(choices.eventLinkPropertyIri).toBe(RICO + 'hasOrHadSubject');
   });
 
-  it('has neither instantiation nor file list for a group of records', () => {
+  it('has neither instantiation nor file list for a folder described as a RecordResource', () => {
     const requestOfFolder: FileAssociationRequest = { ...requestOfRecording, relativePaths: ['S3'], folderRole: 'RECORD_RESOURCE', instantiation: null };
     const choices = choicesOfProposal(proposalOf(requestOfFolder));
     expect(requestOfChoices(requestOfFolder, choices).instantiation).toBeNull();
