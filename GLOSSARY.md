@@ -560,8 +560,8 @@ How files and folders of the computer are associated with the entities that desc
 ### Associations
 
 - **File association** — the link between a file or a folder and the entity that describes it.
-- **Folder role** (code: `FolderRole`) — what an associated folder is: a **group of records** (a RecordSet, a Record or a
-  RecordPart, without Instantiation), or **one instantiation** made of all its files (the scans of a notebook, the card of a
+- **Folder role** (code: `FolderRole`) — what an associated folder is: a **RecordResource (Record, RecordSet or RecordPart)**,
+  without Instantiation, or **one instantiation** made of all its files (the scans of a notebook, the card of a
   camera: each file is also included as a File). Both are linked to the *storage location* of the folder with
   `dcterms:relation`: the type of the entity gives the role. `premis:storedAt` links a File, never a folder.
 - **Association state** (code: `AssociationState`) — *not associated*, *associated* or *missing*.

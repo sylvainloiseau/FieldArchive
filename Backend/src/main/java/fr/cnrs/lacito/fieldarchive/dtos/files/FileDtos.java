@@ -114,7 +114,7 @@ public final class FileDtos {
 
     public enum FolderItemView { TREE, LIST }
 
-    /** What a folder is: a group of records (RecordSet, Record or RecordPart), or one instantiation made of all its files. */
+    /** What a folder is: a RecordResource (Record, RecordSet or RecordPart), or one instantiation made of all its files. */
     public enum FolderRole { RECORD_RESOURCE, INSTANTIATION }
 
     public enum FileIntegrity { NOT_CHECKED, UNCHANGED, ALTERED }
@@ -131,7 +131,7 @@ public final class FileDtos {
      * @param folderRole            folders only
      * @param fileIri               files only: the premis:File
      * @param fileRank              files only: the rank of the file among those of its instantiation, from 1
-     * @param fileCount             the files of the instantiation (0 for a group of records)
+     * @param fileCount             the files of the instantiation (0 for a folder described as a RecordResource)
      * @param missingFileCount      how many of them are not on the disk (counted among the folders available)
      * @param notIncludedFileCount  a folder that is one instantiation: the files of the folder that it does not include
      */

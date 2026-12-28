@@ -1,7 +1,7 @@
 import { AssociationProposal, DescriptionCandidate, FileAssociationRequest } from '../../../models/file-association.model';
 import { DescribedEntity } from '../../../models/folder-item.model';
 import { requestOfCandidate } from '../candidate-request';
-import { choicesOfProposal, isEventAsked, missingChoiceOf, requestOfChoices, sentenceOfRequest } from './describe-item-choices';
+import { choicesOfProposal, eventLinkPropertiesOf, isEventAsked, missingChoiceOf, requestOfChoices, resetEventLinkWhenNotApplicable, sentenceOfRequest } from './describe-item-choices';
 
 const RICO = 'https://www.ica.org/standards/RiC/ontology#';
 const entity = (iri: string, name: string, level: DescribedEntity['level'], typeName: string): DescribedEntity =>
@@ -59,7 +59,37 @@ describe('choices of the describe dialog', () => {
     expect(request.includedInRecordSetIri).toBeNull();
   });
 
-  it('has neither instantiation nor file list for a group of records', () => {
+  it('gives the default link first: "documents" for an activity, "results or resulted from" for another event', () => {
+    const choices = choicesOfProposal(proposalOf(requestOfRecording));
+    const defaultLinkLabel = () => eventLinkPropertiesOf(choices)[0].label;
+    expect(defaultLinkLabel()).toBe('documents');
+    choices.eventChoice = 'EXISTING'; // none chosen yet
+    expect(defaultLinkLabel()).toBe('documents');
+    choices.existingEvent = activity;
+    expect(defaultLinkLabel()).toBe('documents');
+    choices.existingEvent = entity('urn:event', 'Festival', 'EVENT', 'Event');
+    expect(defaultLinkLabel()).toBe('results or resulted from');
+    expect(eventLinkPropertiesOf(choices).map(linkProperty => linkProperty.label)).not.toContain('documents');
+    choices.eventChoice = 'NEW'; // the event chosen before is kept, not used
+    expect(defaultLinkLabel()).toBe('documents');
+  });
+
+  it('goes back to the default link when the chosen property does not apply to the event', () => {
+    const choices = choicesOfProposal(proposalOf(requestOfRecording));
+    choices.eventChoice = 'EXISTING';
+    choices.eventLinkPropertyIri = RICO + 'documents';
+    choices.existingEvent = activity;
+    resetEventLinkWhenNotApplicable(choices);
+    expect(choices.eventLinkPropertyIri).toBe(RICO + 'documents');
+    choices.existingEvent = entity('urn:event', 'Festival', 'EVENT', 'Event');
+    resetEventLinkWhenNotApplicable(choices);
+    expect(choices.eventLinkPropertyIri).toBeNull();
+    choices.eventLinkPropertyIri = RICO + 'hasOrHadSubject'; // applies to any event
+    resetEventLinkWhenNotApplicable(choices);
+    expect(choices.eventLinkPropertyIri).toBe(RICO + 'hasOrHadSubject');
+  });
+
+  it('has neither instantiation nor file list for a folder described as a RecordResource', () => {
     const requestOfFolder: FileAssociationRequest = { ...requestOfRecording, relativePaths: ['S3'], folderRole: 'RECORD_RESOURCE', instantiation: null };
     const choices = choicesOfProposal(proposalOf(requestOfFolder));
     expect(requestOfChoices(requestOfFolder, choices).instantiation).toBeNull();

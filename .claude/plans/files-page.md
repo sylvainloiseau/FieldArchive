@@ -3,7 +3,7 @@
 A new page, **Files**, placed after *SPARQL* in the header. It lists the files and folders of one or
 several directories of the user's computer (the *defined folders*) and associates each of them with the
 entity that describes it. One or more files make a `rico:Instantiation`, itself linked to its Record or RecordPart.
-A folder or subfolder is either a group of records (`rico:RecordSet`, `rico:Record` or `rico:RecordPart`) or one
+A folder or subfolder is either a RecordResource (`rico:Record`, `rico:RecordSet` or `rico:RecordPart`) or one
 Instantiation made of all its files. When these entities do not exist, the page creates them, with their Event if it
 is missing too.
 
@@ -254,11 +254,12 @@ Any folder can be associated, at any depth, including the defined folder itself.
 gives a folder **one role only**; if an external source gives it the other one, both are shown.
 
 **The entity is always linked to the storage location of the folder with `dcterms:relation`**, and its type says what the
-folder is: an Instantiation (or a `premis:Representation`) made of all its files, otherwise a group of records.
+folder is: an Instantiation (or a `premis:Representation`) made of all its files, otherwise a RecordResource
+(Record, RecordSet or RecordPart).
 `premis:storedAt` would be more precise for an Instantiation, but does not apply to a record resource: the same fact would
 then be written with two properties. It is kept for the Files.
 
-**a) A group of records: RecordSet (the default), Record or RecordPart.** The folder is not an Instantiation. The link to
+**a) A RecordResource: RecordSet (the default), Record or RecordPart.** The folder is not an Instantiation. The link to
 its location is enough to remember that the folder `S3` is "Session 3":
 
 ```turtle
@@ -358,7 +359,7 @@ ex:fixity1 a premis:Fixity , <http://id.loc.gov/vocabulary/preservation/cryptogr
 |---|---|---|
 | One or more files | Instantiation `relSubType:inc` File | Instantiation → Record (default) or RecordPart: `rico:isOrWasDigitalInstantiationOf` |
 | Folder, one instantiation | Instantiation `dcterms:relation` location of the folder, and `relSubType:inc` each File | the same |
-| Folder, group of records | RecordSet, Record or RecordPart `dcterms:relation` location | |
+| Folder, RecordResource | RecordSet, Record or RecordPart `dcterms:relation` location | |
 | | | RecordPart → Record: `rico:isOrWasConstituentOf` |
 | | | Record → RecordSet of a parent folder (optional): `rico:isOrWasIncludedIn` |
 | | | Record or RecordSet → Activity: `rico:documents` |
@@ -476,8 +477,8 @@ missing below it:
 | Candidate | Button | Written |
 |---|---|---|
 | Instantiation | *for a file:* Add to this instantiation. *For a folder:* Associate with all its files | the association; for a folder, the link to the folder and to each file |
-| Record, RecordSet, RecordPart | *for a file:* Create an instantiation. *For a folder that is a group of records:* Associate | Instantiation + association; for a group of records, the link alone |
-| Event | *for a file:* Create record and instantiation. *For a folder that is a group of records:* Create record set | Record + Instantiation + association; for a group of records, RecordSet + link |
+| Record, RecordSet, RecordPart | *for a file:* Create an instantiation. *For a folder that is a RecordResource:* Associate | Instantiation + association; for a RecordResource, the link alone |
+| Event | *for a file:* Create record and instantiation. *For a folder that is a RecordResource:* Create record set | Record + Instantiation + association; for a RecordResource, RecordSet + link |
 
 A folder that §3.4 takes for one instantiation (page scans, card of a camera) gets the buttons of a file.
 
@@ -537,13 +538,13 @@ dialog, already filled in, where every line can be changed:
 **For a folder**, the dialog first asks what the folder is:
 
 ```
- This folder is  ● a group of records    [ Record set ▾ ]        (Record set, Record, Record part)
-                 ○ one instantiation made of all its files       (scans of a notebook, card of a camera…)
+ This folder is  ● a RecordResource (Record, RecordSet or RecordPart)    [ Record set ▾ ]
+                 ○ one instantiation made of all its files               (scans of a notebook, card of a camera…)
 ```
 
 The first choice hides the Instantiation line. The second keeps it, and its *includes* line becomes the list of the
-files of the folder, "48 files · 1.2 GB", which can be opened to leave some out (§2.4). The default is a group of
-records, unless the folder holds only images with consecutive numbers or has the structure of a camera card.
+files of the folder, "48 files · 1.2 GB", which can be opened to leave some out (§2.4). The default is a
+RecordResource, unless the folder holds only images with consecutive numbers or has the structure of a camera card.
 
 **Names.** `{fileName}` and `{baseName}` are those of the file. For several files of one instantiation, they are what
 their names have in common (`S3_001.mp4`, `S3_002.mp4` → `S3`); for a folder, the name of the folder.
@@ -1053,7 +1054,7 @@ permission).
     File or of a folder;
   - **Relative path**: the path of a file or folder from its defined folder;
   - **Actual path**: the path of the defined folder + `/` + the relative path. Never written in the data.
-- Then: folder role (group of records or one instantiation), split recording, borrowed property, folder to locate,
+- Then: folder role (RecordResource or one instantiation), split recording, borrowed property, folder to locate,
   unavailable folder, folder item, media kind, sidecar file, folder scan and snapshot, file
   association, association state, missing file, altered file, relinking, description chain, description candidate and
   its reasons, sure suggestion, estimated file date, date inside the file, technical properties, checksum, name

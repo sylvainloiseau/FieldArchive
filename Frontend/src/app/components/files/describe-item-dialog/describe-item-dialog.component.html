@@ -9,11 +9,11 @@
       <fieldset class="rounded-xl border border-gray-200 p-3 space-y-1.5">
         <legend class="section-label px-1">This folder is</legend>
         <label class="flex items-center gap-2 cursor-pointer">
-          <input type="radio" name="folder-role" [checked]="isGroupOfRecords(choices)" (change)="useFolderRole('RECORD_RESOURCE')">
-          <span>a group of records</span>
+          <input type="radio" name="folder-role" [checked]="isFolderDescribedAsRecordResource(choices)" (change)="useFolderRole('RECORD_RESOURCE')">
+          <span>a RecordResource (Record, RecordSet or RecordPart)</span>
         </label>
         <label class="flex items-center gap-2 cursor-pointer">
-          <input type="radio" name="folder-role" [checked]="!isGroupOfRecords(choices)" (change)="useFolderRole('INSTANTIATION')">
+          <input type="radio" name="folder-role" [checked]="!isFolderDescribedAsRecordResource(choices)" (change)="useFolderRole('INSTANTIATION')">
           <span>one instantiation made of all its files <span class="text-gray-500">(scans of a notebook, card of a camera…)</span></span>
         </label>
         @if (proposal?.isOneInstantiationLikely) { <p class="text-xs text-emerald-700">Its content looks like one instantiation.</p> }
@@ -21,7 +21,7 @@
     }
 
     <!-- Instantiation -->
-    @if (!isGroupOfRecords(choices)) {
+    @if (!isFolderDescribedAsRecordResource(choices)) {
       <section class="rounded-xl border border-gray-200 p-3 space-y-2">
         <div class="flex flex-wrap items-center gap-3">
           <h3 class="font-semibold w-28">● Instantiation</h3>
@@ -92,10 +92,10 @@
     @if (!isChainOfInstantiationUsed(choices)) {
       <section class="rounded-xl border border-gray-200 p-3 space-y-2">
         <div class="flex flex-wrap items-center gap-3">
-          <h3 class="font-semibold w-28">▤ {{ isGroupOfRecords(choices) ? 'Records' : 'Record' }}</h3>
+          <h3 class="font-semibold min-w-28 whitespace-nowrap">▤ {{ isFolderDescribedAsRecordResource(choices) ? 'RecordResource' : 'Record' }}</h3>
           <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="NEW" [(ngModel)]="choices.recordResourceChoice"> New</label>
           <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="EXISTING" [(ngModel)]="choices.recordResourceChoice"> Existing</label>
-          @if (!isGroupOfRecords(choices)) { <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="NONE" [(ngModel)]="choices.recordResourceChoice"> None</label> }
+          @if (!isFolderDescribedAsRecordResource(choices)) { <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="NONE" [(ngModel)]="choices.recordResourceChoice"> None</label> }
         </div>
         @if (choices.recordResourceChoice === 'NEW') {
           <div class="flex flex-wrap items-center gap-2 pl-4 border-l-2 border-gray-100">
@@ -134,13 +134,13 @@
         <section class="rounded-xl border border-gray-200 p-3 space-y-2">
           <div class="flex flex-wrap items-center gap-3">
             <h3 class="font-semibold w-28">◷ Activity</h3>
-            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NEW" [(ngModel)]="choices.eventChoice"> New</label>
-            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="EXISTING" [(ngModel)]="choices.eventChoice"> Existing</label>
-            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NONE" [(ngModel)]="choices.eventChoice"> None</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NEW" [(ngModel)]="choices.eventChoice" (ngModelChange)="resetEventLinkWhenNotApplicable(choices)"> New</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="EXISTING" [(ngModel)]="choices.eventChoice" (ngModelChange)="resetEventLinkWhenNotApplicable(choices)"> Existing</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NONE" [(ngModel)]="choices.eventChoice" (ngModelChange)="resetEventLinkWhenNotApplicable(choices)"> None</label>
             @if (choices.eventChoice !== 'NONE') {
               <select [(ngModel)]="choices.eventLinkPropertyIri" aria-label="Link from the record to the event" class="ml-auto px-2 py-1 border rounded border-gray-200 bg-white">
-                <option [ngValue]="null">default link</option>
-                @for (linkProperty of eventLinkProperties; track linkProperty.propertyIri) { <option [ngValue]="linkProperty.propertyIri">{{ linkProperty.label }}</option> }
+                <option [ngValue]="null">default link ({{ eventLinkPropertiesOf(choices)[0].label }})</option>
+                @for (linkProperty of eventLinkPropertiesOf(choices); track linkProperty.propertyIri) { <option [ngValue]="linkProperty.propertyIri">{{ linkProperty.label }}</option> }
               </select>
             }
           </div>

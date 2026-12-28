@@ -195,7 +195,7 @@ A folder marked ⚠ is not available: its disk is not connected, or it was named
 
 An instantiation can have several files: a recording that a camera cut in several parts, the pages of a notebook. When you add a file to an instantiation that has one, the page asks whether it is another part of it, or another version of the same record.
 
-**Folders** can be described too. A folder is either *a group of records* (a record set, a record or a part of a record), or *one instantiation made of all its files* (scans of a notebook, card of a camera): each of its files is then also linked to this instantiation. In both cases, the entity is linked to the folder with the Dublin Core property `dcterms:relation`: its type (instantiation or not) says what the folder is.
+**Folders** can be described too. A folder is either *a RecordResource (Record, RecordSet or RecordPart)*, or *one instantiation made of all its files* (scans of a notebook, card of a camera): each of its files is then also linked to this instantiation. In both cases, the entity is linked to the folder with the Dublin Core property `dcterms:relation`: its type (instantiation or not) says what the folder is.
 
 **Several files at once**: tick them and press *Describe together…* to say what they share (instantiation, record, activity). The result is shown before anything is written.
 
