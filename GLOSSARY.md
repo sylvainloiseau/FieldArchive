@@ -12,6 +12,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - [Ontology parameters](#ontology-parameters)
 - [Entities and editing](#entities-and-editing)
 - [Data matching](#data-matching)
+- [Files](#files)
 - [Questions in natural language](#questions-in-natural-language)
 - [Pages](#pages)
 - [Dialogs](#dialogs)
@@ -75,7 +76,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   itself: its name (`rdfs:label`), description, creation and modification dates and *project
   prefix*. Graph IRI: `http://cnrs.lacito/app#/projects#<name>/metadata`. The modification date
   is that of the last change of the project's data or of its name or description; opening the
-  project does not change it.
+  project does not change it. It also holds what must not be in the data: the absolute path (`rdf:value`) and the
+  settings of the *defined folders*, and the *files settings*. It is part of the *backup*, not of the *internal export*.
 - **Metadata graph** — the named graph that describes the content of the project: the
   descriptor of each *data source* (short name, graph, kind, editability, path, *importer*,
   *importer options*, *base IRI*, last synchronisation, *last import*) and the declared
@@ -276,6 +278,15 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **hiddenPropertyLocalNames** (formerly *removeProperty*) — the properties (by local name) never offered in the
   *PropertySelectorDialog*, typically inverse properties that duplicate another one (e.g.
   `rico:isCreatorOf`, inverse of `rico:hasCreator`).
+- **Borrowed properties** (`borrowedProperties` of `configuration.json`; code: `borrowedPropertyIris`) — properties of another
+  vocabulary used with an ontology, which no loaded ontology defines: they are described in the configuration (label,
+  inverse label, domains, range, read-only) and shown in the *ontology tab* of the ontology that borrows them. Two
+  settings depend on the type of the entity: `isReadOnly` (the value cannot be changed on an entity of the domains, since
+  only the *Files page* writes it there) and `isShownForDomainsOnly` (for a property that has other uses: on an entity of
+  no such type, it is in the *Unknown ontologies tab*). With PREMIS:
+  - *includes* (`relSubType:inc`): in the PREMIS tab on any entity; read-only on a `premis:Representation`;
+  - `rdf:value`: in the PREMIS tab, read-only, on a `premis:StorageLocation` (a path) or a `premis:Fixity` (a checksum)
+    only; in the *Unknown ontologies tab* on any other entity.
 - **datatypeHints** (code: `datatypeChoiceByPropertyLocalName`) — per property (by local name), the
   *datatype choice* offered first for its new values when its range leaves the datatype free (`rdfs:Literal`):
   the RiC-O date properties (`birthDate`, `beginningDate`, `date`…) get *Date*, `normalizedDateValue` gets
@@ -298,11 +309,12 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   sources at once; the editor shows them merged.
 - **Type** — a class given to an entity with `rdf:type`. An entity may have several types,
   at most one per ontology. *Not typed* entities have none.
-- **Name** — the label of an entity, read from `rico:name`, `rdfs:label`, `dcterms:title` or
+- **Name** — the label of an entity, read from `rico:name`, `rico:title`, `rdfs:label`, `dcterms:title` or
   `foaf:name`, in that order (code: `NAME_PREDICATES`); shown in the editor header and the entity
   choices.
 - **Display name** (code: `displayNameOf`) — the *name*, else for a *relation entity* the names of the entities
-  it links ("Session 3 → Abigael Kelele", "Cleo — Hugo"), else any literal that is not a date, else the IRI: what
+  it links ("Session 3 → Abigael Kelele", "Cleo — Hugo"), else for a *File* its original name and for a *storage
+  location* its *relative path*, else any literal that is not a date, else the IRI: what
   lists show.
 - **Internal / external value** — a value stored in the internal data source (editable) or
   in an external one (read-only, with the *source badge* of its source).
@@ -429,7 +441,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   ontology graphs.
 - **Unknown ontologies tab** (code: `UNKNOWN_ONTOLOGIES_TAB_KEY`; plan: `.claude/plans/incoming-statements-section.md`)
   — the last tab of the entity editor, present when the displayed entity has outgoing or incoming statements whose
-  predicate belongs to no *DefinedOntology* (`rdfs:label`, a *UsedOnlyOntology*…). Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
+  predicate belongs to no *DefinedOntology* (`rdfs:label`, a *UsedOnlyOntology*…) and is not a *borrowed property* of one
+  for this entity. Its card lists the outgoing ones, labelled by CURIE, whose internal values can only be
   deleted (×); its *incoming statements section* lists the incoming ones.
 - **Ontology catalog** (code) — the description of the DefinedOntologies sent by the backend
   (`GET /ontologies/catalog`, one `OntologyCatalogEntryDto` per namespace): parameters, types,
@@ -510,6 +523,88 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Display name of an entity node** (code: `displayNameOfEntityNode`) — the name recorded in a link
   for an entity node, else its IRI.
 
+## Files
+
+How files and folders of the computer are associated with the entities that describe them (design:
+`.claude/plans/files-page.md`; packages `services/files/` and `components/files/`).
+
+### Files and paths
+
+- **File** (`premis:File`) — the entity of one file of the disk, with its *technical properties*. An Instantiation
+  *includes* (`relSubType:inc`) one or more Files, and is never a File itself; it is also a `premis:Representation`.
+- **Defined folder** (code: `DefinedFolderDto`, `DefinedFolderService`) — a folder of the computer that the user chose for the
+  project: a `premis:StorageLocation` named in the data, the root of the *relative paths*. Its name is in the data, its
+  absolute path and its settings (*filters*) are in the *project property graph*. An external data source may name one too.
+- **Storage location** — a `premis:StorageLocation` that is part of a *defined folder* (`dcterms:isPartOf`) and holds the
+  *relative path* (`rdf:value`) of a File or of a folder.
+- **Relative path** (code: `RelativePath`) — the path of a file or folder from its defined folder, with `/` and in Unicode
+  form NFC. "" is the defined folder itself.
+- **Actual path** — the path of the *defined folder* + `/` + the *relative path*. Computed, never written in the data: it can
+  reveal a user name and changes with the computer.
+- **Folder to locate** (code: `FolderAvailability.NOT_LOCATED`) — a defined folder named in the data without path on this
+  computer: after an import, after its deletion, or in a project received from someone else.
+- **Unavailable folder** (code: `NOT_FOUND`, `NOT_READABLE`) — a defined folder whose path does not answer (a disk that is not
+  connected, a refused permission). Shown with ⚠; no file is said to be missing meanwhile.
+- **Filters of a defined folder** (code: `DefinedFolderSettingsDto`, `FolderItemFilter`, `FilePatternMatcher`) — subfolders, media
+  kinds, patterns included and left out (read as in `.gitignore`), hidden and *sidecar files*, order of the six-digit dates.
+- **Media kind** (code: `MediaKind`) — what a file holds, from its extension: audio, video, image, document, annotation
+  (the files of linguistic tools), other.
+- **Sidecar file** — a metadata file that lameta writes next to the files it describes (`.meta`, `.session`, `.person`,
+  `.sprj`); left out by default.
+- **Folder scan** (code: `FolderScanService`, `FolderScanner`) — the reading of a defined folder, in the background. Its result,
+  the **snapshot** (`FolderSnapshot`), is kept in memory until the next scan.
+- **Folder item** (code: `FolderItemDto`) — a file or a folder as the *Files page* lists it: the disk and its associations.
+- **Files settings** (code: `FilesSettingsDto`, `FilesSettingsStore`) — what holds for the whole project: the *name templates*,
+  the *technical properties* to write, the extensions and words of *transcription files*.
+
+### Associations
+
+- **File association** — the link between a file or a folder and the entity that describes it.
+- **Folder role** (code: `FolderRole`) — what an associated folder is: a **group of records** (a RecordSet, a Record or a
+  RecordPart, without Instantiation), or **one instantiation** made of all its files (the scans of a notebook, the card of a
+  camera: each file is also included as a File). Both are linked to the *storage location* of the folder with
+  `dcterms:relation`: the type of the entity gives the role. `premis:storedAt` links a File, never a folder.
+- **Association state** (code: `AssociationState`) — *not associated*, *associated* or *missing*.
+- **Missing file** — an associated file that is no longer in its available defined folder; **relinking** (`relink`) gives it,
+  or its whole folder, a new relative path.
+- **Altered file** (code: `FileIntegrity.ALTERED`) — a file whose size or *checksum* is no longer the recorded one. Sizes are
+  compared when the files are listed; **Verify the files** (`FileVerificationService`) reads the files again.
+- **Description chain** (code: `DescriptionLevel`) — Instantiation → record resource → event: a file is described by an
+  Instantiation, itself of a Record, itself linked to the Activity that it documents.
+- **Create all** — the creation of the whole chain with the *name templates* and the *estimated file date*, in one click and
+  one change. The **proposal** (`AssociationProposalDto`, `AssociationPlanner`) is that request before it is sent; the
+  *Describe* dialog opens on it.
+- **Name template** (code: `NameTemplatesDto`) — the name of a created entity: `{fileName}`, `{baseName}` and `{date}` are
+  replaced.
+- **Split recording** (code: `SplitRecordingDetector`) — one recording that a device cut in several files, usually at 4 GB:
+  same folder, same name but for consecutive numbers, sizes at the limit. They are the Files of one Instantiation.
+- **Association change** (code: `FileAssociationService`, `changeId`) — one transaction of the Files page. The last ones can be
+  undone until the project is closed; an undo is refused when an entity it created was edited since.
+- **Entity without file** (code: `EntityWithoutFileService`) — a digital Instantiation that includes no File and is linked to no
+  folder.
+- **File report** (code: `FileReportService`) — the CSV file with one line per file, its state and its description chain, without
+  any absolute path.
+
+### Suggestions
+
+- **Description candidate** (code: `DescriptionCandidateDto`, `DescriptionCandidateService`) — an Instantiation, a record resource
+  or an event proposed for an item, with its **reasons** (`CandidateReason`: same path, same base name, same folder, close
+  date…). Its button creates what is missing below it. A text or dates turn the suggestions into a search.
+- **Sure suggestion** (code: `SureSuggestionService`) — a suggestion without ambiguity (same path, same location, split recording,
+  transcription). They are listed together, ticked, and accepted in one change; never applied by themselves.
+- **Estimated file date** (code: `FileDateEstimator`) — the date of the recording that a file holds: from its name, from the
+  **date inside the file** (photo, video and audio metadata, `EmbeddedMetadataReader`), from the name of its folder, else the
+  older of its creation and modification dates.
+- **Technical properties** (code: `TechnicalPropertyKind`, `FileTechnicalPropertiesWriter`) — what the application writes about
+  a File: original name, size, format, **checksum** (SHA-256, off by default since it reads the whole file), and on the
+  Instantiation the recording date and the representation type.
+- **Transcription file** (code: `TranscriptionFileRecognizer`) — a file recognised as the transcription of a recording, by its
+  extension, its content or its name. It gets a Record of its own, with the documentary form type "Transcription" and a
+  genetic link to the Record of the recording.
+- **Companion file** — a preference, template or backup file of a transcription tool (`.pfsx`, `.etf`, `.eaf.001`): never proposed.
+- **Recording named in a file** (code: `RecordingReferenceReader`, `RecordingFinder`) — the media file that a transcription names;
+  the most reliable clue of which recording it transcribes, before the same base name and the only recording of the folder.
+
 ## Questions in natural language
 
 - **Question** — a request in plain language typed in the header field (or the question
@@ -579,11 +674,18 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **Matching settings page** (`matching-settings-page`, group editor: `type-group-editor`) — edits the *matching configuration*: type groups, concepts,
   coverage of the predicates in the data, a preview of the results, a JSON view, import and
   export.
-- **File viewer** (`/files`, also a dialog) — previews a local image, video, audio file or
-  PDF; choosing a file only works in the desktop application.
+- **Files page** (`files-page`, `/files`; list: `folder-item-list`, panel: `folder-item-panel`, reverse view:
+  `entity-without-file-list`) — the *folder items* of a *defined folder* as a tree or a list, in tabs by *association
+  state* with their counts, the *entities without file*, and on the right the panel of the focused item: preview, dates,
+  *description chain*, *description candidates*. What it shows is kept in its URL (`files-page-state.ts`).
+- **Files settings page** (`files-settings-page`, `/files/settings`; form: `defined-folder-editor`, preview:
+  `folder-filter-preview`, project: `project-files-settings-editor`) — adds, locates, renames, filters and deletes the
+  *defined folders*, and edits the *files settings* of the whole project.
+- **Files block** (`entity-files-block`) — under the types of the *entity editor*: the folder and the *Files* of an
+  Instantiation, the folder and the first files of a record resource, or the File itself, with a preview.
 - **Electron bridge** (code: `window.electronAPI`, `src/types/electron.d.ts`,
   `electron/electron-preload.js`) — the functions the desktop shell gives to the pages: file and
-  directory choosers, the save dialog, showing a directory in the file manager, the path of a dropped
+  directory choosers, the save dialog, showing a directory or an item in the file manager, the path of a dropped
   file. Absent in a plain browser, where these features are disabled.
 - **Saved file type** (code: `SavedFileType`) — the label and extensions given to the save dialog, so
   that an export keeps its extension.
@@ -620,6 +722,14 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   keys, question, *proposal*, *clarifications*, run or apply, history.
 - **Matching dialogs** — compare two entities side by side, make a *manual* link, show the
   *clusters*, and confirm a link change that has side effects on other links.
+- **File dialogs** — *Describe* (`describe-item-dialog`: the *description chain* of one item, every line filled in and
+  changeable), *Describe together* (`describe-items-dialog`: how several files share instantiations, records and events,
+  with the resulting tree), *Sure suggestions* (`sure-suggestions-dialog`), *Relink* (`relink-dialog`), *Verify the files*
+  (`file-verification-dialog`), *Report* (`file-report-dialog`), *What is this file?* (`add-file-choice-dialog`: another
+  part of an instantiation, or another instantiation of its record), *Remove this association?*
+  (`remove-association-dialog`), and the path of a defined folder (`locate-folder-dialog`).
+- **File viewer** (`file-viewer-dialog`) — previews the local file that a value of the entity editor names, and chooses
+  another one in the desktop application. Its preview (`file-preview`) is also that of the Files page and of the *Files block*.
 - **Confirm dialog** — the shared confirmation before a deletion or another irreversible
   change.
 
@@ -634,7 +744,7 @@ follow the kind of screen they are:
 | Page (routed) | ends with `-page` / `PageComponent`, named after the page above | `projects-page`, `DataSourcesPageComponent` |
 | Dialog (opened with `MatDialog`) | ends with `-dialog` / `DialogComponent`, named after the dialog above | `type-selector-dialog`, `PropertySelectorDialogComponent` |
 | Part of a page | no suffix, or one saying what it is (`-list`, `-panel`, `-editor`, `-input`, `-badge`) | `entity-list`, `matching-review-panel`, `type-group-editor` |
-| Both a page and a dialog | no suffix | `file-viewer` |
+| Both a page and a dialog | no suffix | (none at present) |
 
 ### Backend
 

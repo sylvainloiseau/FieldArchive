@@ -1,5 +1,6 @@
 package fr.cnrs.lacito.fieldarchive.services.matching.scoring;
 
+import fr.cnrs.lacito.fieldarchive.core.DateInterval;
 /**
  * A value ready to be compared: an RDF value resolved according to the concept's comparator
  * (a linked entity replaced by its text or its date, a literal parsed…).

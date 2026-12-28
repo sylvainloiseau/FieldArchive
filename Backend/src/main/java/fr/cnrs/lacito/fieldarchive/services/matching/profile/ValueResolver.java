@@ -2,8 +2,8 @@ package fr.cnrs.lacito.fieldarchive.services.matching.profile;
 
 import fr.cnrs.lacito.fieldarchive.services.matching.config.MatchingConcept;
 import fr.cnrs.lacito.fieldarchive.services.matching.scoring.ComparableValue;
-import fr.cnrs.lacito.fieldarchive.services.matching.scoring.DateInterval;
-import fr.cnrs.lacito.fieldarchive.services.matching.scoring.PartialDate;
+import fr.cnrs.lacito.fieldarchive.core.DateInterval;
+import fr.cnrs.lacito.fieldarchive.core.PartialDate;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Value;

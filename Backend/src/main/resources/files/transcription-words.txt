@@ -1,0 +1,9 @@
+# The words of a file name that mean "transcription", in several languages (one per line, without accents).
+# A word of the name that starts with one of them is recognised: "transcr" finds transcription, transcripción, transcrição, transcript.
+transcr
+transkr
+trascr
+verschrift
+afschrift
+транскр
+расшифров

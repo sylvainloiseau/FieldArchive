@@ -1,0 +1,177 @@
+<h2 mat-dialog-title>Describe {{ item.name || dialogData.definedFolderName }}</h2>
+<mat-dialog-content class="text-sm space-y-3">
+  <p class="text-xs text-gray-500 break-all">{{ dialogData.definedFolderName }}{{ item.relativePath ? '/' + item.relativePath : '' }}</p>
+  @if (isLoading) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
+  @if (errorMessage) { <p class="p-2 rounded bg-red-50 border border-red-200 text-red-800">{{ errorMessage }}</p> }
+
+  @if (choices; as choices) {
+    @if (item.itemKind === 'FOLDER') {
+      <fieldset class="rounded-xl border border-gray-200 p-3 space-y-1.5">
+        <legend class="section-label px-1">This folder is</legend>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="radio" name="folder-role" [checked]="isGroupOfRecords(choices)" (change)="useFolderRole('RECORD_RESOURCE')">
+          <span>a group of records</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="radio" name="folder-role" [checked]="!isGroupOfRecords(choices)" (change)="useFolderRole('INSTANTIATION')">
+          <span>one instantiation made of all its files <span class="text-gray-500">(scans of a notebook, card of a camera…)</span></span>
+        </label>
+        @if (proposal?.isOneInstantiationLikely) { <p class="text-xs text-emerald-700">Its content looks like one instantiation.</p> }
+      </fieldset>
+    }
+
+    <!-- Instantiation -->
+    @if (!isGroupOfRecords(choices)) {
+      <section class="rounded-xl border border-gray-200 p-3 space-y-2">
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="font-semibold w-28">● Instantiation</h3>
+          <label class="flex items-center gap-1.5"><input type="radio" name="instantiation-choice" value="NEW" [(ngModel)]="choices.instantiationChoice"> New</label>
+          <label class="flex items-center gap-1.5"><input type="radio" name="instantiation-choice" value="EXISTING" [(ngModel)]="choices.instantiationChoice"> Existing</label>
+          @if (choices.instantiationChoice === 'NEW') {
+            <input type="text" [(ngModel)]="choices.instantiationName" aria-label="Name of the instantiation" class="flex-1 min-w-48 px-2 py-1 border rounded border-gray-200">
+          }
+        </div>
+        @if (choices.folderRole === 'INSTANTIATION') {
+          <div class="pl-4 border-l-2 border-gray-100 text-gray-600">
+            includes {{ filesOfFolderText }}
+            <button type="button" class="text-blue-700 hover:underline cursor-pointer" (click)="areFilesOfFolderShown = !areFilesOfFolderShown">{{ areFilesOfFolderShown ? 'Hide' : 'Choose the files…' }}</button>
+            @if (areFilesOfFolderShown) {
+              <ul class="mt-1 max-h-40 overflow-y-auto text-xs">
+                @for (file of filesOfFolder; track file.relativePath) {
+                  <li>
+                    <label class="flex items-center gap-2 py-0.5">
+                      <input type="checkbox" [ngModel]="!isFileLeftOut(file.relativePath)" (ngModelChange)="setFileLeftOut(file.relativePath, !$event)">
+                      <span class="truncate">{{ item.relativePath ? file.relativePath.substring(item.relativePath.length + 1) : file.relativePath }}</span>
+                      <span class="text-gray-400 shrink-0">{{ sizeText(file.sizeInBytes) }}</span>
+                      @if (file.reasonLeftOut) { <span class="text-amber-700 shrink-0">{{ file.reasonLeftOut }}</span> }
+                    </label>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        } @else {
+          <div class="pl-4 border-l-2 border-gray-100 text-gray-600 space-y-1">
+            <div>includes
+              @for (relativePath of choices.relativePaths; track relativePath) {
+                <span class="inline-flex items-center gap-1 mr-1 px-1.5 rounded bg-gray-100 text-gray-800">{{ fileNameOf(relativePath) }}
+                  @if (choices.relativePaths.length > 1) { <button type="button" class="cursor-pointer text-gray-500 hover:text-gray-900" [attr.aria-label]="'Leave out ' + fileNameOf(relativePath)" (click)="setFileIncluded(relativePath, false)">×</button> }
+                </span>
+              }
+              @if (!isAnotherFileAsked && choices.instantiationChoice === 'NEW') { <button type="button" class="text-blue-700 hover:underline cursor-pointer" (click)="showOtherFiles()">＋ another file…</button> }
+            </div>
+            @if (isAnotherFileAsked) {
+              <ul class="max-h-32 overflow-y-auto text-xs">
+                @for (file of otherFiles; track file.relativePath) {
+                  <li>
+                    <label class="flex items-center gap-2 py-0.5">
+                      <input type="checkbox" [disabled]="isLoading || file.relativePath === item.relativePath" [checked]="choices.relativePaths.includes(file.relativePath)"
+                             (change)="setFileIncluded(file.relativePath, !choices.relativePaths.includes(file.relativePath))">
+                      <span class="truncate">{{ file.name }}</span> <span class="text-gray-400">{{ sizeText(file.sizeInBytes) }}</span>
+                    </label>
+                  </li>
+                } @empty { <li class="text-gray-500">No other file of the folder is left to associate.</li> }
+              </ul>
+            }
+          </div>
+        }
+        @if (choices.instantiationChoice === 'EXISTING') {
+          <app-description-candidate-list [definedFolderIri]="item.definedFolderIri" [relativePath]="item.relativePath" level="INSTANTIATION" [isChoice]="true"
+                                          [chosenEntityIri]="choices.existingInstantiation?.entity?.iri ?? null" (candidateChosen)="useInstantiation($event)"
+                                          (entityOpenRequested)="openEntityEditor($event)"></app-description-candidate-list>
+          @if (choices.existingInstantiation; as instantiation) {
+            <div class="pl-4 border-l-2 border-gray-100 text-gray-600">
+              @for (entity of instantiation.recordResources.concat(instantiation.events); track entity.iri) { <div>{{ typeLabelOfEntity(entity) }}: {{ entity.name }} {{ entity.date ?? '' }}</div> }
+            </div>
+          }
+        }
+      </section>
+    }
+
+    <!-- Record resource -->
+    @if (!isChainOfInstantiationUsed(choices)) {
+      <section class="rounded-xl border border-gray-200 p-3 space-y-2">
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="font-semibold w-28">▤ {{ isGroupOfRecords(choices) ? 'Records' : 'Record' }}</h3>
+          <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="NEW" [(ngModel)]="choices.recordResourceChoice"> New</label>
+          <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="EXISTING" [(ngModel)]="choices.recordResourceChoice"> Existing</label>
+          @if (!isGroupOfRecords(choices)) { <label class="flex items-center gap-1.5"><input type="radio" name="record-choice" value="NONE" [(ngModel)]="choices.recordResourceChoice"> None</label> }
+        </div>
+        @if (choices.recordResourceChoice === 'NEW') {
+          <div class="flex flex-wrap items-center gap-2 pl-4 border-l-2 border-gray-100">
+            <select [(ngModel)]="choices.recordResourceTypeIri" aria-label="Type of the record resource" class="px-2 py-1 border rounded border-gray-200 bg-white">
+              @for (recordResourceType of recordResourceTypes; track recordResourceType.typeIri) { <option [value]="recordResourceType.typeIri">{{ recordResourceType.label }}</option> }
+            </select>
+            <input type="text" [(ngModel)]="choices.recordResourceName" aria-label="Name of the record resource" class="flex-1 min-w-48 px-2 py-1 border rounded border-gray-200">
+            @if (choices.containingRecordResource; as container) {
+              <label class="w-full flex items-center gap-2 text-gray-600"><input type="checkbox" [(ngModel)]="choices.isIncludedInContainingRecordResource">
+                included in "{{ container.name }}" ({{ typeLabelOfEntity(container).toLowerCase() }} of the folder)</label>
+            }
+            @if (proposal?.transcribedRecordingName; as recordingName) {
+              <p class="w-full text-gray-600">✎ transcription of {{ recordingName }}: linked to its record</p>
+            } @else if (proposal?.request?.isTranscription) {
+              <p class="w-full text-gray-600">✎ transcription without a known recording</p>
+            }
+          </div>
+        }
+        @if (choices.recordResourceChoice === 'EXISTING') {
+          <app-description-candidate-list [definedFolderIri]="item.definedFolderIri" [relativePath]="item.relativePath" level="RECORD_RESOURCE" [isChoice]="true"
+                                          [chosenEntityIri]="choices.existingRecordResource?.iri ?? null" (candidateChosen)="useRecordResource($event)"
+                                          (entityOpenRequested)="openEntityEditor($event)"></app-description-candidate-list>
+          @if (choices.existingRecordResource; as record) { <p class="text-gray-600">Chosen: <strong>{{ record.name }}</strong></p> }
+        }
+      </section>
+
+      <!-- Event -->
+      @if (choices.recordResourceChoice === 'EXISTING' && choices.eventsOfExistingRecordResource.length) {
+        <section class="rounded-xl border border-gray-200 p-3 text-gray-600">
+          <h3 class="inline font-semibold text-gray-900">◷ Activity</h3>
+          @for (event of choices.eventsOfExistingRecordResource; track event.iri) { <span class="ml-2">{{ event.name }}{{ event.date ? ' · ' + event.date : '' }}</span> }
+          <span class="text-gray-400"> (of this record already)</span>
+        </section>
+      }
+      @if (isEventAsked(choices)) {
+        <section class="rounded-xl border border-gray-200 p-3 space-y-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <h3 class="font-semibold w-28">◷ Activity</h3>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NEW" [(ngModel)]="choices.eventChoice"> New</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="EXISTING" [(ngModel)]="choices.eventChoice"> Existing</label>
+            <label class="flex items-center gap-1.5"><input type="radio" name="event-choice" value="NONE" [(ngModel)]="choices.eventChoice"> None</label>
+            @if (choices.eventChoice !== 'NONE') {
+              <select [(ngModel)]="choices.eventLinkPropertyIri" aria-label="Link from the record to the event" class="ml-auto px-2 py-1 border rounded border-gray-200 bg-white">
+                <option [ngValue]="null">default link</option>
+                @for (linkProperty of eventLinkProperties; track linkProperty.propertyIri) { <option [ngValue]="linkProperty.propertyIri">{{ linkProperty.label }}</option> }
+              </select>
+            }
+          </div>
+          @if (choices.eventChoice === 'NEW') {
+            <div class="pl-4 border-l-2 border-gray-100 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" [(ngModel)]="choices.eventName" aria-label="Name of the activity" class="flex-1 min-w-48 px-2 py-1 border rounded border-gray-200">
+                <input type="date" [(ngModel)]="choices.eventDate" aria-label="Date of the activity" class="px-2 py-1 border rounded border-gray-200">
+              </div>
+              <p class="text-xs text-gray-500">
+                @if (originOfEventDate) { {{ choices.eventDate }} <em>{{ originOfEventDate }}</em> }
+                @for (estimatedDate of otherEstimatedDates; track estimatedDate.origin) {
+                  · <button type="button" class="text-blue-700 hover:underline cursor-pointer" (click)="choices.eventDate = estimatedDate.date">{{ estimatedDate.date }}</button> {{ labelByDateOrigin[estimatedDate.origin] }}
+                }
+              </p>
+              @if (proposal?.isDateDoubtful) { <p class="text-xs text-amber-700">⚠ The date of the name and that of the inside of the file differ: the clock of the recorder was probably wrong.</p> }
+            </div>
+          }
+          @if (choices.eventChoice === 'EXISTING') {
+            <app-description-candidate-list [definedFolderIri]="item.definedFolderIri" [relativePath]="item.relativePath" level="EVENT" [isChoice]="true"
+                                            [estimatedDate]="proposal?.estimatedDates?.[0]?.date ?? null" [chosenEntityIri]="choices.existingEvent?.iri ?? null"
+                                            (candidateChosen)="useEvent($event)" (entityOpenRequested)="openEntityEditor($event)"></app-description-candidate-list>
+            @if (choices.existingEvent; as event) { <p class="text-gray-600">Chosen: <strong>{{ event.name }}</strong> {{ event.date ?? '' }}</p> }
+          }
+        </section>
+      }
+    }
+  }
+</mat-dialog-content>
+<mat-dialog-actions>
+  <span class="flex-1 text-sm text-gray-600 px-2">{{ missingChoice ?? sentence }}</span>
+  <button mat-button mat-dialog-close>Cancel</button>
+  <button mat-flat-button color="primary" [disabled]="!choices || !!missingChoice || isLoading || isSaving" (click)="create()">Create</button>
+</mat-dialog-actions>

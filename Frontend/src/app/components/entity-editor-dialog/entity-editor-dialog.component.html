@@ -68,6 +68,10 @@
     <button mat-stroked-button type="button" (click)="openTypeSelectorDialogToEditTypes()">+ Type</button>
   </div>
 
+  <!-- Its files on the disk -->
+  <app-entity-files-block *ngIf="displayedEntity?.iri" class="shrink-0" [entityIri]="displayedEntity.iri" [displayedEntity]="displayedEntity" (entityOpenRequested)="navigateToEntity($event)"
+                          (filesPageRequested)="showInFilesPage($event)"></app-entity-files-block>
+
   <!-- Loading state -->
   <div *ngIf="!displayedEntity" class="flex flex-col items-center justify-center flex-1 gap-3 py-16">
     <mat-spinner diameter="32"></mat-spinner>

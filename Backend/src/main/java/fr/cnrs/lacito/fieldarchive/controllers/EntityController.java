@@ -64,6 +64,15 @@ public class EntityController {
         return rdfEntityService.getEntity(entityIri);
     }
 
+    /** One page of the values of a property that {@code GET /by-iri} only gives in part (the files an Instantiation includes). */
+    @GetMapping("/by-iri/property-values")
+    public EntityPropertyDto getPropertyValuePage(@RequestParam("iri") String entityIri,
+                                                  @RequestParam("predicateIri") String predicateIri,
+                                                  @RequestParam(value = "offset", required = false, defaultValue = "0") int offset,
+                                                  @RequestParam(value = "limit", required = false, defaultValue = "" + RdfEntityService.DEFAULT_VALUE_PAGE_SIZE) int limit) {
+        return rdfEntityService.getPropertyValuePage(entityIri, predicateIri, offset, limit);
+    }
+
     /**
      * The incoming statements of an entity (the triples of the data sources whose object it is), grouped by predicate;
      * each group paged by {@code offset} and {@code limit}. With {@code predicateIri}, that predicate only.

@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { EntitySummary } from '../models/entity-summary.model';
 import { CandidateEntity } from '../models/question.model';
 import {
-  CreateEntityRequest, CreateRelationRequest, DirectLinkToRelationRequest, Entity, IncomingStatementPage, IncomingStatements, RelationToDirectLinksResult,
+  CreateEntityRequest, CreateRelationRequest, DirectLinkToRelationRequest, Entity, EntityProperty, IncomingStatementPage, IncomingStatements, RelationToDirectLinksResult,
   ReplaceInternalPartOfEntityRequest
 } from '../models/entity.model';
 
@@ -57,6 +57,12 @@ export class EntityHttpService {
   getEntity(entityIri: string): Observable<Entity> {
     const entityQueryParameters = new HttpParams().set('iri', entityIri);
     return this.httpClient.get<Entity>(`${this.entitiesApiUrl}/by-iri`, { params: entityQueryParameters });
+  }
+
+  /** GET /entities/by-iri/property-values: one page of the values of a property that GET /entities/by-iri only gives in part. */
+  getPropertyValuePage(entityIri: string, predicateIri: string, offset: number, limit: number): Observable<EntityProperty> {
+    const propertyValueQueryParameters = new HttpParams().set('iri', entityIri).set('predicateIri', predicateIri).set('offset', offset).set('limit', limit);
+    return this.httpClient.get<EntityProperty>(`${this.entitiesApiUrl}/by-iri/property-values`, { params: propertyValueQueryParameters });
   }
 
   /**

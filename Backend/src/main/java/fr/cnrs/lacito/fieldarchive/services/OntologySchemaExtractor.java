@@ -95,8 +95,11 @@ public final class OntologySchemaExtractor {
 
             PropertyKind kind = propertyKindEntry.getValue();
 
-            List<IRI> domainIris = model.filter(propertyIri, RDFS.DOMAIN, null).objects().stream()
-                    .filter(value -> value instanceof IRI).map(value -> (IRI) value).collect(Collectors.toList());
+            // Domain(s): plain IRIs and owl:unionOf, one definition per class
+            List<IRI> domainIris = new ArrayList<>();
+            for (Value value : model.filter(propertyIri, RDFS.DOMAIN, null).objects()) {
+                if (value instanceof Resource domainNode) domainIris.addAll(OwlClassExpressions.namedClassIrisOf(model, domainNode));
+            }
 
             // Range(s): resolve plain IRI ranges AND owl:unionOf ranges into a flat list
             List<IRI> declaredRangeIris = new ArrayList<>();

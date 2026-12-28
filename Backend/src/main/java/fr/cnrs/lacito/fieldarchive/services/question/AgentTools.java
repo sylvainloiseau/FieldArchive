@@ -153,7 +153,7 @@ public class AgentTools {
             return new ToolCallOutcome("run_select only runs SELECT queries.", true, "run_select → rejected (not a SELECT)");
         }
         String selectWithLimit = LIMIT_CLAUSE_PATTERN.matcher(selectQuery).find() ? selectQuery : selectQuery + "\nLIMIT 50";
-        List<Map<String, String>> resultRows = sparqlService.runSparqlSelect(selectWithLimit, 10);
+        List<Map<String, String>> resultRows = sparqlService.runSparqlSelectForAgent(selectWithLimit, 10);
         StringBuilder toolOutput = new StringBuilder();
         if (resultRows.isEmpty()) toolOutput.append("No results.");
         else toolOutput.append(String.join("\t", resultRows.get(0).keySet())).append('\n');

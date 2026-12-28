@@ -32,6 +32,11 @@ import java.util.Map;
  * @param arePropertiesApplicableToAnyType the configured {@code arePropertiesApplicableToAnyType}: the properties
  *                            declared without a domain apply to any entity, and the ontology's tab offers them even to
  *                            an entity with no type of the ontology (Dublin Core); false when absent
+ * @param borrowedPropertyIris the properties of other vocabularies used with this ontology and shown in its tab
+ *                            ({@code borrowedProperties}: "includes" and {@code rdf:value} with PREMIS), on
+ *                            any entity or on those of their domains only
+ *                            ({@link OntologyPropertyDto#isShownForDomainsOnly()}); their definitions are among
+ *                            {@code propertyDefinitions}
  */
 public record OntologyCatalogEntryDto(
         String name,
@@ -51,5 +56,6 @@ public record OntologyCatalogEntryDto(
         Map<String, List<String>> mainPropertiesByRelationClassLocalName,
         List<String> relationTypeIris,
         List<String> relationValuedPropertyIris,
-        boolean arePropertiesApplicableToAnyType
+        boolean arePropertiesApplicableToAnyType,
+        List<String> borrowedPropertyIris
 ) {}

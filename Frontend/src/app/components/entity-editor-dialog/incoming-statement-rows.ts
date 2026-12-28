@@ -2,7 +2,8 @@
 // sources whose object is the displayed entity, one row per predicate, in the tab of the predicate's ontology, or in
 // the unknown-ontologies tab. Pure functions over the GET /entities/by-iri/incoming-statements answer and the catalog.
 import { IncomingProperty, IncomingStatement, IncomingStatements } from '../../models/entity.model';
-import { isIriInNamespace, localNameOfIri } from '../../shared/utils/iri-names';
+import { localNameOfIri } from '../../shared/utils/iri-names';
+import { ontologyNamespaceOfProperty } from '../../shared/utils/ontology-catalog';
 import { propertyLabelOf } from '../../shared/utils/relation-classes';
 import { UNKNOWN_ONTOLOGIES_TAB_KEY, unknownOntologyPropertyLabelOf } from './property-sheet';
 
@@ -26,9 +27,13 @@ export interface IncomingPropertyRow {
   externalDataSourceShortNames: string[];
 }
 
-/** The tab of a predicate: the first ontology of the catalog whose namespace holds it, else the unknown-ontologies tab. */
+/**
+ * The tab of a predicate: the ontology of the catalog that borrows it or whose namespace holds it, else the
+ * unknown-ontologies tab. A row gathers subjects of any type: a predicate borrowed for its domains only (rdf:value) is
+ * not taken as borrowed.
+ */
 export function tabKeyOfPredicate(predicateIri: string, ontologyCatalog: Record<string, any>): string {
-  return Object.keys(ontologyCatalog ?? {}).find(ontologyNamespace => isIriInNamespace(predicateIri, ontologyNamespace)) ?? UNKNOWN_ONTOLOGIES_TAB_KEY;
+  return ontologyNamespaceOfProperty(predicateIri, ontologyCatalog) ?? UNKNOWN_ONTOLOGIES_TAB_KEY;
 }
 
 /** The label of a predicate: its definition's, else the catalog's, else its CURIE or local name. */
@@ -47,7 +52,7 @@ export function buildIncomingPropertyRow(incomingProperty: IncomingProperty, ont
   const predicateLabel = predicateLabelOf(incomingProperty, ontologyCatalog);
   const inversePropertyLabel = incomingProperty.inversePropertyIri
     ? propertyLabelOf(incomingProperty.inversePropertyIri, ontologyCatalog) ?? localNameOfIri(incomingProperty.inversePropertyIri)
-    : null;
+    : incomingProperty.propertyDefinition?.inverseLabel ?? null;
   const isSymmetric = !!incomingProperty.propertyDefinition?.isSymmetric;
   return {
     predicateIri: incomingProperty.predicateIri,

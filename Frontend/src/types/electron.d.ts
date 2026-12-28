@@ -30,6 +30,8 @@ declare global {
       chooseDirectoryPath?: () => Promise<string | null>;
       // Shows a directory in the OS file manager; '' on success, else an error message.
       showDirectoryInFileManager?: (directoryPath: string) => Promise<string>;
+      // Shows a file or folder in the OS file manager, selected in its directory; '' on success, else an error message.
+      showItemInFileManager?: (itemPath: string) => Promise<string>;
       // Save dialog for an export: the dialog offers only savedFileType, so the name keeps its extension.
       saveFile?: (fileBytes: Uint8Array, suggestedFileName: string, savedFileType: SavedFileType) => Promise<SaveFileResult>;
       // Only available from Electron 29 onwards; guard before calling.

@@ -31,6 +31,8 @@ export interface EntityProperty {
   /** Read: the kind of the first value read. In a request: the kind of the values that give none. */
   valueKind: ValueKind;
   values: EntityPropertyValue[];
+  /** Read: the number of values when `values` only has the first of them (the files an Instantiation includes); else null. */
+  valueCount?: number | null;
   propertyDefinition?: PropertyDefinition | null;
 }
 

@@ -223,7 +223,9 @@ public class OntologyService {
                     ontologyParameters.containsKey("mainRelations") ? mainPropertiesByRelationClassLocalName(mainRelationByClassIri) : null,
                     relationTypeIris,
                     relationValuedPropertyIris.stream().filter(propertyIri -> IriNames.normalizedNamespaceOf(propertyIri).equals(normalizedNamespace)).sorted().toList(),
-                    Boolean.TRUE.equals(ontologyParameters.get("arePropertiesApplicableToAnyType"))));
+                    Boolean.TRUE.equals(ontologyParameters.get("arePropertiesApplicableToAnyType")),
+                    ontologyParameters.get("borrowedProperties") instanceof Map<?, ?> borrowedProperties
+                            ? borrowedProperties.keySet().stream().map(String::valueOf).toList() : List.of()));
         });
 
         return ontologyCatalog;
@@ -302,6 +304,10 @@ public class OntologyService {
             if (propertyDefinitions == null) continue;
             for (OntologyPropertyDto propertyDefinition : propertyDefinitions) {
                 propertyDefinitionByPropertyIri.putIfAbsent(propertyDefinition.getIri(), propertyDefinition);
+                if (propertyDefinition.isReadOnly() && propertyDefinition.getDomainIri() != null) {
+                    typeIrisOfReadOnlyDomainsByPropertyIri.computeIfAbsent(propertyDefinition.getIri(), absentPropertyIri -> new HashSet<>())
+                            .add(propertyDefinition.getDomainIri());
+                }
             }
         }
     }
@@ -338,9 +344,62 @@ public class OntologyService {
                     : parseOntologyModel(ontologyFile, uncachedNamespaceKey).orElse(null);
             if (ontologyModel == null) return new OntologySchemaDto(List.of(), List.of(), Map.of());
 
-            return OntologySchemaExtractor.extractOntologySchema(ontologyModel, IriNames.withoutTrailingSeparator(uncachedNamespaceKey));
+            OntologySchemaDto ontologySchema = OntologySchemaExtractor.extractOntologySchema(ontologyModel, IriNames.withoutTrailingSeparator(uncachedNamespaceKey));
+            List<OntologyPropertyDto> borrowedPropertyDefinitions = borrowedPropertyDefinitionsOf(ontologyParameters);
+            if (borrowedPropertyDefinitions.isEmpty()) return ontologySchema;
+            List<OntologyPropertyDto> propertyDefinitions = new ArrayList<>(ontologySchema.getPropertyDefinitions());
+            propertyDefinitions.addAll(borrowedPropertyDefinitions);
+            return new OntologySchemaDto(ontologySchema.getTypes(), propertyDefinitions, ontologySchema.getSuperclassIrisByClassIri());
         });
     }
+
+    /**
+     * The {@code borrowedProperties} section: the properties of other vocabularies used with this ontology, which no
+     * installed file defines ("includes" and {@code rdf:value} with PREMIS). One definition per (property, domain), as
+     * for the ontology's own properties; a property with ranges is an object property, else a data property.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<OntologyPropertyDto> borrowedPropertyDefinitionsOf(Map<String, Object> ontologyParameters) {
+        if (!(ontologyParameters.get("borrowedProperties") instanceof Map<?, ?> rawBorrowedProperties)) return List.of();
+        List<OntologyPropertyDto> borrowedPropertyDefinitions = new ArrayList<>();
+        rawBorrowedProperties.forEach((rawPropertyIri, rawParameters) -> {
+            String propertyIri = String.valueOf(rawPropertyIri);
+            Map<String, Object> parameters = rawParameters instanceof Map<?, ?> ? (Map<String, Object>) rawParameters : Map.of();
+            List<String> rangeIris = configuredSectionValues(parameters.get("ranges"));
+            for (String domainIri : configuredSectionValues(parameters.get("domains"))) {
+                OntologyPropertyDto propertyDefinition = new OntologyPropertyDto();
+                propertyDefinition.setIri(propertyIri);
+                propertyDefinition.setLocalName(IriNames.localNameOf(propertyIri));
+                propertyDefinition.setLabel(parameters.get("label") instanceof String label ? label : IriNames.localNameOf(propertyIri));
+                propertyDefinition.setInverseLabel(parameters.get("inverseLabel") instanceof String inverseLabel ? inverseLabel : null);
+                propertyDefinition.setReadOnly(Boolean.TRUE.equals(parameters.get("isReadOnly")));
+                propertyDefinition.setShownForDomainsOnly(Boolean.TRUE.equals(parameters.get("isShownForDomainsOnly")));
+                propertyDefinition.setDomainIri(domainIri);
+                propertyDefinition.setDomainLocalName(IriNames.localNameOf(domainIri));
+                propertyDefinition.setCardinality(new CardinalityDto());
+                if (rangeIris.isEmpty()) {
+                    propertyDefinition.setKind(PropertyKind.DATA_PROPERTY);
+                    propertyDefinition.setDatatypeCategory(DatatypeCategory.LITERAL);
+                } else {
+                    propertyDefinition.setKind(PropertyKind.OBJECT_PROPERTY);
+                    propertyDefinition.setRangeTypes(rangeIris.stream().map(rangeIri -> new RangeTypeDto(rangeIri, IriNames.localNameOf(rangeIri))).collect(Collectors.toList()));
+                }
+                borrowedPropertyDefinitions.add(propertyDefinition);
+            }
+        });
+        return borrowedPropertyDefinitions;
+    }
+
+    /**
+     * Whether the entity editor must not change this property on an entity of these types: a read-only borrowed property
+     * whose domain is one of the types. The Files page writes it ({@code services/files/}).
+     */
+    public boolean isReadOnlyPropertyOfTypes(String propertyIri, Collection<String> typeIris) {
+        return typeIrisOfReadOnlyDomainsByPropertyIri.getOrDefault(propertyIri, Set.of()).stream().anyMatch(typeIris::contains);
+    }
+
+    /** Read-only borrowed property IRI → its domains; filled once by {@link #indexPropertyDefinitions()}. */
+    private final Map<String, Set<String>> typeIrisOfReadOnlyDomainsByPropertyIri = new HashMap<>();
 
     private static boolean isRicoNamespaceKey(String namespaceKey) {
         return IriNames.withoutTrailingSeparator(namespaceKey).equals(RicoOntologyModel.RICO_BASE_IRI);

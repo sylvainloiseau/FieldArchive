@@ -65,7 +65,7 @@ public class ProjectService {
     }
 
     /** The project as an RDF subject ({@code app:/projects#<name>}), described in its project property graph. */
-    static IRI projectIri(String projectName, ValueFactory valueFactory) {
+    public static IRI projectIri(String projectName, ValueFactory valueFactory) {
         return valueFactory.createIRI(RdfNamespaces.APP_NAMESPACE + "/projects#" + projectName);
     }
 

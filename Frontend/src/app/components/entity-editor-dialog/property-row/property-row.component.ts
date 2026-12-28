@@ -1,16 +1,18 @@
 import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
+import { EntityHttpService } from '../../../services/entity-http.service';
 import { EntitySummary } from '../../../models/entity-summary.model';
 import { ValueKind } from '../../../models/entity.model';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/ui/confirm-dialog.component';
 import { SourceBadgeComponent } from '../../../shared/ui/source-badge.component';
 import { localNameOfIri } from '../../../shared/utils/iri-names';
-import { FileViewerComponent } from '../../file-viewer/file-viewer.component';
+import { FileViewerDialogComponent } from '../../file-viewer-dialog/file-viewer-dialog.component';
 import { RangeTypeChoiceDialogComponent, RangeTypeChoiceDialogData } from '../../range-type-choice-dialog/range-type-choice-dialog.component';
 import { TypeSelectorDialogComponent, TypeSelectorDialogData } from '../../type-selector-dialog/type-selector-dialog.component';
 import { PickedTerm, TermPickerDialogComponent, TermPickerDialogData } from '../../term-picker-dialog/term-picker-dialog.component';
@@ -23,6 +25,9 @@ import {
   valueKindOfNewValuesOf
 } from '../property-sheet';
 import { RangeCandidates, RangeCandidatesService, rangeTypeIrisOf } from '../range-candidates.service';
+
+/** The values added by each "Show more". */
+const VALUE_PAGE_SIZE = 100;
 
 /** A direct link of a row whose switch to a relation was asked (⇄). */
 export interface DirectLinkConversionRequest {
@@ -94,6 +99,7 @@ export class PropertyRowComponent implements OnInit {
 
   private matDialog = inject(MatDialog);
   private rangeCandidatesService = inject(RangeCandidatesService);
+  private entityHttpService = inject(EntityHttpService);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
 
@@ -105,7 +111,7 @@ export class PropertyRowComponent implements OnInit {
     this.rangeCandidatesService.rangeCandidatesLoaded$.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.changeDetectorRef.markForCheck());
     // loaded at once, so that the row shows the drop-down or, for a long list, the term picker button
-    if (this.valueKindOfNewValues === 'IRI' && this.canLinkAnotherEntity && !this.isDeleteOnly && this.rangeTypeIrisOf(this.property).length) {
+    if (this.valueKindOfNewValues === 'IRI' && this.canLinkAnotherEntity && !this.isDeleteOnly && !this.isReadOnlyRow && this.rangeTypeIrisOf(this.property).length) {
       this.rangeCandidatesService.loadRangeCandidatesOnce(this.property);
     }
     if ((this.property?.values ?? []).some((value: any) => isPendingLinkValue(value))) this.rangeCandidatesService.loadRangeCandidatesOfAnyTypeOnce();
@@ -125,6 +131,33 @@ export class PropertyRowComponent implements OnInit {
   /** dcterms:created / dcterms:modified: written by the application, shown read-only. */
   get isBookkeepingRow(): boolean {
     return BOOKKEEPING_PREDICATE_IRIS.has(this.property?.predicateIri);
+  }
+
+  /** A borrowed property the editor never changes (the files of an Instantiation, the path of a storage location). */
+  get isReadOnlyRow(): boolean {
+    return !!this.property?.isReadOnlyRow;
+  }
+
+  /** The values not loaded yet ("Show more"), when the backend gave only the first ones. */
+  get remainingValueCount(): number {
+    return Math.max(0, (this.property?.valueCount ?? 0) - (this.property?.values?.length ?? 0));
+  }
+
+  isLoadingNextValuePage = false;
+
+  /** "Show more": the next values are appended. They are never sent back when saving (a read-only property). */
+  loadNextValuePage(): void {
+    const propertyOfPage = this.property;
+    this.isLoadingNextValuePage = true;
+    this.entityHttpService.getPropertyValuePage(this.editableEntity.iri, propertyOfPage.predicateIri, propertyOfPage.values.length, VALUE_PAGE_SIZE)
+      .pipe(finalize(() => { this.isLoadingNextValuePage = false; this.changeDetectorRef.markForCheck(); }))
+      .subscribe({
+        next: nextPage => {
+          propertyOfPage.values = [...propertyOfPage.values, ...nextPage.values];
+          propertyOfPage.valueCount = nextPage.valueCount;
+        },
+        error: (err) => console.error('Could not load more values:', err)
+      });
   }
 
   valueKindOf(propertyValue: any): ValueKind | null {
@@ -263,7 +296,7 @@ export class PropertyRowComponent implements OnInit {
   // ── Deleting a value ───────────────────────────────────────────────────────
 
   canDeleteValue(propertyValue: any): boolean {
-    if (propertyValue?.dataSourceKind !== 'INTERNAL' || this.isBookkeepingRow) return false;
+    if (propertyValue?.dataSourceKind !== 'INTERNAL' || this.isBookkeepingRow || this.isReadOnlyRow) return false;
     return this.canDeleteLastValue || (this.property.values ?? []).filter((value: any) => !isBlankValue(value?.value) && this.isValueShown(value)).length > 1;
   }
 
@@ -353,7 +386,7 @@ export class PropertyRowComponent implements OnInit {
     const filePath = fileLinkValue?.value;
     if (!filePath) return;
     const isInternalValue = fileLinkValue.dataSourceKind === 'INTERNAL';
-    this.matDialog.open(FileViewerComponent, { width: '1000px', maxWidth: '95vw', data: { path: filePath, readOnly: !isInternalValue } })
+    this.matDialog.open(FileViewerDialogComponent, { width: '1000px', maxWidth: '95vw', data: { path: filePath, readOnly: !isInternalValue } })
       .afterClosed().subscribe((chosenFilePath) => {
         if (isInternalValue && chosenFilePath && chosenFilePath !== fileLinkValue.value) {
           fileLinkValue.value = chosenFilePath;
