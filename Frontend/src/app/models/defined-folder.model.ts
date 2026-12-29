@@ -68,6 +68,8 @@ export interface DefinedFolderDeletion {
   recordSetCount: number;
   recordCount: number;
   recordPartCount: number;
+  /** The data sources that can no longer be synchronised until the folder has a path again. */
+  importedDataSourceNames: string[];
   isEntityDeleted: boolean;
 }
 

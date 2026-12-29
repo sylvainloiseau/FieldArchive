@@ -100,7 +100,7 @@ class DefinedFolderServiceTest extends FilesTestBase {
         importInstantiationIn(folder.iri(), "S3.wav");
 
         DefinedFolderDeletionDto dryRun = definedFolderService.deleteDefinedFolder(folder.iri(), true);
-        assertEquals(new DefinedFolderDeletionDto(1, 1, 1, 0, 0, false), dryRun);
+        assertEquals(new DefinedFolderDeletionDto(1, 1, 1, 0, 0, List.of(), false), dryRun);
         assertEquals(folder.rootPath(), definedFolderService.getDefinedFolder(folder.iri()).rootPath());
 
         definedFolderService.deleteDefinedFolder(folder.iri(), false);

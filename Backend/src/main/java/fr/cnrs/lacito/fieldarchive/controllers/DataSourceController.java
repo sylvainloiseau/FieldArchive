@@ -59,9 +59,9 @@ public class DataSourceController {
 
     /**
      * Creates an external source and imports it: the uploaded RDF file, else
-     * {@code dataSource.sourceLocation} (with a plugin, the path it reads). The source is kept,
-     * empty, when that first import fails. Answers the import result, or 204 when there was
-     * nothing to import.
+     * {@code dataSource.definedFolderIri} or {@code dataSource.sourceLocation} (with a plugin, the
+     * path it reads). Nothing is created when that first import fails. Answers the import result,
+     * or 204 when there was nothing to import.
      */
     @PostMapping(value = "/external", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImportResultDto> createExternalDataSource(
@@ -78,6 +78,7 @@ public class DataSourceController {
      * succeeds. @RequestParam rather than @RequestPart, so that a body-less POST works as well as
      * a multipart upload (same style as ProjectController.importProjectBackupZip).
      *
+     * @param definedFolderIri the defined folder to read, for the importers that ask for one
      * @param importerId      a plugin name or "rdf-file"
      * @param importerOptions the plugin options, as a JSON object
      * @param importBaseIri   the prefix of the IRIs a plugin mints
@@ -87,12 +88,13 @@ public class DataSourceController {
             @PathVariable String shortName,
             @RequestParam(value = "file", required = false) MultipartFile uploadedRdfFile,
             @RequestParam(value = "sourceLocation", required = false) String sourceLocation,
+            @RequestParam(value = "definedFolderIri", required = false) String definedFolderIri,
             @RequestParam(value = "importerId", required = false) String importerId,
             @RequestParam(value = "importerOptions", required = false) String importerOptions,
             @RequestParam(value = "importBaseIri", required = false) String importBaseIri) {
 
         return dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportParameters(
-                importerId, parseImporterOptions(importerOptions), importBaseIri, sourceLocation, uploadedRdfFile));
+                importerId, parseImporterOptions(importerOptions), importBaseIri, sourceLocation, definedFolderIri, uploadedRdfFile));
     }
 
     private static Map<String, String> parseImporterOptions(String importerOptionsJson) {

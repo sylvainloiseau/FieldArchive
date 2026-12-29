@@ -15,6 +15,8 @@ public class CreateExternalDataSourceRequest {
 
     // For ExternalDataSource
     private String sourceLocation;  // path or URL
+    // The defined folder to import, for the importers that read one (instead of sourceLocation)
+    private String definedFolderIri;
 
     // How the source is imported: a plugin name or "rdf-file" (default: unchanged, or rdf-file on creation)
     private String importerId;

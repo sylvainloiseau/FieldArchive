@@ -15,12 +15,14 @@ public final class ImporterDtos {
     }
 
     /**
+     * @param optionDefinitions the options to show; the defined folder is not one of them
      * @param inputKind      {@code FILE}, {@code DIRECTORY} or {@code FILE_OR_DIRECTORY}
+     * @param isDefinedFolderRequired whether a defined folder is chosen instead of a path
      * @param origin         {@code BUILT_IN}, {@code BUNDLED} or {@code USER}
      * @param pluginLocation the plugin's jar or directory; null for the built-in importer
      */
     public record ImporterDto(String id, String label, String description, List<ImporterOptionDto> optionDefinitions,
-                              InputKind inputKind, ImporterOrigin origin, String version, String pluginLocation) {
+                              InputKind inputKind, boolean isDefinedFolderRequired, ImporterOrigin origin, String version, String pluginLocation) {
     }
 
     /** @param isError false for a note (a bundled plugin replaced by the user's one) */

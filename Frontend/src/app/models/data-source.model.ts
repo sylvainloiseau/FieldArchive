@@ -13,7 +13,11 @@ export interface DataSourceDto {
   graphIri: string | null;
   /** The raw recorded importer value (app:sourceTool), shown when no plugin has it. */
   storedImporterValue: string | null;
+  /** The path imported; for a source with a defined folder, the path of this folder (null: to locate). */
   sourceLocation: string | null;
+  /** The defined folder the source is imported from; null for one imported from a path or an uploaded file. */
+  definedFolderIri: string | null;
+  definedFolderName: string | null;
   lastSyncedAt: string | null;
   tripleCount: number;
   importerId: string | null;
@@ -35,6 +39,9 @@ export interface DataSource {
   lastSyncedAt?: Date;
   /** The recorded path or URL that the importer reads (external sources). */
   sourceLocation?: string | null;
+  /** The defined folder it is imported from, for the importers that read one; sourceLocation is then its path. */
+  definedFolderIri?: string | null;
+  definedFolderName?: string | null;
   /** Display label of the importer: the plugin name, "RDF file", or the stored value without plugin. */
   importerLabel?: string;
   graphIri?: string | null; // the data source graph (e.g. urn:datasource:shortName); null for a damaged descriptor
@@ -62,6 +69,7 @@ export interface CreateExternalDataSourceRequest {
   displayName: string;
   description: string;
   sourceLocation: string;
+  definedFolderIri?: string;
   importerId: string;
   importerOptions?: Record<string, string>;
   importBaseIri?: string;
@@ -72,6 +80,7 @@ export interface UpdateDataSourceRequest {
   displayName?: string;
   description?: string;
   sourceLocation?: string | null;
+  definedFolderIri?: string;
   importerId?: string;
   importerOptions?: Record<string, string>;
   importBaseIri?: string;
@@ -80,6 +89,8 @@ export interface UpdateDataSourceRequest {
 /** What the form sends about the importer of an external source. */
 export interface ImporterSettings {
   importerId: string;
+  /** Only for an importer that reads a defined folder. */
+  definedFolderIri?: string;
   /** Plugins only; omitted for an RDF file (the stored options are then kept). */
   importerOptions?: Record<string, string>;
   /** Plugins only; '' = the default base IRI. Omitted for an RDF file (the stored one is kept). */

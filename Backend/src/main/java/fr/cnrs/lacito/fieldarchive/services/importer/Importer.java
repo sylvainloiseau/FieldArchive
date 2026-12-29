@@ -14,6 +14,9 @@ import java.util.List;
  */
 public interface Importer {
 
+    /** The option by which a plugin asks for the IRI of the defined folder that it reads, beside its path. */
+    String DEFINED_FOLDER_IRI_OPTION = "definedFolderIri";
+
     /** Stable id, stored in {@code app:sourceTool}: a plugin's name, or {@link RdfFileImporter#ID}. */
     String id();
 
@@ -24,6 +27,11 @@ public interface Importer {
     List<OptionDescriptor> optionDescriptors();
 
     InputKind inputKind();
+
+    /** Whether the source is imported from a defined folder of the project, rather than from any path. */
+    default boolean isDefinedFolderRequired() {
+        return optionDescriptors().stream().anyMatch(optionDescriptor -> optionDescriptor.name().equals(DEFINED_FOLDER_IRI_OPTION));
+    }
 
     ImporterOrigin origin();
 

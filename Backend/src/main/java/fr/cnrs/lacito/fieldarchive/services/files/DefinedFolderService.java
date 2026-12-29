@@ -212,10 +212,13 @@ public class DefinedFolderService {
 
         IRI internalGraph = dataSourceService.internalDataSourceGraphIri();
         boolean isEntityDeleted;
+        List<String> importedDataSourceNames;
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
+            importedDataSourceNames = DataSourceService.namesOfDataSourcesImportedFrom(connection, definedFolder.iri());
             isEntityDeleted = definedFolder.isInternal() && !connection.hasStatement(null, null, definedFolder.iri(), false);
         }
-        DefinedFolderDeletionDto deletion = new DefinedFolderDeletionDto(associatedFiles.size(), instantiations.size(), recordSets.size(), records.size(), recordParts.size(), isEntityDeleted);
+        DefinedFolderDeletionDto deletion = new DefinedFolderDeletionDto(associatedFiles.size(), instantiations.size(), recordSets.size(), records.size(), recordParts.size(),
+                importedDataSourceNames, isEntityDeleted);
         if (isDryRun) return deletion;
         writeInTransaction(connection -> {
             DefinedFolderStore.deletePathAndSettings(connection, definedFolder.iri());

@@ -25,9 +25,11 @@ final class ItemAssociationReader {
 
     List<ItemAssociationDto> associationsOfFile(String definedFolderIri, String relativePath) {
         List<ItemAssociationDto> associations = new ArrayList<>();
+        Set<IRI> knownInstantiations = new HashSet<>();
         for (FileEntity file : associationIndex.filesAt(definedFolderIri, relativePath)) {
             for (Inclusion inclusion : file.inclusions) {
                 IRI instantiation = inclusion.instantiation();
+                if (!knownInstantiations.add(instantiation)) continue; // another File for the same path, in another data source
                 associations.add(new ItemAssociationDto(null, file.iri.stringValue(), describedEntityOf(instantiation, DescriptionLevel.INSTANTIATION),
                         recordResourcesOf(instantiation), eventsOfInstantiation(instantiation), rankOf(file, instantiation),
                         associationIndex.filesOfInstantiation(instantiation).size(), filePresence.missingFileCountOf(instantiation), 0,

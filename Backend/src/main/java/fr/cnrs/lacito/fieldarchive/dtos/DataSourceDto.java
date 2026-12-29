@@ -15,7 +15,8 @@ public class DataSourceDto {
     public String graphIri;      // urn:datasource:xxx
     /** The importer value stored for the source (app:sourceTool), which importerId resolves. */
     public String storedImporterValue;
-    public String sourceLocation;// URL / path
+    /** The file or directory imported; for a source imported from a defined folder, the path of this folder (null: to locate). */
+    public String sourceLocation;
 
     public String lastSyncedAt;
     /** Number of triples in the source's named graph. */
@@ -27,6 +28,9 @@ public class DataSourceDto {
     /** RDF_FILE, PLUGIN or MISSING (no plugin for the stored value). */
     public ImporterResolutionStatus importerStatus;
     public Map<String, String> importerOptions;
+    /** The defined folder the source is imported from; null for a source imported from a path or an uploaded file. */
+    public String definedFolderIri;
+    public String definedFolderName;
     /** Prefix of the IRIs minted by a plugin; null until set or first imported. */
     public String importBaseIri;
     /** The base IRI proposed when none is set: {@code <project prefix>/source/<shortName>}. */

@@ -93,6 +93,8 @@ public class DefinedFolderStore {
             try (var statements = connection.getStatements(null, RDF.TYPE, DEFINED_FOLDER_TYPE, false, projectPropertyGraph())) {
                 for (Statement statement : statements) if (statement.getSubject() instanceof IRI folder) definedFolderIris.add(folder);
             }
+            // a folder without path keeps being one while a source is imported from it, even an empty one (after a restore)
+            definedFolderIris.addAll(DataSourceService.definedFoldersOfDataSources(connection));
             definedFolderIris.removeAll(partsOfAFolder);
 
             List<StoredDefinedFolder> definedFolders = new ArrayList<>();
@@ -114,6 +116,19 @@ public class DefinedFolderStore {
     /** Whether an entity has the path and settings of a defined folder in the project property graph. */
     public static boolean isLocated(RepositoryConnection connection, IRI entity) {
         return connection.hasStatement(entity, RDF.TYPE, DEFINED_FOLDER_TYPE, false, projectPropertyGraph());
+    }
+
+    /** Whether an IRI is that of a folder defined by the user: named in the internal data source, and part of no other. */
+    public static boolean isInternalDefinedFolder(RepositoryConnection connection, IRI entity, IRI internalGraph) {
+        return connection.hasStatement(entity, RDF.TYPE, PremisTerms.STORAGE_LOCATION, false, internalGraph)
+                && !connection.hasStatement(entity, PremisTerms.IS_PART_OF, null, false);
+    }
+
+    /** The absolute path of a defined folder on this computer; null for a folder to locate. */
+    public static String rootPathOf(RepositoryConnection connection, IRI definedFolder) {
+        try (var statements = connection.getStatements(definedFolder, PremisTerms.VALUE, null, false, projectPropertyGraph())) {
+            return statements.hasNext() ? statements.next().getObject().stringValue() : null;
+        }
     }
 
     private static boolean isStorageLocation(RepositoryConnection connection, IRI entity, Resource[] dataSourceGraphs) {

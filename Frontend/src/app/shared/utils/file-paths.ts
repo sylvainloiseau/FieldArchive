@@ -16,6 +16,21 @@ export function fileNameOf(path: string): string {
   return path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 }
 
+/** The name of a directory, whose path may end with a separator. */
+export function directoryNameOf(path: string): string {
+  return fileNameOf(withoutTrailingSeparators(path));
+}
+
+/** Whether two absolute paths are the same one, whatever their Unicode form and a separator at their end. */
+export function areSamePath(pathA: string | null | undefined, pathB: string | null | undefined): boolean {
+  if (!pathA?.trim() || !pathB?.trim()) return false;
+  return withoutTrailingSeparators(pathA.trim()).normalize('NFC') === withoutTrailingSeparators(pathB.trim()).normalize('NFC');
+}
+
+function withoutTrailingSeparators(path: string): string {
+  return path.replace(/(?<=.)[\\/]+$/, '');
+}
+
 /** The relative path of the folder of an item; "" for an item of the defined folder itself. */
 export function parentPathOf(relativePath: string): string {
   return relativePath.includes('/') ? relativePath.substring(0, relativePath.lastIndexOf('/')) : '';

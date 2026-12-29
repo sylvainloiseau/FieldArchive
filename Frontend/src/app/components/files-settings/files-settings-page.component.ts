@@ -12,7 +12,7 @@ import { FileHttpService } from '../../services/file-http.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/ui/confirm-dialog.component';
 import { SourceBadgeComponent } from '../../shared/ui/source-badge.component';
 import { backendErrorMessageOf } from '../../shared/utils/backend-error-message';
-import { fileNameOf } from '../../shared/utils/file-paths';
+import { directoryNameOf } from '../../shared/utils/file-paths';
 import { countText } from '../../shared/utils/file-texts';
 import { DefinedFolderDraft, DefinedFolderEditorComponent } from './defined-folder-editor/defined-folder-editor.component';
 import { LocateFolderDialogComponent, LocateFolderDialogData } from './locate-folder-dialog/locate-folder-dialog.component';
@@ -188,7 +188,7 @@ export class FilesSettingsPageComponent implements OnInit {
 
   addDefinedFolder(): void {
     this.afterLeaving().pipe(switchMap(() => this.askPath(null)))
-      .subscribe(rootPath => this.edit({ definedFolder: null, name: fileNameOf(rootPath.replace(/[\\/]+$/, '')), rootPath, settings: structuredClone(DEFAULT_DEFINED_FOLDER_SETTINGS) }, null));
+      .subscribe(rootPath => this.edit({ definedFolder: null, name: directoryNameOf(rootPath), rootPath, settings: structuredClone(DEFAULT_DEFINED_FOLDER_SETTINGS) }, null));
   }
 
   /** The path of a known folder is written at once: its check has just been confirmed. The other changes of the form stay to save. */
@@ -279,8 +279,9 @@ export class FilesSettingsPageComponent implements OnInit {
       deletion.recordPartCount ? countText(deletion.recordPartCount, 'record part') : ''
     ].filter(text => text);
     const keptText = describedTexts.length ? `${describedTexts.join(', ')} will keep a relative path in a folder that is no longer located. ` : '';
+    const importedText = deletion.importedDataSourceNames.length ? `${deletion.importedDataSourceNames.join(', ')} can no longer be synchronised until the folder has a path again. ` : '';
     const restoreText = deletion.isEntityDeleted ? '' : ` Choosing the path of ${definedFolder.name} again restores the links.`;
-    return `The path and the settings of this folder are deleted. ${keptText}No file and no entity is deleted.${restoreText}`;
+    return `The path and the settings of this folder are deleted. ${keptText}${importedText}No file and no entity is deleted.${restoreText}`;
   }
 
   private askConfirmation(confirmDialogData: ConfirmDialogData): Observable<boolean> {

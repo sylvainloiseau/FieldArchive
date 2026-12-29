@@ -13,6 +13,8 @@ public class UpdateDataSourceRequest {
 
     // external sources only: path of the RDF file to re-read on sync
     private String sourceLocation;
+    // external sources only: the defined folder to re-read on sync, in place of a path
+    private String definedFolderIri;
 
     // How the source is imported: a plugin name or "rdf-file" (default: unchanged, or rdf-file on creation)
     private String importerId;
