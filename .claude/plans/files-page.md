@@ -7,8 +7,8 @@ A folder or subfolder is either a RecordResource (`rico:Record`, `rico:RecordSet
 Instantiation made of all its files. When these entities do not exist, the page creates them, with their Event if it
 is missing too.
 
-Status: **implemented** (2026-12-26), on the branch `files-page`. Remaining: the update of the lameta plugin
-(§2.7), whose plan is in its own repository.
+Status: **implemented** (2026-12-26). The lameta plugin writes this form (§2.7) since its version 0.0.2, released on
+2026-12-29; its plan is in its own repository.
 
 ## 0. Decisions
 

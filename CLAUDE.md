@@ -23,8 +23,9 @@ Run backend and frontend in two terminals; Electron is only needed when testing 
 cd Backend && FIELD_ARCHIVE_DATA=~/Library/Application\ Support/field_archive mvn spring-boot:run
 # optional, for the natural-language agents: ANTHROPIC_API_KEY / OPENAI_API_KEY (or keys saved from the dialog);
 # the local agent needs Ollama running with the model of fieldarchive.nlquery.local.model
-# The build fetches the importer plugin API and the bundled plugins from GitHub Packages: it needs a token
-# with read:packages in ~/.m2/settings.xml (server id "github"), even for public packages
+# The build fetches the importer plugin API from GitHub Packages: it needs a token with read:packages in
+# ~/.m2/settings.xml (server id "github"), even for public packages. The bundled plugins come from Maven Central;
+# after a change of lameta2rico.version, `mvn clean`: two jars of the same plugin in target/ricImporterPlugins are both refused
 cd Backend && mvn clean package -DskipTests      # produces target/Backend-0.0.1-SNAPSHOT.jar and target/ricImporterPlugins/
 cd Backend && mvn test -Dtest='*Test'            # every unit test (temporary or in-memory stores, no FIELD_ARCHIVE_DATA needed);
                                                  # FieldArchiveApplicationTests.contextLoads needs FIELD_ARCHIVE_DATA
