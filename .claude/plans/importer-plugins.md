@@ -12,7 +12,9 @@ Differences from the plan as written:
 - a corrupt jar is reported as "Not a valid jar file"; a plugin whose name is `rdf-file` is refused;
 - an external source can now also be created from a path alone (no upload), for RDF files too.
 Not done: the suggestions of §4 (preview before replacing, API additions beyond `inputKind`,
-releases, a plugins panel).
+a plugins panel).
+Since 2026-12-29, the plugin API (0.1.3) and lameta2rico (0.0.2) come from Maven Central: the repository `github` and
+the token of §3.5 are no longer needed.
 
 v2: rewritten after reading the lameta plugin (`../lameta2rico`) in detail. The core of the
 design is now explicit: **the plugin's statements go straight from the converter into the
