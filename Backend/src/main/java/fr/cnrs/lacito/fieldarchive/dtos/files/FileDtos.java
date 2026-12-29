@@ -79,8 +79,13 @@ public final class FileDtos {
     /** What a new path of a defined folder gives: how many of its associated files exist under it. */
     public record RootPathCheckDto(String rootPath, int associatedFileCount, int foundFileCount, List<String> missingFileExamples, List<String> warnings) {}
 
-    /** What keeps a relative path in a defined folder once its path and settings are deleted. */
-    public record DefinedFolderDeletionDto(int fileCount, int instantiationCount, int recordSetCount, int recordCount, int recordPartCount, boolean isEntityDeleted) {}
+    /**
+     * What keeps a relative path in a defined folder once its path and settings are deleted.
+     *
+     * @param importedDataSourceNames the data sources that can no longer be synchronised until the folder has a path again
+     */
+    public record DefinedFolderDeletionDto(int fileCount, int instantiationCount, int recordSetCount, int recordCount, int recordPartCount,
+                                           List<String> importedDataSourceNames, boolean isEntityDeleted) {}
 
     public enum ExclusionReason {
         HIDDEN_FILE, SYSTEM_FILE, SIDECAR_FILE, EXCLUDED_PATTERN, NOT_AN_INCLUDED_PATTERN, NOT_AN_INCLUDED_MEDIA_KIND, SUBFOLDER, SYMBOLIC_LINK

@@ -10,8 +10,8 @@ on:
 
 permissions:
   contents: write
-  # Maven reads ricimporterplugin and lameta2rico from GitHub Packages, which needs a token
-  # even for public packages.
+  # Maven reads ricimporterplugin from GitHub Packages, which needs a token even for public
+  # packages. lameta2rico comes from Maven Central.
   packages: read
 
 concurrency:

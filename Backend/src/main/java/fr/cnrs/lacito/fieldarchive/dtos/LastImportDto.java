@@ -17,7 +17,7 @@ public class LastImportDto {
     public long statementCount;
     @JsonAlias("date")
     public String importedAt;
-    /** The path read, or the uploaded file's name. */
+    /** The path read, or the uploaded file's name; for a source imported from a defined folder, the name of this folder. */
     @JsonAlias("input")
     public String inputPathOrFileName;
     public List<String> warnings;

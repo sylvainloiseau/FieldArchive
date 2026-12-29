@@ -7,8 +7,8 @@ A folder or subfolder is either a RecordResource (`rico:Record`, `rico:RecordSet
 Instantiation made of all its files. When these entities do not exist, the page creates them, with their Event if it
 is missing too.
 
-Status: **implemented** (2026-12-26), on the branch `files-page`. Remaining: the update of the lameta plugin, in
-its own repository, then its new version in `Backend/pom.xml` (§2.7).
+Status: **implemented** (2026-12-26). The lameta plugin writes this form (§2.7) since its version 0.0.2, released on
+2026-12-29; its plan is in its own repository.
 
 ## 0. Decisions
 
@@ -373,7 +373,9 @@ reading, `rico:date`, `beginningDate` / `endDate` and the linked `rico:Date` ent
 
 ### 2.7 What the lameta plugin will write
 
-In the `lameta2rico` repository. The change can start as soon as §2.2 is settled.
+The final form is in the plan of the `lameta2rico` repository, `.claude/plan/premis-files-and-names.md`. It differs from what
+follows on two points: the folder is a defined folder of the user, chosen in the form of the data source, whose IRI the
+plugin receives; and the names are given with `rico:name`.
 
 ```turtle
 <base/storageLocation> a premis:StorageLocation ;                  # the folder of the lameta project

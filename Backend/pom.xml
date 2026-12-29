@@ -35,11 +35,11 @@
         <maven.compiler.encoding>UTF-8</maven.compiler.encoding>
         <!-- Importer plugin API, and the importer plugins shipped with the application -->
         <ricimporterplugin.version>0.1.0-SNAPSHOT</ricimporterplugin.version>
-        <lameta2rico.version>0.1.0-SNAPSHOT</lameta2rico.version>
+        <lameta2rico.version>0.0.2</lameta2rico.version>
         <importer.plugins.dir>${project.build.directory}/ricImporterPlugins</importer.plugins.dir>
     </properties>
-    <!-- ricimporterplugin and lameta2rico are published on GitHub Packages, which needs a token
-         with read:packages in ~/.m2/settings.xml (server id "github"), even for public packages. -->
+    <!-- ricimporterplugin is published on GitHub Packages, which needs a token with read:packages in
+         ~/.m2/settings.xml (server id "github"), even for public packages. lameta2rico comes from Maven Central. -->
     <repositories>
         <repository>
             <id>github</id>

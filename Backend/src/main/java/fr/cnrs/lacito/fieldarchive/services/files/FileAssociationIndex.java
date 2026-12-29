@@ -155,9 +155,26 @@ public final class FileAssociationIndex {
             }
             for (Inclusion inclusion : file.inclusions) filesByInstantiation.computeIfAbsent(inclusion.instantiation(), absentInstantiation -> new ArrayList<>()).add(file);
         }
-        // two Files for one path (two data sources): the one that is included first
-        for (List<FileEntity> files : filesByLocationKey.values()) files.sort(Comparator.comparing(file -> !file.isIncluded()));
+        // two Files for one path (two data sources): the one that is included first, and by the internal source, which can be changed
+        for (List<FileEntity> files : filesByLocationKey.values()) files.sort(INCLUDED_THEN_INTERNAL_FIRST);
+        filesByInstantiation.replaceAll((instantiation, files) -> withoutRepeatedPaths(files));
         for (List<FileEntity> files : filesByInstantiation.values()) files.sort(Comparator.comparing(FileEntity::displayName, NaturalOrder.COMPARATOR));
+    }
+
+    private static final Comparator<FileEntity> INCLUDED_THEN_INTERNAL_FIRST = Comparator.comparing((FileEntity file) -> !file.isIncluded())
+            .thenComparing(file -> file.inclusions.stream().noneMatch(inclusion -> inclusion.dataSourceKind() == DataSourceKind.INTERNAL));
+
+    /** One File per path: a file associated here, then described by its data source as well, is one file of the instantiation. */
+    private List<FileEntity> withoutRepeatedPaths(List<FileEntity> files) {
+        Set<String> knownLocationKeys = new HashSet<>();
+        List<FileEntity> filesWithoutRepeatedPaths = new ArrayList<>();
+        for (FileEntity file : files.stream().sorted(INCLUDED_THEN_INTERNAL_FIRST).toList()) {
+            List<String> locationKeys = file.locations.stream().map(this::locationKeyOf).toList();
+            if (!locationKeys.isEmpty() && knownLocationKeys.containsAll(locationKeys)) continue;
+            knownLocationKeys.addAll(locationKeys);
+            filesWithoutRepeatedPaths.add(file);
+        }
+        return filesWithoutRepeatedPaths;
     }
 
     private void addInclusion(Value instantiation, Value file, Statement statement, IRI internalGraph, Map<IRI, String> dataSourceShortNameByGraph) {

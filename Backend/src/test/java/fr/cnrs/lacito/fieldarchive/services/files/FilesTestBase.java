@@ -138,7 +138,7 @@ abstract class FilesTestBase extends OpenProjectTestBase {
     }
 
     void synchronize(String shortName) {
-        dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportParameters(null, null, null, null, null));
+        dataSourceService.synchronizeExternalDataSource(shortName, new DataSourceService.ImportParameters(null, null, null, null, null, null));
         fileIndexService.forgetIndexes();
     }
 

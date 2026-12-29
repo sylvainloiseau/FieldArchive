@@ -851,6 +851,20 @@ public class RdfEntityService {
 
         return getEntity(entity);
     }
+    /** A defined folder in use, in any data source: without it, its files would no longer be in any folder. */
+    private static void refuseToDeleteFolderInUse(RepositoryConnection connection, IRI definedFolder) {
+        List<String> importedDataSourceNames = DataSourceService.namesOfDataSourcesImportedFrom(connection, definedFolder);
+        if (!importedDataSourceNames.isEmpty()) {
+            throw new ConflictException("This folder cannot be deleted: a data source is imported from it (" + String.join(", ", importedDataSourceNames) + ").");
+        }
+        try (var statements = connection.getStatements(null, null, definedFolder, false)) {
+            for (Statement statement : statements) {
+                if (statement.getContext() != null && statement.getContext().stringValue().equals(NamedGraphs.SAME_AS_GRAPH_IRI)) continue;
+                throw new ConflictException("Files are stored in this folder: its path and settings are deleted from the files settings page, and its files keep it.");
+            }
+        }
+    }
+
     //  DELETE (interne uniquement)
 // =========================
     public void deleteEntityFromInternalSource(String entityIri) {
@@ -883,9 +897,7 @@ public class RdfEntityService {
             IRI internalGraph = internalGraph();
             boolean isDefinedFolder = DefinedFolderStore.isLocated(connection, entity) || connection.hasStatement(null, PremisTerms.IS_PART_OF, entity, false)
                     && connection.hasStatement(entity, RDF.TYPE, PremisTerms.STORAGE_LOCATION, false);
-            if (isDefinedFolder && connection.hasStatement(null, null, entity, false, internalGraph)) {
-                throw new ConflictException("Files are stored in this folder: its path and settings are deleted from the files settings page, and its files keep it.");
-            }
+            if (isDefinedFolder) refuseToDeleteFolderInUse(connection, entity);
             // the Files, storage locations and checksums that may be left without use
             List<IRI> filesAndLocations = FileEntityCleaner.filesAndLocationsOf(connection, entity, internalGraph);
             connection.begin();

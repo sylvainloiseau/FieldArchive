@@ -159,6 +159,7 @@ export class DataSourceHttpService {
     if (sourceLocation) syncRequestFieldValueByName['sourceLocation'] = sourceLocation;
     if (importerSettings) {
       syncRequestFieldValueByName['importerId'] = importerSettings.importerId;
+      if (importerSettings.definedFolderIri) syncRequestFieldValueByName['definedFolderIri'] = importerSettings.definedFolderIri;
       if (importerSettings.importerOptions) syncRequestFieldValueByName['importerOptions'] = JSON.stringify(importerSettings.importerOptions);
       if (importerSettings.importBaseIri != null) syncRequestFieldValueByName['importBaseIri'] = importerSettings.importBaseIri;
     }
@@ -199,6 +200,8 @@ export class DataSourceHttpService {
       graphIri: dataSourceDto.graphIri,
       isEditable: dataSourceDto.isEditable,
       sourceLocation: dataSourceDto.sourceLocation,
+      definedFolderIri: dataSourceDto.definedFolderIri,
+      definedFolderName: dataSourceDto.definedFolderName,
       importerLabel: this.importerLabelOf(dataSourceDto),
       importerId: dataSourceDto.importerId,
       importerStatus: dataSourceDto.importerStatus,

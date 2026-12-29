@@ -21,6 +21,8 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
+import { DefinedFolder } from '../../models/defined-folder.model';
+import { DefinedFolderInputComponent } from './defined-folder-input/defined-folder-input.component';
  
 @Component({
   selector: 'app-data-sources-page',
@@ -37,7 +39,8 @@ import { Router } from '@angular/router';
     MatDialogModule,
     MatSnackBarModule,
     MatChipsModule,
-    MatTooltipModule
+    MatTooltipModule,
+    DefinedFolderInputComponent
   ],
   templateUrl: './data-sources-page.component.html'
 })
@@ -104,6 +107,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       description: [''],
       dataSourceKind: ['INTERNAL', Validators.required],
       sourceLocation: [''],
+      definedFolderIri: [''],
       importerId: [RDF_FILE_IMPORTER_ID],
       importBaseIri: [''],
       importerOptions: new FormGroup<Record<string, FormControl>>({})
@@ -139,6 +143,41 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
   isPluginChosenInForm(): boolean {
     const importer = this.importerChosenInForm();
     return !!importer && importer.id !== RDF_FILE_IMPORTER_ID;
+  }
+
+  /** The chosen plugin reads a defined folder of the project, chosen in a list instead of a path. */
+  isDefinedFolderRequiredByChosenImporter(): boolean {
+    return this.importerChosenInForm()?.isDefinedFolderRequired ?? false;
+  }
+
+  /** The path of a source imported before it had a defined folder. */
+  recordedPathWithoutDefinedFolder(): string | null {
+    const source = this.editedExternalDataSource();
+    return source && !source.definedFolderIri && source.importerId === this.importerChosenInForm()?.id ? source.sourceLocation ?? null : null;
+  }
+
+  /** When editing, offers to import the folder right away, as for another path. */
+  onDefinedFolderChosen(definedFolder: DefinedFolder): void {
+    this.dataSourceForm.patchValue({ definedFolderIri: definedFolder.iri });
+    const source = this.editedExternalDataSource();
+    if (source) this.confirmReimportFromForm(source, definedFolder.rootPath ?? definedFolder.name);
+  }
+
+  onDefinedFolderRecognised(definedFolder: DefinedFolder): void {
+    this.dataSourceForm.patchValue({ definedFolderIri: definedFolder.iri });
+  }
+
+  /** The Import button beside the folder, when editing. */
+  importChosenDefinedFolder(definedFolder: DefinedFolder | undefined): void {
+    const source = this.editedExternalDataSource();
+    if (source && definedFolder) this.confirmReimportFromForm(source, definedFolder.rootPath ?? definedFolder.name);
+  }
+
+  /** Re-imports with the importer, the options and the defined folder of the form. */
+  private confirmReimportFromForm(dataSource: DataSource, readFrom: string, sourceLocation?: string): void {
+    this.confirmReimport(dataSource, readFrom).subscribe(isConfirmed => {
+      if (isConfirmed) this.synchronizeExternalDataSource(dataSource, undefined, sourceLocation, this.importerSettingsFromForm());
+    });
   }
 
   sourceLocationFieldLabel(): string {
@@ -195,8 +234,10 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       if (typeof value === 'boolean') options[option.name] = String(value);
       else if (value != null && String(value).trim() !== '') options[option.name] = String(value).trim();
     }
+    const definedFolderIri = this.dataSourceForm.get('definedFolderIri')!.value;
     return {
       importerId: chosenImporterId,
+      ...(this.isDefinedFolderRequiredByChosenImporter() && definedFolderIri ? { definedFolderIri } : {}),
       importerOptions: options,
       importBaseIri: (this.dataSourceForm.get('importBaseIri')!.value || '').trim()
     };
@@ -283,11 +324,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     if (!chosenPath) return;
     this.dataSourceForm.patchValue({ sourceLocation: chosenPath });
     const source = this.editedExternalDataSource();
-    if (source) {
-      this.confirmReimport(source, chosenPath).subscribe(isConfirmed => {
-        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, chosenPath, this.importerSettingsFromForm());
-      });
-    }
+    if (source) this.confirmReimportFromForm(source, chosenPath, chosenPath);
   }
 
   /**
@@ -300,9 +337,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     const source = this.editedExternalDataSource();
     const path = (this.dataSourceForm.get('sourceLocation')?.value || '').trim();
     if (source && path) {
-      this.confirmReimport(source, path).subscribe(isConfirmed => {
-        if (isConfirmed) this.synchronizeExternalDataSource(source, undefined, path, this.importerSettingsFromForm());
-      });
+      this.confirmReimportFromForm(source, path, path);
       return;
     }
     if (this.isPluginChosenInForm()) {
@@ -415,7 +450,7 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     // description, and above all the file path used on re-import — must be editable.
     if (dataSource.dataSourceKind === 'EXTERNAL') {
       this.showSnackbar(
-        'External data is read-only: you can edit the name, description and file path only.',
+        'External data is read-only: you can edit the name, the description and what is imported only.',
         'info'
       );
     }
@@ -433,7 +468,9 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
       displayName: dataSource.displayName,
       description: dataSource.description,
       dataSourceKind: dataSource.dataSourceKind,
-      sourceLocation: dataSource.sourceLocation || '',
+      // the path of a defined folder is not one to edit here, nor to give to another importer
+      sourceLocation: dataSource.definedFolderIri ? '' : dataSource.sourceLocation || '',
+      definedFolderIri: dataSource.definedFolderIri || '',
       importerId: dataSource.importerId || RDF_FILE_IMPORTER_ID,
       importBaseIri: dataSource.importBaseIri || ''
     });
@@ -525,7 +562,12 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     // External: imported from the uploaded file, else from the path (a plugin always reads a path)
     const path = (dataSourceFormValue.sourceLocation || '').trim();
     const file = this.isPluginChosenInForm() ? null : this.rdfFileForNewExternalSource;
-    if (!file && !path) {
+    const isDefinedFolderRequired = this.isDefinedFolderRequiredByChosenImporter();
+    if (isDefinedFolderRequired && !this.dataSourceForm.get('definedFolderIri')!.value) {
+      this.showSnackbar('Choose the folder of the project to import.', 'error');
+      return;
+    }
+    if (!isDefinedFolderRequired && !file && !path) {
       this.showSnackbar(this.isPluginChosenInForm()
         ? `Give the path of the ${this.chosenImporterReadsDirectory() ? 'directory' : 'file'} to import.`
         : 'Select the RDF file, or give its path.', 'error');
@@ -611,8 +653,15 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
  
   reimportDataSourceFromList(dataSource: DataSource): void {
     if (dataSource.importerStatus === 'MISSING') {
-      this.showSnackbar(`No plugin for this data source: "${dataSource.importerId}".`, 'error');
       this.openDataSourceFormToEdit(dataSource);
+      this.showSnackbar(`No plugin for this data source: "${dataSource.importerId}".`, 'error');
+      return;
+    }
+    if (this.isDefinedFolderToChooseBeforeSync(dataSource)) {
+      this.openDataSourceFormToEdit(dataSource);
+      this.showSnackbar(dataSource.definedFolderIri
+        ? `The folder "${dataSource.definedFolderName}" has no path on this computer: locate it, then Import.`
+        : `Choose the folder of "${dataSource.displayName}", then Import.`, 'info');
       return;
     }
     if (dataSource.sourceLocation) {
@@ -624,8 +673,8 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
 
     // A plugin reads a path: set it in the form
     if (dataSource.importerStatus === 'PLUGIN') {
-      this.showSnackbar(`No path is recorded for "${dataSource.displayName}": set it, then Import.`, 'info');
       this.openDataSourceFormToEdit(dataSource);
+      this.showSnackbar(`No path is recorded for "${dataSource.displayName}": set it, then Import.`, 'info');
       return;
     }
 
@@ -637,6 +686,12 @@ export class DataSourcesPageComponent implements OnInit, OnDestroy {
     }).subscribe(isConfirmed => {
       if (isConfirmed) this.chooseRdfFileToReimport(dataSource);
     });
+  }
+
+  /** Its importer reads a defined folder, and it has none (imported by an earlier version), or one without path. */
+  private isDefinedFolderToChooseBeforeSync(dataSource: DataSource): boolean {
+    const importer = this.importersOfferedInDropDown().find(offeredImporter => offeredImporter.id === dataSource.importerId);
+    return !!importer?.isDefinedFolderRequired && (!dataSource.definedFolderIri || !dataSource.sourceLocation);
   }
 
   /**

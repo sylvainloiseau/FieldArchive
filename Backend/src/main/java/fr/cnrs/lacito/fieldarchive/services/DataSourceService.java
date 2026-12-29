@@ -11,6 +11,9 @@ import fr.cnrs.lacito.fieldarchive.exception.BadRequestException;
 import fr.cnrs.lacito.fieldarchive.exception.ConflictException;
 import fr.cnrs.lacito.fieldarchive.exception.NotFoundException;
 import fr.cnrs.lacito.fieldarchive.exception.ServerErrorException;
+import fr.cnrs.lacito.fieldarchive.dtos.files.FileDtos.FolderAvailability;
+import fr.cnrs.lacito.fieldarchive.services.files.DefinedFolderStore;
+import fr.cnrs.lacito.fieldarchive.services.files.FolderAvailabilityChecker;
 import fr.cnrs.lacito.fieldarchive.services.importer.SourceGraphInserter;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImportInput;
 import fr.cnrs.lacito.fieldarchive.services.importer.ImportSettings;
@@ -35,11 +38,14 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import java.io.File;
 import java.io.IOException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.web.multipart.MultipartFile;
 import org.slf4j.Logger;
@@ -123,6 +129,11 @@ public class DataSourceService {
 
     private static IRI pSourceLocation() {
         return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "sourceLocation");
+    }
+
+    /** The defined folder a source is imported from, in place of {@code app:sourceLocation}: its path is read at each import. */
+    private static IRI pDefinedFolder() {
+        return VALUE_FACTORY.createIRI(RdfNamespaces.APP_NAMESPACE, "definedFolder");
     }
 
     /** Base IRI given to a plugin: the prefix of the IRIs it mints (fixed at the first import). */
@@ -357,6 +368,12 @@ public class DataSourceService {
             dto.importerId = importerResolution.importerIdToShow();
             dto.importerStatus = importerResolution.status();
             dto.importerOptions = readImporterOptions(connection, dataSourceDescriptor, metadataGraph);
+            IRI definedFolder = definedFolderOf(connection, dataSourceDescriptor);
+            if (definedFolder != null) {
+                dto.definedFolderIri = definedFolder.stringValue();
+                dto.definedFolderName = nameOfDefinedFolder(connection, definedFolder);
+                dto.sourceLocation = DefinedFolderStore.rootPathOf(connection, definedFolder);
+            }
             dto.importBaseIri = readLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), metadataGraph);
             dto.defaultImportBaseIri = defaultImportBaseIri(dto.shortName);
             dto.lastImport = readJson(readLiteralValue(connection, dataSourceDescriptor, pLastImport(), metadataGraph), LastImportDto.class);
@@ -396,12 +413,18 @@ public class DataSourceService {
                     connection.add(dataSourceDescriptor, DCTERMS.DESCRIPTION, VALUE_FACTORY.createLiteral(request.getDescription()), metadataGraph);
                 }
             }
-            // sourceLocation -> app:sourceLocation (lets a user repoint a moved file)
-            if (request.getSourceLocation() != null) {
-                connection.remove(dataSourceDescriptor, pSourceLocation(), null, metadataGraph);
-                String location = normalizeSourceLocation(request.getSourceLocation());
-                if (location != null) {
-                    connection.add(dataSourceDescriptor, pSourceLocation(), VALUE_FACTORY.createLiteral(location), metadataGraph);
+            // What is imported: a defined folder for the importers that read one, else a path (lets a user repoint a moved file)
+            Importer importer = importerRegistry.resolveStoredImporterValue(request.getImporterId() != null ? request.getImporterId()
+                    : readLiteralValue(connection, dataSourceDescriptor, pSourceTool(), metadataGraph)).importer();
+            boolean isImportedFromDefinedFolder = importer == null ? definedFolderOf(connection, dataSourceDescriptor) != null : importer.isDefinedFolderRequired();
+            if (isImportedFromDefinedFolder) {
+                if (blankToNull(request.getDefinedFolderIri()) != null) {
+                    writeDefinedFolder(connection, dataSourceDescriptor, internalDefinedFolder(connection, request.getDefinedFolderIri()), metadataGraph);
+                }
+            } else {
+                connection.remove(dataSourceDescriptor, pDefinedFolder(), null, metadataGraph);
+                if (request.getSourceLocation() != null) {
+                    replaceLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), normalizeSourceLocation(request.getSourceLocation()), metadataGraph);
                 }
             }
 
@@ -485,13 +508,18 @@ public class DataSourceService {
         IRI dataSourceDescriptor = dataSourceDescriptorIri(request.getShortName());
         IRI dataSourceGraph = dataSourceGraphCtx(request.getShortName());
         ImporterResolution importerResolution = importerRegistry.resolveStoredImporterValue(importerIdToStore(request.getImporterId(), null));
-        String sourceLocation = normalizeSourceLocation(request.getSourceLocation());
+        boolean isDefinedFolderRequired = importerResolution.importer() != null && importerResolution.importer().isDefinedFolderRequired();
+        String sourceLocation = isDefinedFolderRequired ? null : normalizeSourceLocation(request.getSourceLocation());
 
         try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
 
             if (connection.hasStatement(dataSourceDescriptor, RDF.TYPE, null, false, metadataGraph)) {
                 throw new BadRequestException("DataSource already exists : " + request.getShortName());
             }
+            if (isDefinedFolderRequired && blankToNull(request.getDefinedFolderIri()) == null) {
+                throw definedFolderMissingException(importerResolution.importer());
+            }
+            IRI definedFolder = isDefinedFolderRequired ? internalDefinedFolder(connection, request.getDefinedFolderIri()) : null;
 
             connection.begin();
 
@@ -517,6 +545,7 @@ public class DataSourceService {
             if (sourceLocation != null) {
                 connection.add(dataSourceDescriptor, pSourceLocation(), VALUE_FACTORY.createLiteral(sourceLocation), metadataGraph);
             }
+            if (definedFolder != null) writeDefinedFolder(connection, dataSourceDescriptor, definedFolder, metadataGraph);
 
             Literal now = InternalDataBookkeeping.nowLiteral();
             connection.add(dataSourceDescriptor, DCTERMS.CREATED, now, metadataGraph);
@@ -526,9 +555,9 @@ public class DataSourceService {
             connection.commit(); // the metadata first: the import below reads it
         }
 
-        if ((uploadedRdfFile != null && !uploadedRdfFile.isEmpty()) || sourceLocation != null) {
+        if ((uploadedRdfFile != null && !uploadedRdfFile.isEmpty()) || sourceLocation != null || isDefinedFolderRequired) {
             try {
-                return importIntoExternalDataSource(request.getShortName(), new ImportParameters(null, null, null, null, uploadedRdfFile));
+                return importIntoExternalDataSource(request.getShortName(), new ImportParameters(null, null, null, null, null, uploadedRdfFile));
             } catch (RuntimeException e) {
                 // A failed first import creates nothing: the short name stays free for a new attempt.
                 try (RepositoryConnection connection = ProjectContext.getOpenProjectRepository().getConnection()) {
@@ -583,10 +612,11 @@ public class DataSourceService {
      *
      * @param importerId      a plugin name or {@code rdf-file}
      * @param sourceLocation  a path on this machine (file or directory); recorded once the import succeeds
+     * @param definedFolderIri the defined folder to read, for the importers that ask for one (they take no path); recorded likewise
      * @param uploadedRdfFile the bytes of an RDF file (RDF files only); wins over any path
      */
     public record ImportParameters(String importerId, Map<String, String> importerOptions, String importBaseIri,
-                                   String sourceLocation, MultipartFile uploadedRdfFile) {
+                                   String sourceLocation, String definedFolderIri, MultipartFile uploadedRdfFile) {
     }
 
     /** Replaces the content of an external source's graph (re-import); see {@link #importIntoExternalDataSource}. */
@@ -633,14 +663,15 @@ public class DataSourceService {
             Importer importer = importerResolution.importer();
             boolean isPluginImporter = importerResolution.status() == ImporterResolutionStatus.PLUGIN;
 
-            // The input: an upload (RDF files only), else a path on this machine
+            // The input: an upload (RDF files only), else a defined folder or a path on this machine
             MultipartFile uploadedRdfFile = importParameters.uploadedRdfFile() != null && !importParameters.uploadedRdfFile().isEmpty() ? importParameters.uploadedRdfFile() : null;
             if (uploadedRdfFile != null && isPluginImporter) {
                 throw new BadRequestException("The " + importer.label() + " importer reads a path on this machine: "
                         + "give the path instead of uploading a file.");
             }
-            String requestedSourceLocation = normalizeSourceLocation(importParameters.sourceLocation());
-            String sourceLocation = requestedSourceLocation != null ? requestedSourceLocation
+            IRI definedFolder = importer.isDefinedFolderRequired() ? definedFolderToImport(connection, dataSourceDescriptor, importParameters, importer) : null;
+            String requestedSourceLocation = definedFolder != null ? null : normalizeSourceLocation(importParameters.sourceLocation());
+            String sourceLocation = definedFolder != null ? availableRootPathOf(connection, definedFolder) : requestedSourceLocation != null ? requestedSourceLocation
                     : normalizeSourceLocation(readLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), metadataGraph));
             if (uploadedRdfFile == null) {
                 if (sourceLocation == null) {
@@ -661,10 +692,10 @@ public class DataSourceService {
                 String importBaseIri = blankToNull(importParameters.importBaseIri());
                 if (importBaseIri == null) importBaseIri = readLiteralValue(connection, dataSourceDescriptor, pImportBaseIri(), metadataGraph);
                 if (importBaseIri == null) importBaseIri = defaultImportBaseIri(shortName);
-                importSettings = new ImportSettings(importBaseIri, importerOptions);
+                importSettings = new ImportSettings(importBaseIri, importerOptions, definedFolder == null ? null : definedFolder.stringValue());
             } else {
                 String projectIriPrefix = projectService.getOpenProject().iriPrefix;
-                importSettings = new ImportSettings(projectIriPrefix == null ? "" : projectIriPrefix, Map.of());
+                importSettings = new ImportSettings(projectIriPrefix == null ? "" : projectIriPrefix, Map.of(), null);
             }
 
             if (uploadedRdfFile != null) {
@@ -692,15 +723,19 @@ public class DataSourceService {
             try (ImportWarningCollector importWarningCollector = ImportWarningCollector.start()) {
                 connection.clear(dataSourceGraph);
                 importer.emit(importInput, importSettings, sourceGraphInserter);
-                warnings = importWarningCollector.warnings();
+                warnings = importSettings.definedFolderIri() == null ? importWarningCollector.warnings()
+                        : withPathsInFolder(importWarningCollector.warnings(), importInput.pathOrFileName());
             }
 
             Literal importedAtLiteral = InternalDataBookkeeping.nowLiteral();
             String importedAt = importedAtLiteral.stringValue();
             connection.remove(dataSourceDescriptor, pLastSync(), null, metadataGraph);
             connection.add(dataSourceDescriptor, pLastSync(), importedAtLiteral, metadataGraph);
-            if (sourceLocationToRecord != null) {
-                replaceLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), sourceLocationToRecord, metadataGraph);
+            if (importSettings.definedFolderIri() != null) {
+                writeDefinedFolder(connection, dataSourceDescriptor, VALUE_FACTORY.createIRI(importSettings.definedFolderIri()), metadataGraph);
+            } else {
+                connection.remove(dataSourceDescriptor, pDefinedFolder(), null, metadataGraph);
+                if (sourceLocationToRecord != null) replaceLiteralValue(connection, dataSourceDescriptor, pSourceLocation(), sourceLocationToRecord, metadataGraph);
             }
             replaceLiteralValue(connection, dataSourceDescriptor, pSourceTool(), importer.id(), metadataGraph);
             if (isPluginImporter) {
@@ -712,7 +747,9 @@ public class DataSourceService {
             lastImport.importerVersion = importer.version();
             lastImport.statementCount = sourceGraphInserter.insertedStatementCount();
             lastImport.importedAt = importedAt;
-            lastImport.inputPathOrFileName = importInput.pathOrFileName();
+            // the path of a defined folder is only written with the folder
+            lastImport.inputPathOrFileName = importSettings.definedFolderIri() == null ? importInput.pathOrFileName()
+                    : nameOfDefinedFolder(connection, VALUE_FACTORY.createIRI(importSettings.definedFolderIri()));
             lastImport.warnings = warnings;
             replaceLiteralValue(connection, dataSourceDescriptor, pLastImport(), toJson(lastImport), metadataGraph);
 
@@ -748,6 +785,98 @@ public class DataSourceService {
         return new BadRequestException(failureMessageStart + lineSuffix + " : " + failure.getMessage());
     }
 
+    // --- the defined folder a source is imported from ---
+
+    /** The folder chosen in the form, else the recorded one. */
+    private IRI definedFolderToImport(RepositoryConnection connection, IRI dataSourceDescriptor, ImportParameters importParameters, Importer importer) {
+        IRI definedFolder = blankToNull(importParameters.definedFolderIri()) != null ? internalDefinedFolder(connection, importParameters.definedFolderIri())
+                : definedFolderOf(connection, dataSourceDescriptor);
+        if (definedFolder == null) throw definedFolderMissingException(importer);
+        return definedFolder;
+    }
+
+    private static void writeDefinedFolder(RepositoryConnection connection, IRI dataSourceDescriptor, IRI definedFolder, IRI metadataGraph) {
+        connection.remove(dataSourceDescriptor, pSourceLocation(), null, metadataGraph);
+        connection.remove(dataSourceDescriptor, pDefinedFolder(), null, metadataGraph);
+        connection.add(dataSourceDescriptor, pDefinedFolder(), definedFolder, metadataGraph);
+    }
+
+    /** Null for a source imported from a path or an uploaded file. */
+    private static IRI definedFolderOf(RepositoryConnection connection, IRI dataSourceDescriptor) {
+        try (var statements = connection.getStatements(dataSourceDescriptor, pDefinedFolder(), null, false, metadataGraphCtx())) {
+            return statements.hasNext() && statements.next().getObject() instanceof IRI definedFolder ? definedFolder : null;
+        }
+    }
+
+    /** The defined folders from which the external data sources are imported. */
+    public static Set<IRI> definedFoldersOfDataSources(RepositoryConnection connection) {
+        Set<IRI> definedFolders = new LinkedHashSet<>();
+        try (var statements = connection.getStatements(null, pDefinedFolder(), null, false, metadataGraphCtx())) {
+            for (Statement statement : statements) if (statement.getObject() instanceof IRI definedFolder) definedFolders.add(definedFolder);
+        }
+        return definedFolders;
+    }
+
+    /** The display names (else short names) of the data sources imported from a defined folder. */
+    public static List<String> namesOfDataSourcesImportedFrom(RepositoryConnection connection, IRI definedFolder) {
+        List<String> dataSourceNames = new ArrayList<>();
+        try (var statements = connection.getStatements(null, pDefinedFolder(), definedFolder, false, metadataGraphCtx())) {
+            for (Statement statement : statements) {
+                String dataSourceName = null;
+                for (IRI namePredicate : List.of(RDFS.LABEL, pShortName())) {
+                    try (var names = connection.getStatements(statement.getSubject(), namePredicate, null, false, metadataGraphCtx())) {
+                        if (dataSourceName == null && names.hasNext()) dataSourceName = names.next().getObject().stringValue();
+                    }
+                }
+                if (dataSourceName != null) dataSourceNames.add(dataSourceName);
+            }
+        }
+        dataSourceNames.sort(String.CASE_INSENSITIVE_ORDER);
+        return dataSourceNames;
+    }
+
+    /**
+     * A folder of the user, to import from. That of another data source is refused: it would be left without name nor
+     * path when this source is deleted.
+     */
+    private IRI internalDefinedFolder(RepositoryConnection connection, String definedFolderIri) {
+        IRI definedFolder;
+        try {
+            definedFolder = VALUE_FACTORY.createIRI(definedFolderIri.trim());
+        } catch (IllegalArgumentException notAnIri) {
+            throw new BadRequestException("Not the IRI of a folder: " + definedFolderIri);
+        }
+        if (!DefinedFolderStore.isInternalDefinedFolder(connection, definedFolder, internalDataSourceGraphIri())) {
+            throw new BadRequestException("Not one of the folders defined in this project: " + definedFolderIri);
+        }
+        return definedFolder;
+    }
+
+    private static String nameOfDefinedFolder(RepositoryConnection connection, IRI definedFolder) {
+        try (var statements = connection.getStatements(definedFolder, RDFS.LABEL, null, false)) {
+            return statements.hasNext() ? statements.next().getObject().stringValue() : "Unnamed folder";
+        }
+    }
+
+    private static String availableRootPathOf(RepositoryConnection connection, IRI definedFolder) {
+        String rootPath = DefinedFolderStore.rootPathOf(connection, definedFolder);
+        FolderAvailabilityChecker.Availability availability = FolderAvailabilityChecker.availabilityOf(rootPath);
+        if (availability.availability() != FolderAvailability.AVAILABLE) {
+            throw new BadRequestException("The folder \"" + nameOfDefinedFolder(connection, definedFolder) + "\" cannot be imported. " + availability.message());
+        }
+        return rootPath;
+    }
+
+    /** The warnings with the paths of the files from the defined folder, whose own path is not written in the descriptor. */
+    private static List<String> withPathsInFolder(List<String> warnings, String rootPath) {
+        String startOfPathsInside = rootPath.endsWith(File.separator) ? rootPath : rootPath + File.separator;
+        return warnings.stream().map(warning -> warning.replace(startOfPathsInside, "").replace(rootPath, ".")).toList();
+    }
+
+    private static BadRequestException definedFolderMissingException(Importer importer) {
+        return new BadRequestException("Choose the folder of this source: the " + importer.label() + " importer reads a defined folder of the project.");
+    }
+
     // --- importer metadata helpers ---
 
     /**
@@ -774,6 +903,7 @@ public class DataSourceService {
         importerOptions.forEach((name, value) -> {
             if (name == null || value == null || value.isBlank()) return;
             if (importer != null && !defaultValueByOptionName.containsKey(name)) return;
+            if (name.equals(Importer.DEFINED_FOLDER_IRI_OPTION)) return; // recorded as app:definedFolder
             if (value.trim().equals(defaultValueByOptionName.get(name))) return;
             optionsToStore.put(name, value.trim());
         });

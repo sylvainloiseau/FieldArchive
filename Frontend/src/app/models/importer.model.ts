@@ -21,6 +21,8 @@ export interface Importer {
   description: string;
   optionDefinitions: ImporterOption[];
   inputKind: InputKind;
+  /** The source is imported from a defined folder of the project, chosen instead of a path. */
+  isDefinedFolderRequired: boolean;
   origin: ImporterOrigin;
   version: string | null;
   pluginLocation: string | null;
@@ -56,6 +58,7 @@ export interface LastImport {
   importerVersion: string | null;
   statementCount: number;
   importedAt: string;
+  /** For a source imported from a defined folder, the name of this folder. */
   inputPathOrFileName: string;
   warnings: string[];
 }

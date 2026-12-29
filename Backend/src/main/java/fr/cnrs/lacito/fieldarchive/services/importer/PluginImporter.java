@@ -70,16 +70,15 @@ public final class PluginImporter implements Importer {
         if (!isDirectory && !inputKind.acceptsFile()) {
             throw new BadRequestException("The " + name + " importer reads a directory, not a file: " + path);
         }
-        ConverterOptions converterOptions = ConverterOptions.builder(settings.baseIri())
-                .setAll(settings.importerOptions())
-                .build();
+        ConverterOptions.Builder converterOptions = ConverterOptions.builder(settings.baseIri()).setAll(settings.importerOptions());
+        if (settings.definedFolderIri() != null) converterOptions.set(DEFINED_FOLDER_IRI_OPTION, settings.definedFolderIri());
 
         // The plugin may look things up through the context class loader (ServiceLoader, Rio…).
         Thread currentThread = Thread.currentThread();
         ClassLoader previousContextClassLoader = currentThread.getContextClassLoader();
         currentThread.setContextClassLoader(pluginClassLoader);
         try {
-            provider.create(path, converterOptions).convert(handler);
+            provider.create(path, converterOptions.build()).convert(handler);
         } finally {
             currentThread.setContextClassLoader(previousContextClassLoader);
         }

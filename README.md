@@ -92,9 +92,9 @@ Running the project from sources requires:
 - Angular CLI: `npm install -g @angular/cli`
 - Maven 3.8 or later
 - A GitHub token with the `read:packages` scope, declared in `~/.m2/settings.xml`: the build downloads
-  the importer plugin API (`io.github.sylvainloiseau:ricimporterplugin`) and the bundled importer plugins
-  (`io.github.sylvainloiseau:lameta2rico`) from GitHub Packages, which requires authentication even for
-  public packages:
+  the importer plugin API (`io.github.sylvainloiseau:ricimporterplugin`) from GitHub Packages, which requires
+  authentication even for public packages (the bundled importer plugin,
+  `io.github.sylvainloiseau:lameta2rico`, comes from Maven Central):
 
   ```xml
   <settings>

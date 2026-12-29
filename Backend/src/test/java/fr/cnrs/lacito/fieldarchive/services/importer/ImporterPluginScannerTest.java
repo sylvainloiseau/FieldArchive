@@ -67,12 +67,13 @@ class ImporterPluginScannerTest {
             assertThat(p.inputKind()).isEqualTo(InputKind.DIRECTORY);
             assertThat(p.origin()).isEqualTo(ImporterOrigin.BUNDLED);
             assertThat(p.optionDescriptors()).extracting(o -> o.name()).containsExactly("label");
+            assertThat(p.isDefinedFolderRequired()).isFalse();
             assertThat(p.pluginClassLoader()).isInstanceOf(URLClassLoader.class);
         });
 
         Model model = new LinkedHashModel();
         Path input = Files.createDirectories(tmp.resolve("input"));
-        r.plugins().get(0).emit(ImportInput.ofPath(input), new ImportSettings("http://ex.org/b", Map.of("label", "x")),
+        r.plugins().get(0).emit(ImportInput.ofPath(input), new ImportSettings("http://ex.org/b", Map.of("label", "x"), null),
                 new StatementCollector(model));
         assertThat(model).hasSize(1);
         assertThat(model.subjects().iterator().next().stringValue()).isEqualTo("http://ex.org/b/item");

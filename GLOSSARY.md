@@ -129,7 +129,9 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   source with a new import from its recorded *path* (or a new file). It runs in one
   transaction: if the import fails, the previous content is kept.
 - **Path** (source location) — the file or folder an external data source was imported
-  from, recorded so that it can be re-synchronised without choosing it again.
+  from, recorded so that it can be re-synchronised without choosing it again. A source imported
+  from a *defined folder* has no path of its own: it refers to the folder (`app:definedFolder`), whose
+  path is read at each synchronisation.
 - **Editable** — the property of a data source whose triples can be changed in the
   application: the internal data source is editable, external data sources are not.
   Likewise, an *entity* is editable when it has at least one triple in the internal source.
@@ -177,6 +179,8 @@ RDF terms) are given in `code` so that a term can be found in the sources.
   RDF file*).
 - **Importer options** — the parameters declared by a plugin (name, description, default
   value), edited per data source; only the values that differ from the default are stored.
+  An importer that declares `definedFolderIri` is imported from a *defined folder*, chosen in place of a
+  path (`isDefinedFolderRequired`); this folder is not shown among the options.
 - **Base IRI** — the namespace a plugin uses to build the IRIs of the entities it creates.
   Prefilled with `<project prefix>/source/<shortName>` and editable, it should not change
   after the first import: the same input then always yields the same IRIs, which keeps the
@@ -534,7 +538,8 @@ How files and folders of the computer are associated with the entities that desc
   *includes* (`relSubType:inc`) one or more Files, and is never a File itself; it is also a `premis:Representation`.
 - **Defined folder** (code: `DefinedFolderDto`, `DefinedFolderService`) — a folder of the computer that the user chose for the
   project: a `premis:StorageLocation` named in the data, the root of the *relative paths*. Its name is in the data, its
-  absolute path and its settings (*filters*) are in the *project property graph*. An external data source may name one too.
+  absolute path and its settings (*filters*) are in the *project property graph*. An external data source may name one too, or be imported from one: its plugin then places the files that it
+  describes in this folder, so that they are associated by the import.
 - **Storage location** — a `premis:StorageLocation` that is part of a *defined folder* (`dcterms:isPartOf`) and holds the
   *relative path* (`rdf:value`) of a File or of a folder.
 - **Relative path** (code: `RelativePath`) — the path of a file or folder from its defined folder, with `/` and in Unicode
