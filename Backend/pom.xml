@@ -33,20 +33,11 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.compiler.encoding>UTF-8</maven.compiler.encoding>
-        <!-- Importer plugin API, and the importer plugins shipped with the application -->
-        <ricimporterplugin.version>0.1.0-SNAPSHOT</ricimporterplugin.version>
+        <!-- Importer plugin API, and the importer plugins shipped with the application (from Maven Central) -->
+        <ricimporterplugin.version>0.1.3</ricimporterplugin.version>
         <lameta2rico.version>0.0.2</lameta2rico.version>
         <importer.plugins.dir>${project.build.directory}/ricImporterPlugins</importer.plugins.dir>
     </properties>
-    <!-- ricimporterplugin is published on GitHub Packages, which needs a token with read:packages in
-         ~/.m2/settings.xml (server id "github"), even for public packages. lameta2rico comes from Maven Central. -->
-    <repositories>
-        <repository>
-            <id>github</id>
-            <name>GitHub Packages</name>
-            <url>https://maven.pkg.github.com/sylvainloiseau/*</url>
-        </repository>
-    </repositories>
     <dependencies>
 		<!-- Dates, duration and format read inside the media files (Files page) -->
 		<dependency>
