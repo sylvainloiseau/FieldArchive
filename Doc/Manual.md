@@ -179,6 +179,8 @@ A query may contain **placeholders**, written between double braces: `{{entity}}
 
 ### Files page
 
+![Files page](img/Files.png)
+
 The **Files** page links the files and folders of your computer to the entities that describe them. It never moves, changes or deletes a file.
 
 **1. Choose your folders** (*Files settings*). *＋ Add folder* asks for a folder of your computer, the *defined folder*, and proposes its name. In the data, a file is known by the name of its folder and its path inside it (`Sessions/S3/S3.wav`), not by its full path: if the folder moves, or if you open the project on another computer, choose the new path once (*Change…*) and every link works again. For each folder you can leave out subfolders, kinds of files or name patterns (`*.wav`, `tmp/`); the preview shows what is kept and which rule left out the others.
@@ -210,6 +212,283 @@ In the entity editor, a *Files* block shows the files of an instantiation or of 
 Keys: `j`/`k` or the arrows move in the list, `←`/`→` close and open a folder, the space bar plays the preview, `Enter` opens the entity, `c` creates all, `e` opens *Create…*, `/` searches, `x` selects.
 
 **Privacy.** The full paths of your folders, which may contain your user name, stay out of the data, of the Turtle export and of the report. They are in the project *backup*, so that it can be restored as it was: keep this in mind before you share one.
+
+#### Illustrations
+
+These pictures show what the page writes in four common cases, for a defined folder named *Fieldwork 2019*. Each kind of entity keeps the same shape and symbol: ◷ an event, ▤ a record or a record set, ● an instantiation, a page with a folded corner for a file, and a folder for a storage location. The storage location that has a name (`rdfs:label`) is the defined folder itself; the others have a path inside it (`rdf:value`).
+
+##### *Create all* on a file
+
+Select `Sessions/S1_2019-07-14.wav` and press **⚡ Create all**. The instantiation, its record and its activity are created with the default names, and the date of the activity comes from the name of the file.
+
+![The entities created by "Create all" for one file](img/FilesCreateAll.svg)
+
+```turtle
+# "Create all" on the file Sessions/S1_2019-07-14.wav of the defined folder "Fieldwork 2019"
+# Written by FieldArchive in the internal data source. The IRIs are shortened: a real one is <prefix of the project>/Record/<identifier>.
+# Left out, here and in the picture: the format of the files (dcterms:format) and the dates of creation of the entities (dcterms:created).
+
+@prefix rico:       <https://www.ica.org/standards/RiC/ontology#> .
+@prefix premis:     <http://www.loc.gov/premis/rdf/v3/> .
+@prefix relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/> .
+@prefix dcterms:    <http://purl.org/dc/terms/> .
+@prefix rdf:        <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:         <http://example.org/archive/> .
+
+# The description, with the default names
+ex:activity a rico:Activity ;
+    rico:name "Event resulting in S1_2019-07-14" ;
+    rico:date "2019-07-14"^^xsd:date .
+
+ex:record a rico:Record ;
+    rico:name "Record S1_2019-07-14" ;
+    rico:documents ex:activity .
+
+ex:instantiation a rico:Instantiation , premis:Representation ;
+    rico:name "S1_2019-07-14.wav" ;
+    rico:isOrWasDigitalInstantiationOf ex:record ;
+    relSubType:inc ex:file .
+
+# The file and its place
+ex:file a premis:File ;
+    premis:originalName "S1_2019-07-14.wav" ;
+    premis:size "96044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfFile .
+
+ex:locationOfFile a premis:StorageLocation ;
+    rdf:value "Sessions/S1_2019-07-14.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# The defined folder, there before; its absolute path is not in the data
+ex:definedFolder a premis:StorageLocation ;
+    rdfs:label "Fieldwork 2019" .
+```
+
+This Turtle is also in [img/FilesCreateAll.ttl](img/FilesCreateAll.ttl).
+
+##### A folder as a RecordSet, with a record for each file
+
+1. Select the folder `Sessions/S2` and press **＋ Create…**. Choose *a RecordResource*, then the type *Record set*. The new activity that the window proposes is kept.
+2. Select `song.wav` and press **＋ Create…**. Keep the new instantiation and the new record, keep *included in "S2" (record set of the folder)* ticked, and choose *None* for the activity: it is that of the record set.
+3. Do the same for `story.wav`.
+
+![A folder described as a RecordSet, which includes the record of each of its two files](img/FilesFolderAsRecordSet.svg)
+
+```turtle
+# The folder Sessions/S2 described as a RecordSet, then each of its two files with a Record of its own
+# Written by FieldArchive in the internal data source. The IRIs are shortened: a real one is <prefix of the project>/Record/<identifier>.
+# Left out, here and in the picture: the format of the files (dcterms:format) and the dates of creation of the entities (dcterms:created).
+
+@prefix rico:       <https://www.ica.org/standards/RiC/ontology#> .
+@prefix premis:     <http://www.loc.gov/premis/rdf/v3/> .
+@prefix relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/> .
+@prefix dcterms:    <http://purl.org/dc/terms/> .
+@prefix rdf:        <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:         <http://example.org/archive/> .
+
+# "Create…" on the folder: a RecordResource, of the type RecordSet
+ex:recordSet a rico:RecordSet ;
+    rico:name "S2" ;
+    rico:documents ex:activity ;
+    dcterms:relation ex:locationOfFolder .
+
+ex:activity a rico:Activity ;
+    rico:name "Event resulting in S2" ;
+    rico:date "2019-07-16"^^xsd:date .
+
+ex:locationOfFolder a premis:StorageLocation ;
+    rdf:value "Sessions/S2" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# "Create…" on song.wav: a new Record, included in the record set of the folder, without activity
+ex:instantiationOfSong a rico:Instantiation , premis:Representation ;
+    rico:name "song.wav" ;
+    rico:isOrWasDigitalInstantiationOf ex:recordOfSong ;
+    relSubType:inc ex:fileSong .
+
+ex:recordOfSong a rico:Record ;
+    rico:name "Record song" ;
+    rico:isOrWasIncludedIn ex:recordSet .
+
+ex:fileSong a premis:File ;
+    premis:originalName "song.wav" ;
+    premis:size "64044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfSong .
+
+ex:locationOfSong a premis:StorageLocation ;
+    rdf:value "Sessions/S2/song.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# "Create…" on story.wav: the same choices
+ex:instantiationOfStory a rico:Instantiation , premis:Representation ;
+    rico:name "story.wav" ;
+    rico:isOrWasDigitalInstantiationOf ex:recordOfStory ;
+    relSubType:inc ex:fileStory .
+
+ex:recordOfStory a rico:Record ;
+    rico:name "Record story" ;
+    rico:isOrWasIncludedIn ex:recordSet .
+
+ex:fileStory a premis:File ;
+    premis:originalName "story.wav" ;
+    premis:size "128044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfStory .
+
+ex:locationOfStory a premis:StorageLocation ;
+    rdf:value "Sessions/S2/story.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# The defined folder, there before; its absolute path is not in the data
+ex:definedFolder a premis:StorageLocation ;
+    rdfs:label "Fieldwork 2019" .
+```
+
+This Turtle is also in [img/FilesFolderAsRecordSet.ttl](img/FilesFolderAsRecordSet.ttl).
+
+##### A folder as a Record, with one instantiation of two files
+
+1. Select the folder `Sessions/S3` and press **＋ Create…**. Choose *a RecordResource*, then the type *Record*. The new activity that the window proposes is kept.
+2. Select `tale_part1.wav` and press **＋ Create…**. Click **＋ another file…** and tick `tale_part2.wav`: the new instantiation then has two files. Keep the new record, and choose *None* for the activity.
+
+![A folder described as a Record, and one instantiation that has the two files of the folder](img/FilesFolderAsRecord.svg)
+
+```turtle
+# The folder Sessions/S3 described as a Record, then its two files as one Instantiation
+# Written by FieldArchive in the internal data source. The IRIs are shortened: a real one is <prefix of the project>/Record/<identifier>.
+# Left out, here and in the picture: the format of the files (dcterms:format) and the dates of creation of the entities (dcterms:created).
+
+@prefix rico:       <https://www.ica.org/standards/RiC/ontology#> .
+@prefix premis:     <http://www.loc.gov/premis/rdf/v3/> .
+@prefix relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/> .
+@prefix dcterms:    <http://purl.org/dc/terms/> .
+@prefix rdf:        <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:         <http://example.org/archive/> .
+
+# "Create…" on the folder: a RecordResource, of the type Record
+ex:recordOfFolder a rico:Record ;
+    rico:name "S3" ;
+    rico:documents ex:activity ;
+    dcterms:relation ex:locationOfFolder .
+
+ex:activity a rico:Activity ;
+    rico:name "Event resulting in S3" ;
+    rico:date "2019-07-18"^^xsd:date .
+
+ex:locationOfFolder a premis:StorageLocation ;
+    rdf:value "Sessions/S3" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# "Create…" on tale_part1.wav, with "+ another file…": one Instantiation of two files, a new Record, without activity
+ex:instantiationOfTale a rico:Instantiation , premis:Representation ;
+    rico:name "tale_part" ;
+    rico:isOrWasDigitalInstantiationOf ex:recordOfTale ;
+    relSubType:inc ex:filePart1 , ex:filePart2 .
+
+ex:recordOfTale a rico:Record ;
+    rico:name "Record tale_part" .
+
+ex:filePart1 a premis:File ;
+    premis:originalName "tale_part1.wav" ;
+    premis:size "160044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfPart1 .
+
+ex:locationOfPart1 a premis:StorageLocation ;
+    rdf:value "Sessions/S3/tale_part1.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+ex:filePart2 a premis:File ;
+    premis:originalName "tale_part2.wav" ;
+    premis:size "32044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfPart2 .
+
+ex:locationOfPart2 a premis:StorageLocation ;
+    rdf:value "Sessions/S3/tale_part2.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# The defined folder, there before; its absolute path is not in the data
+ex:definedFolder a premis:StorageLocation ;
+    rdfs:label "Fieldwork 2019" .
+```
+
+This Turtle is also in [img/FilesFolderAsRecord.ttl](img/FilesFolderAsRecord.ttl).
+
+The new record is not linked to that of the folder. The window offers *included in…* only when the folder is a record set, because in RiC-O only a record set includes records. To make the two files an instantiation of the record *S3* itself, choose *Existing* instead of *New* for the record, then select *S3*, which the window suggests. To have the new record included in the description of the folder, describe the folder as a record set: this is the next case.
+
+##### A folder as a RecordSet, with one instantiation of two files
+
+1. Select the folder `Sessions/S3` and press **＋ Create…**. Choose *a RecordResource*, then the type *Record set*. The new activity that the window proposes is kept.
+2. Select `tale_part1.wav` and press **＋ Create…**. Click **＋ another file…** and tick `tale_part2.wav`: the new instantiation then has two files. Keep the new record, keep *included in "S3" (record set of the folder)* ticked, and choose *None* for the activity: it is that of the record set.
+
+![A folder described as a RecordSet, which includes one record, whose instantiation has the two files of the folder](img/FilesFolderAsRecordSetOneInstantiation.svg)
+
+```turtle
+# The folder Sessions/S3 described as a RecordSet, then its two files as one Instantiation
+# Written by FieldArchive in the internal data source. The IRIs are shortened: a real one is <prefix of the project>/Record/<identifier>.
+# Left out, here and in the picture: the format of the files (dcterms:format) and the dates of creation of the entities (dcterms:created).
+
+@prefix rico:       <https://www.ica.org/standards/RiC/ontology#> .
+@prefix premis:     <http://www.loc.gov/premis/rdf/v3/> .
+@prefix relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/> .
+@prefix dcterms:    <http://purl.org/dc/terms/> .
+@prefix rdf:        <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:         <http://example.org/archive/> .
+
+# "Create…" on the folder: a RecordResource, of the type RecordSet
+ex:recordSet a rico:RecordSet ;
+    rico:name "S3" ;
+    rico:documents ex:activity ;
+    dcterms:relation ex:locationOfFolder .
+
+ex:activity a rico:Activity ;
+    rico:name "Event resulting in S3" ;
+    rico:date "2019-07-18"^^xsd:date .
+
+ex:locationOfFolder a premis:StorageLocation ;
+    rdf:value "Sessions/S3" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# "Create…" on tale_part1.wav, with "+ another file…": one Instantiation of two files, a new Record included in the record set of the folder, without activity
+ex:instantiationOfTale a rico:Instantiation , premis:Representation ;
+    rico:name "tale_part" ;
+    rico:isOrWasDigitalInstantiationOf ex:recordOfTale ;
+    relSubType:inc ex:filePart1 , ex:filePart2 .
+
+ex:recordOfTale a rico:Record ;
+    rico:name "Record tale_part" ;
+    rico:isOrWasIncludedIn ex:recordSet .
+
+ex:filePart1 a premis:File ;
+    premis:originalName "tale_part1.wav" ;
+    premis:size "160044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfPart1 .
+
+ex:locationOfPart1 a premis:StorageLocation ;
+    rdf:value "Sessions/S3/tale_part1.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+ex:filePart2 a premis:File ;
+    premis:originalName "tale_part2.wav" ;
+    premis:size "32044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfPart2 .
+
+ex:locationOfPart2 a premis:StorageLocation ;
+    rdf:value "Sessions/S3/tale_part2.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# The defined folder, there before; its absolute path is not in the data
+ex:definedFolder a premis:StorageLocation ;
+    rdfs:label "Fieldwork 2019" .
+```
+
+This Turtle is also in [img/FilesFolderAsRecordSetOneInstantiation.ttl](img/FilesFolderAsRecordSetOneInstantiation.ttl).
 
 ## Asking questions in natural language
 

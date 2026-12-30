@@ -1,0 +1,58 @@
+# The folder Sessions/S3 described as a RecordSet, then its two files as one Instantiation
+# Written by FieldArchive in the internal data source. The IRIs are shortened: a real one is <prefix of the project>/Record/<identifier>.
+# Left out, here and in the picture: the format of the files (dcterms:format) and the dates of creation of the entities (dcterms:created).
+
+@prefix rico:       <https://www.ica.org/standards/RiC/ontology#> .
+@prefix premis:     <http://www.loc.gov/premis/rdf/v3/> .
+@prefix relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/> .
+@prefix dcterms:    <http://purl.org/dc/terms/> .
+@prefix rdf:        <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:         <http://example.org/archive/> .
+
+# "Create…" on the folder: a RecordResource, of the type RecordSet
+ex:recordSet a rico:RecordSet ;
+    rico:name "S3" ;
+    rico:documents ex:activity ;
+    dcterms:relation ex:locationOfFolder .
+
+ex:activity a rico:Activity ;
+    rico:name "Event resulting in S3" ;
+    rico:date "2019-07-18"^^xsd:date .
+
+ex:locationOfFolder a premis:StorageLocation ;
+    rdf:value "Sessions/S3" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# "Create…" on tale_part1.wav, with "+ another file…": one Instantiation of two files, a new Record included in the record set of the folder, without activity
+ex:instantiationOfTale a rico:Instantiation , premis:Representation ;
+    rico:name "tale_part" ;
+    rico:isOrWasDigitalInstantiationOf ex:recordOfTale ;
+    relSubType:inc ex:filePart1 , ex:filePart2 .
+
+ex:recordOfTale a rico:Record ;
+    rico:name "Record tale_part" ;
+    rico:isOrWasIncludedIn ex:recordSet .
+
+ex:filePart1 a premis:File ;
+    premis:originalName "tale_part1.wav" ;
+    premis:size "160044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfPart1 .
+
+ex:locationOfPart1 a premis:StorageLocation ;
+    rdf:value "Sessions/S3/tale_part1.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+ex:filePart2 a premis:File ;
+    premis:originalName "tale_part2.wav" ;
+    premis:size "32044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfPart2 .
+
+ex:locationOfPart2 a premis:StorageLocation ;
+    rdf:value "Sessions/S3/tale_part2.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# The defined folder, there before; its absolute path is not in the data
+ex:definedFolder a premis:StorageLocation ;
+    rdfs:label "Fieldwork 2019" .

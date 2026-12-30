@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 706" width="1030" height="706" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">The folder Sessions/S3 described as a RecordSet, then its two files as one Instantiation</title>
+  <desc id="desc">The record set of the folder documents an activity and is related to the storage location of the folder. One record is included in it; its instantiation includes the two files of the folder.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#334155"/></marker></defs>
+  <rect width="1030" height="706" fill="#ffffff"/>
+  <g fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)">
+    <path d="M390 61H272"/>
+    <path d="M640 61H758"/>
+    <path d="M330 164V130H515V100"/>
+    <path d="M330 300V240"/>
+    <path d="M280 374V404H145V434"/>
+    <path d="M380 374V404H515V434"/>
+    <path d="M145 510V574"/>
+    <path d="M515 510V574"/>
+    <path d="M640 613H758"/>
+    <path d="M145 650V680H885V652"/>
+    <path d="M885 98V574"/>
+  </g>
+  <g data-entity="ex:activity">
+    <g fill="#fff7ed" stroke="#ea580c" stroke-width="2"><rect x="20" y="24" width="250" height="74" rx="37"/></g>
+    <text x="145" y="47" text-anchor="middle" font-size="13" font-weight="bold" fill="#9a3412">◷ rico:Activity</text>
+    <text x="145" y="65" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;Event resulting in S3&quot;</text>
+    <text x="145" y="83" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:date</tspan> &quot;2019-07-18&quot;</text>
+  </g>
+  <g data-entity="ex:recordSet">
+    <g fill="#dcfce7" stroke="#16a34a" stroke-width="2"><rect x="390" y="24" width="250" height="74"/></g>
+    <text x="515" y="56" text-anchor="middle" font-size="13" font-weight="bold" fill="#166534">▤ rico:RecordSet</text>
+    <text x="515" y="74" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;S3&quot;</text>
+  </g>
+  <g data-entity="ex:locationOfFolder">
+    <g fill="#f1f5f9" stroke="#64748b" stroke-width="2"><path d="M760 98V15H834L843 24H1010V98Z"/></g>
+    <text x="885" y="56" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">premis:StorageLocation</text>
+    <text x="885" y="74" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rdf:value</tspan> &quot;Sessions/S3&quot;</text>
+  </g>
+  <g data-entity="ex:recordOfTale">
+    <g fill="#dcfce7" stroke="#16a34a" stroke-width="2"><rect x="205" y="164" width="250" height="74"/></g>
+    <text x="330" y="196" text-anchor="middle" font-size="13" font-weight="bold" fill="#166534">▤ rico:Record</text>
+    <text x="330" y="214" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;Record tale_part&quot;</text>
+  </g>
+  <g data-entity="ex:instantiationOfTale">
+    <g fill="#dbeafe" stroke="#2563eb" stroke-width="2"><path d="M223 300H437L455 337L437 374H223L205 337Z"/></g>
+    <text x="330" y="323" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e40af">● rico:Instantiation</text>
+    <text x="330" y="341" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e40af">premis:Representation</text>
+    <text x="330" y="359" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;tale_part&quot;</text>
+  </g>
+  <g data-entity="ex:filePart1">
+    <g fill="#f3e8ff" stroke="#9333ea" stroke-width="2"><path d="M20 436H252L270 454V510H20Z"/><path d="M252 436V454H270" fill="none"/></g>
+    <text x="145" y="459" text-anchor="middle" font-size="13" font-weight="bold" fill="#6b21a8">premis:File</text>
+    <text x="145" y="477" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">premis:originalName</tspan> &quot;tale_part1.wav&quot;</text>
+    <text x="145" y="495" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">premis:size</tspan> &quot;160044&quot;</text>
+  </g>
+  <g data-entity="ex:filePart2">
+    <g fill="#f3e8ff" stroke="#9333ea" stroke-width="2"><path d="M390 436H622L640 454V510H390Z"/><path d="M622 436V454H640" fill="none"/></g>
+    <text x="515" y="459" text-anchor="middle" font-size="13" font-weight="bold" fill="#6b21a8">premis:File</text>
+    <text x="515" y="477" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">premis:originalName</tspan> &quot;tale_part2.wav&quot;</text>
+    <text x="515" y="495" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">premis:size</tspan> &quot;32044&quot;</text>
+  </g>
+  <g data-entity="ex:locationOfPart1">
+    <g fill="#f1f5f9" stroke="#64748b" stroke-width="2"><path d="M20 650V567H94L103 576H270V650Z"/></g>
+    <text x="145" y="608" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">premis:StorageLocation</text>
+    <text x="145" y="626" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rdf:value</tspan> &quot;Sessions/S3/tale_part1.wav&quot;</text>
+  </g>
+  <g data-entity="ex:locationOfPart2">
+    <g fill="#f1f5f9" stroke="#64748b" stroke-width="2"><path d="M390 650V567H464L473 576H640V650Z"/></g>
+    <text x="515" y="608" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">premis:StorageLocation</text>
+    <text x="515" y="626" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rdf:value</tspan> &quot;Sessions/S3/tale_part2.wav&quot;</text>
+  </g>
+  <g data-entity="ex:definedFolder">
+    <g fill="#f1f5f9" stroke="#64748b" stroke-width="2"><path d="M760 650V567H834L843 576H1010V650Z"/></g>
+    <text x="885" y="608" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">premis:StorageLocation</text>
+    <text x="885" y="626" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rdfs:label</tspan> &quot;Fieldwork 2019&quot;</text>
+  </g>
+  <g font-size="12.5" font-style="italic" fill="#334155" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">
+    <text x="330" y="53" text-anchor="middle">rico:documents</text>
+    <text x="700" y="53" text-anchor="middle">dcterms:relation</text>
+    <text x="340" y="122" text-anchor="start">rico:isOrWasIncludedIn</text>
+    <text x="340" y="273" text-anchor="start">rico:isOrWasDigitalInstantiationOf</text>
+    <text x="155" y="398" text-anchor="start">relSubType:inc</text>
+    <text x="505" y="398" text-anchor="end">relSubType:inc</text>
+    <text x="155" y="545" text-anchor="start">premis:storedAt</text>
+    <text x="525" y="545" text-anchor="start">premis:storedAt</text>
+    <text x="700" y="605" text-anchor="middle">dcterms:isPartOf</text>
+    <text x="515" y="675" text-anchor="middle">dcterms:isPartOf</text>
+    <text x="895" y="340" text-anchor="start">dcterms:isPartOf</text>
+  </g>
+</svg>
