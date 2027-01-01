@@ -6,11 +6,13 @@ Linguists have few solutions for the description of this data, that would make t
 
 This application tries to address these needs. It has the following features:
 
-- *It does not try to replace existing apps when they exist for specific types of data.* Many useful applications exist for the annotation of specific types of data (photographs, biographical data, etc.). They can obviously not be replaced as input devices. Instead, the FieldArchive app lets you define "External sources" for data regularly re-imported from such apps, and aggregates that data with data created directly in the app. Data coming from external sources cannot be modified or deleted in the application; instead, they can be edited in the source application and imported again (unless one decides to import them permanently).
+- *It does not try to replace existing apps when they exist for specific types of data.* Many useful applications exist for the annotation of specific types of data (photographs, biographical data, etc.). They can obviously not be replaced as input devices.   
+  - Instead, the FieldArchive app lets you define "External sources" for data regularly re-imported from such apps, and aggregates that data with data created directly in the app. Data coming from external sources cannot be modified or deleted in the application; instead, they can be edited in the source application and imported again (unless one decides to import them permanently).
+  - *FieldArchive offers an algorithm for data deduplication (or record linkage)*: identical entities can be referred to using different IDs in different data sources. The algorithm identifies IDs likely to refer to the same real-world entity in two data sources, and allows users to confirm or reject such linkage. Once linked, the application will smoothly aggregate data from different sources.
 - *FieldArchive uses RDF as the data model for the representation of data.* RDF allows you to link data easily and to use various ontologies according to the user's needs.
-- *FieldArchive facilitates the use of an archiving ontology, RiC-O [Records in Contexts](https://www.ica.org/standards/RiC/RiC-O_1-1.html)*. RiC-O is defined for archival use and helps to describe the data in a way suitable for archivists. However, the user can refer to any other ontology to describe the data, such as PNV [Person Name Vocabulary](https://www.lodewijkpetram.nl/vocab/pnv/doc/) for complex naming systems, [Bio](https://vocab.org/bio/) for biographical data, the [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/) vocabularies (the fifteen elements `dc:`, the DCMI Metadata Terms `dcterms:` and the DCMI Type Vocabulary `dcmitype:`) for general descriptive metadata, etc.
-- *FieldArchive offers an algorithm for data deduplication (or record linkage)*: identical entities can be referred to using different IDs in different data sources. The algorithm identifies IDs likely to refer to the same real-world entity in two data sources, and allows users to confirm or reject such linkage. Once linked, the application will smoothly aggregate data from different sources.
-
+  - *FieldArchive facilitates the use of an archiving ontology, RiC-O [Records in Contexts](https://www.ica.org/standards/RiC/RiC-O_1-1.html)*. RiC-O is defined for archival use and helps to describe the data in a way suitable for archivists.
+  - However, the user can refer to any other ontology to describe the data, such as PNV [Person Name Vocabulary](https://www.lodewijkpetram.nl/vocab/pnv/doc/) for complex naming systems, [Bio](https://vocab.org/bio/) for biographical data, the [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/) vocabularies (the fifteen elements `dc:`, the DCMI Metadata Terms `dcterms:` and the DCMI Type Vocabulary `dcmitype:`) for general descriptive metadata, etc.
+- RDF data can be searched with the Sparql language, which is powerfull but complex. FieldArchive offer an editor for this language, but also an interface in order to turn natural language query in 
 ## Configuration and data directory
 
 An application configuration directory is created at `$APP_CONFIG_DIR/FieldArchive`, where $APP_CONFIG_DIR is the directory for application configuration files in your system (typically `~/.config/` on Unix-like systems, `~/Library/Application\ Support/` on macOS).
@@ -23,11 +25,11 @@ The home page provides access to the project management page, where you can crea
 
 You can export a project into a zipped archive in order to back it up, share it with others, or reinstall it on a different machine.
 
-![Project management page](img/Project.png)
+![Project management page](img/ProjectPage.png)
 
 ### Data sources management
 
-![Data source management page](img/DataSource.png)
+![Data source management page](img/DataSourcePage.png)
 
 Re-importing ("syncing") data annotated in a third-party app is a core feature: the user can export data from a third-party tool (such as [Tropy](https://tropy.org), [Lameta](https://www.lameta.org/home), [Gramps](https://gramps-project.org)) and re-import it into FieldArchive when necessary, replacing the previously imported data.
 
@@ -51,7 +53,7 @@ In the application, all triples coming from the various sources are shown togeth
 
 ### Data matching
 
-![Data matching page](img/DataMatching.png)
+![Data matching page](img/MatchingPage.png)
 
 The same person, place or document is often described in several data sources under different IRIs: a speaker recorded in Gramps and photographed in Tropy, for instance. The **Data matching** page (button on the data sources page) finds these entities, lets you confirm or reject each proposal, and remembers your decisions.
 
@@ -66,7 +68,7 @@ The same person, place or document is often described in several data sources un
 
 **Matching settings** (button on the data sources page, or ⚙ on the matching page) decide what is compared:
 
-![Data matching settings page](img/MatchingSettings.png)
+![Data matching settings page](img/MatchingSettingPage.png)
 
 - *Type groups* gather equivalent classes from different vocabularies (e.g. `foaf:Person` and `rico:Person`). Only entities of the same group are compared; subclasses are included.
 - In each group, *concepts* list the properties expressing the same information (e.g. `foaf:name`, `rico:name`), how to compare them (text, name, date, exact value…), and their weight in the score. A *required* concept must be comparable for a pair to be proposed; the *minimum evidence* prevents a match on a single minor property.
@@ -76,7 +78,7 @@ The same person, place or document is often described in several data sources un
 
 ### Resources page
 
-![Entities page](img/Entities.png)
+![Entities page](img/EntitiesPage.png)
 
 The Resources page allows you to visualize, filter, edit and navigate through the RDF entities of the active project.
 
@@ -179,7 +181,7 @@ A query may contain **placeholders**, written between double braces: `{{entity}}
 
 ### Files page
 
-![Files page](img/Files.png)
+![Files page](img/FilesPage.png)
 
 The **Files** page links the files and folders of your computer to the entities that describe them. It never moves, changes or deletes a file.
 
