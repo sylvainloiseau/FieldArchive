@@ -12,9 +12,9 @@ This application tries to address these needs. It has the following features:
 - *FieldArchive uses RDF as the data model for the representation of data.* RDF allows you to link data easily and to use various ontologies according to the user's needs.
   - *FieldArchive facilitates the use of an archiving ontology, RiC-O [Records in Contexts](https://www.ica.org/standards/RiC/RiC-O_1-1.html)*. RiC-O is defined for archival use and helps to describe the data in a way suitable for archivists.
   - However, the user can refer to any other ontology to describe the data, such as PNV [Person Name Vocabulary](https://www.lodewijkpetram.nl/vocab/pnv/doc/) for complex naming systems, [Bio](https://vocab.org/bio/) for biographical data, the [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/) vocabularies (the fifteen elements `dc:`, the DCMI Metadata Terms `dcterms:` and the DCMI Type Vocabulary `dcmitype:`) for general descriptive metadata, etc.
-- RDF data can be searched with the Sparql language. Since Sparql is powerfull but complex, FieldArchive offers:
+- RDF data can be searched with the SPARQL language. Since SPARQL is powerful but complex, FieldArchive offers:
   - an editor with helper buttons
-  - an interface offering to use LLM in order to turn natural language query into Sparql one.
+  - an interface that uses LLM in order to turn a question in natural language into a SPARQL query.
 
 ## Configuration and data directory
 
@@ -28,7 +28,7 @@ The home page provides access to the project management page, where you can crea
 
 You can export a project into a zipped archive in order to back it up, share it with others, or reinstall it on a different machine.
 
-![Project management page](img/ProjectPage.png)
+![Project management page](img/ProjectPageWithAction.png)
 
 ### Data sources management
 
