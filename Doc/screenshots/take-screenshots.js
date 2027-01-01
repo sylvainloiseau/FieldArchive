@@ -27,6 +27,9 @@ const DEFAULT_WINDOW_SIZE = { width: 1190, height: 700 };
 /** Pictures have two pixels per point, whatever the screen, as on a high-density display. */
 const PIXELS_PER_POINT = 2;
 const WAIT_LIMIT_IN_MILLISECONDS = 20000;
+/** The arrow of the mouse; its tip is its top left corner. It lets the mouse through, so that the page does not see it. */
+const POINTER_PICTURE = `<svg id="screenshot-pointer" width="17" height="25" viewBox="-1 -1 17 25" style="position: fixed; z-index: 100000; margin: -1px; pointer-events: none; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.4))">
+  <path d="M0 0V17L4 13.4L6.6 19.6L9.6 18.3L7 12.3H12.3Z" fill="#000" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 
 const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldarchive-screenshots-'));
 const installedApplicationData = path.join(app.getPath('appData'), 'field_archive');
@@ -179,6 +182,39 @@ class ScenePage {
     await this.waitUntilAtRest();
   }
 
+  /** Moves the mouse over the button, tab, link… that has this text or aria-label, without clicking. */
+  pointAt(label, place) {
+    return this.movePointerOver(`findElementLabelled(${JSON.stringify(label)})`, `"${label}"`, place);
+  }
+
+  /** The same for an element that only a CSS selector tells apart. */
+  pointAtSelector(selector, place) {
+    return this.movePointerOver(`document.querySelector(${JSON.stringify(selector)})`, selector, place);
+  }
+
+  /**
+   * Moves the mouse over an element, so that the page shows what it shows at this moment (buttons, colours…), and draws
+   * the pointer there, since a picture of the page has none.
+   * `place` is the point of the element: { x: 0, y: 0 } its top left corner, { x: 1, y: 1 } its bottom right one, by default its centre.
+   */
+  async movePointerOver(element, description, { x = 0.5, y = 0.5 } = {}) {
+    await this.waitUntil(element, description);
+    const point = await this.evaluate(`(() => {
+      const element = ${element};
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const box = element.getBoundingClientRect();
+      return { x: Math.round(box.left + box.width * ${x}), y: Math.round(box.top + box.height * ${y}) };
+    })()`);
+    this.window.webContents.sendInputEvent({ type: 'mouseMove', ...point });
+    await this.waitUntil(`${element}.matches(':hover')`, `the mouse to be over ${description}`);
+    await this.evaluate(`(() => {
+      document.getElementById('screenshot-pointer')?.remove();
+      document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(POINTER_PICTURE)});
+      Object.assign(document.getElementById('screenshot-pointer').style, { left: '${point.x}px', top: '${point.y}px' });
+    })()`);
+    await this.waitUntilAtRest();
+  }
+
   /** Chooses in the drop-down list `label` the option whose text is, or starts with, `optionText`. */
   async choose(label, optionText) {
     const list = `document.querySelector('select[aria-label=' + ${JSON.stringify(JSON.stringify(label))} + ']')`;
@@ -199,6 +235,19 @@ class ScenePage {
 
   waitForText(text) {
     return this.waitUntil(`document.body.innerText.includes(${JSON.stringify(text)})`, `the text "${text}"`);
+  }
+
+  /** Loads the fonts of the application, which come from the Internet: a picture taken before would have those of the system. */
+  async loadFonts() {
+    // an async function gives a promise of the browser, which Electron waits for, unlike those of zone.js (Promise.all, then)
+    const loadedFontCounts = await this.evaluate(`(async () => {
+      const counts = [];
+      for (const font of ['400 14px Roboto', '500 14px Roboto', '24px "Material Icons"']) {
+        try { counts.push((await document.fonts.load(font)).length); } catch { counts.push(0); }
+      }
+      return counts;
+    })()`);
+    if (loadedFontCounts.includes(0)) console.warn('The fonts of the application could not be loaded (no Internet connection?): the picture has those of the system.');
   }
 
   /** Nothing is loading any more, and the fonts are there. */
@@ -245,6 +294,7 @@ async function takeScreenshot(sceneName, { projectToCopy, dataDirectory }) {
   const page = new ScenePage(window, backendAddress);
   try {
     await window.loadFile(FRONTEND_PAGE);
+    await page.loadFonts();
     await page.waitForText(scene.project);
     await scene.show(page);
     const picture = path.join(REPOSITORY, scene.output);
