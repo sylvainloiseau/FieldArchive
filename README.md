@@ -19,7 +19,7 @@ FieldArchive help aggregating the information that you have entered in your favo
 - Create and edit entities (person, place, document, event, etc.) within the app.
 - Define optional *ExternalDataSources* for your project: an ExternalDataSource consist of data that are imported from another application (a photo database manager, etc.) that are read-only in FieldArchive and compartimented: you can drop it, replace it with a fresh import -- so that it reflects the changes you have made in the third-party application -- and so on.
 - Perform *record linkage* (matching, deduplication) in order to identify IRI that describe identical entities in the different DataSources, producing an aggregated description of the places, persons, events, documents and realia coming from various annotation tools.
-- Link the files and folders of your computer to the entities that describe them: suggestions from names, dates and contents, creation of the instantiation, record and activity in one click, transcriptions recognised, moved and altered files found again. The full paths never enter the data.
+- Link the files and folders of your computer to the entities that describe them: suggestions from names, dates and contents, creation of the instantiation, record and activity in one click, transcriptions recognised, moved and altered files found again. The full paths never enter the data. See the [illustrations](Doc/Manual.md#illustrations) of what is written.
 - Extend the application with additional RDF ontologies (for complex biographical information, detailed proper-name descriptions, etc.): the ontologies are loaded by the application at startup, and the types and properties they define become available in every editing form.
 - Query the data with SPARQL, use an LLM to generate SPARQL query from natural language query
 
@@ -204,6 +204,16 @@ The application follows a three-layer architecture:
 - **Persistence**: an RDF4J NativeStore triplestore that persists RDF data on disk
 
 The frontend and the backend communicate over HTTP REST on port 8080. In development, the frontend runs on port 4200.
+
+### Take the screenshots of the documentation
+
+```bash
+npm run build:all                                        # once, and after a change of the application
+npm run screenshots                                      # every picture
+npm run screenshots -- files-page --project "My project" # one picture, from a copy of one of your projects
+```
+
+Each picture is a *scene* of `Doc/screenshots/scenes.js`: the project to open, the clicks that lead to the page, and the file to write in `Doc/img/`. Add a scene to add a picture. The script works on a temporary copy of the project, with a backend of its own: close the project in FieldArchive before, and look at the picture before you publish it, since it shows the content of the project.
 
 ### Create a release on GitHub
 

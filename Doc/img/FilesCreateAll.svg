@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 400" width="780" height="400" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">&quot;Create all&quot; on the file Sessions/S1_2019-07-14.wav of the defined folder &quot;Fieldwork 2019&quot;</title>
+  <desc id="desc">The instantiation of the file is linked to its record, which documents an activity. It includes the file, stored at a storage location that is part of the defined folder.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#334155"/></marker></defs>
+  <rect width="780" height="400" fill="#ffffff"/>
+  <g fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)">
+    <path d="M170 160V100"/>
+    <path d="M170 296V236"/>
+    <path d="M320 333H458"/>
+    <path d="M610 296V236"/>
+    <path d="M610 160V100"/>
+  </g>
+  <g data-entity="ex:activity">
+    <g fill="#fff7ed" stroke="#ea580c" stroke-width="2"><rect x="20" y="24" width="300" height="74" rx="37"/></g>
+    <text x="170" y="47" text-anchor="middle" font-size="13" font-weight="bold" fill="#9a3412">◷ rico:Activity</text>
+    <text x="170" y="65" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;Event resulting in S1_2019-07-14&quot;</text>
+    <text x="170" y="83" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:date</tspan> &quot;2019-07-14&quot;</text>
+  </g>
+  <g data-entity="ex:record">
+    <g fill="#dcfce7" stroke="#16a34a" stroke-width="2"><rect x="20" y="160" width="300" height="74"/></g>
+    <text x="170" y="192" text-anchor="middle" font-size="13" font-weight="bold" fill="#166534">▤ rico:Record</text>
+    <text x="170" y="210" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;Record S1_2019-07-14&quot;</text>
+  </g>
+  <g data-entity="ex:instantiation">
+    <g fill="#dbeafe" stroke="#2563eb" stroke-width="2"><path d="M38 296H302L320 333L302 370H38L20 333Z"/></g>
+    <text x="170" y="319" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e40af">● rico:Instantiation</text>
+    <text x="170" y="337" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e40af">premis:Representation</text>
+    <text x="170" y="355" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rico:name</tspan> &quot;S1_2019-07-14.wav&quot;</text>
+  </g>
+  <g data-entity="ex:definedFolder">
+    <g fill="#f1f5f9" stroke="#64748b" stroke-width="2"><path d="M460 98V15H534L543 24H760V98Z"/></g>
+    <text x="610" y="56" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">premis:StorageLocation</text>
+    <text x="610" y="74" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rdfs:label</tspan> &quot;Fieldwork 2019&quot;</text>
+  </g>
+  <g data-entity="ex:locationOfFile">
+    <g fill="#f1f5f9" stroke="#64748b" stroke-width="2"><path d="M460 234V151H534L543 160H760V234Z"/></g>
+    <text x="610" y="192" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">premis:StorageLocation</text>
+    <text x="610" y="210" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">rdf:value</tspan> &quot;Sessions/S1_2019-07-14.wav&quot;</text>
+  </g>
+  <g data-entity="ex:file">
+    <g fill="#f3e8ff" stroke="#9333ea" stroke-width="2"><path d="M460 296H742L760 314V370H460Z"/><path d="M742 296V314H760" fill="none"/></g>
+    <text x="610" y="319" text-anchor="middle" font-size="13" font-weight="bold" fill="#6b21a8">premis:File</text>
+    <text x="610" y="337" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">premis:originalName</tspan> &quot;S1_2019-07-14.wav&quot;</text>
+    <text x="610" y="355" text-anchor="middle" font-size="12.5" fill="#1e293b"><tspan fill="#64748b">premis:size</tspan> &quot;96044&quot;</text>
+  </g>
+  <g font-size="12.5" font-style="italic" fill="#334155" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">
+    <text x="180" y="134" text-anchor="start">rico:documents</text>
+    <text x="180" y="270" text-anchor="start">rico:isOrWasDigitalInstantiationOf</text>
+    <text x="390" y="325" text-anchor="middle">relSubType:inc</text>
+    <text x="620" y="270" text-anchor="start">premis:storedAt</text>
+    <text x="620" y="134" text-anchor="start">dcterms:isPartOf</text>
+  </g>
+</svg>

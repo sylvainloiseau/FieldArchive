@@ -1,0 +1,40 @@
+# "Create all" on the file Sessions/S1_2019-07-14.wav of the defined folder "Fieldwork 2019"
+# Written by FieldArchive in the internal data source. The IRIs are shortened: a real one is <prefix of the project>/Record/<identifier>.
+# Left out, here and in the picture: the format of the files (dcterms:format) and the dates of creation of the entities (dcterms:created).
+
+@prefix rico:       <https://www.ica.org/standards/RiC/ontology#> .
+@prefix premis:     <http://www.loc.gov/premis/rdf/v3/> .
+@prefix relSubType: <http://id.loc.gov/vocabulary/preservation/relationshipSubType/> .
+@prefix dcterms:    <http://purl.org/dc/terms/> .
+@prefix rdf:        <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:         <http://example.org/archive/> .
+
+# The description, with the default names
+ex:activity a rico:Activity ;
+    rico:name "Event resulting in S1_2019-07-14" ;
+    rico:date "2019-07-14"^^xsd:date .
+
+ex:record a rico:Record ;
+    rico:name "Record S1_2019-07-14" ;
+    rico:documents ex:activity .
+
+ex:instantiation a rico:Instantiation , premis:Representation ;
+    rico:name "S1_2019-07-14.wav" ;
+    rico:isOrWasDigitalInstantiationOf ex:record ;
+    relSubType:inc ex:file .
+
+# The file and its place
+ex:file a premis:File ;
+    premis:originalName "S1_2019-07-14.wav" ;
+    premis:size "96044"^^xsd:nonNegativeInteger ;
+    premis:storedAt ex:locationOfFile .
+
+ex:locationOfFile a premis:StorageLocation ;
+    rdf:value "Sessions/S1_2019-07-14.wav" ;
+    dcterms:isPartOf ex:definedFolder .
+
+# The defined folder, there before; its absolute path is not in the data
+ex:definedFolder a premis:StorageLocation ;
+    rdfs:label "Fieldwork 2019" .

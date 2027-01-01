@@ -12,7 +12,8 @@ FieldArchive is a desktop application for describing linguistic fieldwork archiv
 | `Frontend/` | Angular 19 standalone app (Angular Material + Tailwind), the whole UI |
 | `electron/` | Electron main process: spawns the backend JAR, loads the Angular build, file and folder dialogs |
 | `Backend/src/main/resources/ontologies/` | The OWL/RDFS files of the *DefinedOntologies* + `configuration.json` |
-| `Backend/data/`, `Doc/` | Scratch data, design notes |
+| `Doc/` | The user manual, its pictures (`img/`) and the script that takes the screenshots (`screenshots/`) |
+| `Backend/data/` | Scratch data |
 
 ## Commands
 
@@ -39,6 +40,10 @@ cd Frontend && ng test --include='**/nav-bar.component.spec.ts'      # single sp
 npm run build:all        # ng build into electron/dist/frontend + mvn package
 npx electron .           # dev mode (loads localhost:4200) if not packaged
 npm run dist             # electron-builder → dist-electron/ (dmg / exe / AppImage)
+
+# Screenshots of the documentation (after build:all): scenes of Doc/screenshots/scenes.js, taken in the built pages
+# on a temporary copy of a project, with a backend on a free port (never the data nor the port of the real application)
+npm run screenshots -- files-page --project <name>
 ```
 
 There is no linter configured. The backend unit tests cover the services (`OpenProjectTestBase` gives the services over a project in a temporary directory, without Spring); the UI is verified manually, or with `curl` against the endpoints below.
