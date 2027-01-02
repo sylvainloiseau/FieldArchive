@@ -278,5 +278,11 @@ The backend exposes the following endpoints on `http://localhost:8080/`:
 - Khaoula Charef (computer science student at [Institut Galilée](https://galilee.univ-paris13.fr))
 - Mehrez Bey (computer science student at [Institut Galilée](https://galilee.univ-paris13.fr))
 - Noha Aqaoui (computer science student at [Institut Galilée](https://galilee.univ-paris13.fr))
-- Vitor Tomas Rodrigues Jordã (computer science student at [Institut Galilée](https://galilee.univ-paris13.fr))
+- Vitor Tomas Rodrigues Jordão (computer science student at [Institut Galilée](https://galilee.univ-paris13.fr))
 - Sylvain Loiseau
+
+## License
+
+FieldArchive, its source code and its documentation, is distributed under the [MIT license](LICENSE). Copyright © 2025-2027 Centre national de la recherche scientifique (CNRS), Sorbonne Paris Nord University, and the authors listed above.
+
+The ontologies, the icon and the software libraries that it contains keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

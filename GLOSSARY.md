@@ -212,7 +212,7 @@ RDF terms) are given in `code` so that a term can be found in the sources.
 - **DefinedOntologies** — the ontologies the application understands: those having
   **both** an ontology file (OWL/RDFS) and an entry in the *ontology parameters* file, both
   shipped with the application (`Backend/src/main/resources/ontologies/`). An ontology with
-  only one of the two is ignored. Currently: RiC-O, FOAF, SKOS, PNV, BIO, BIBO, BIBFRAME, and the Dublin Core
+  only one of the two is ignored. Currently: RiC-O, FOAF, SKOS, BIO, BIBO, BIBFRAME, and the Dublin Core
   vocabularies: the fifteen elements (`dc`), the DCMI Metadata Terms (`dcterms`) and the DCMI Type Vocabulary
   (`dcmitype`).
   Only their types and properties can be offered in the *TypeSelectorDialog* and the
