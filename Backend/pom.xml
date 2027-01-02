@@ -15,7 +15,10 @@
     <description>Backend of FieldArchive application</description>
     <url/>
     <licenses>
-        <license/>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
     </licenses>
     <developers>
         <developer/>

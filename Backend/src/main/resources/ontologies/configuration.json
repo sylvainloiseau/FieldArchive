@@ -59,15 +59,6 @@
       "mainTerminologies": [],
       "mainProperties": {}
     },
-    "https://w3id.org/pnv#": {
-      "name": "pnv",
-      "description": "The Person Name Vocabulary (PNV) is an rdf vocabulary and data model for persons&apos; names. It is applicable to many datasets in which persons are described, as it accommodates different levels of data granularity.",
-      "url": "https://www.lodewijkpetram.nl/vocab/pnv/doc/",
-      "file": "ontologies/pnv.owl",
-      "mainTypes": [],
-      "mainTerminologies": [],
-      "mainProperties": {}
-    },
     "http://purl.org/vocab/bio/0.1/": {
       "name": "bio",
       "description": "BIO: A vocabulary for biographical information",

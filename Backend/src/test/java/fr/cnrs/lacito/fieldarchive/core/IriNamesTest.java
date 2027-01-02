@@ -65,16 +65,11 @@ class IriNamesTest {
     @Test
     void noLocalNameOfTheShippedOntologiesChanges() throws Exception {
         Set<String> iris = new LinkedHashSet<>();
-        for (String ontologyFile : new String[]{"rico.rdf", "skos.rdf", "foaf.ttl", "pnv.owl", "bio.rdf", "bibo.rdf", "bibframe.rdf"}) {
+        for (String ontologyFile : new String[]{"rico.rdf", "skos.rdf", "foaf.ttl", "bio.rdf", "bibo.rdf", "bibframe.rdf"}) {
             ClassPathResource resource = new ClassPathResource("ontologies/" + ontologyFile);
             RDFFormat format = Rio.getParserFormatForFileName(ontologyFile).orElse(RDFFormat.RDFXML);
             try (InputStream ontologyStream = resource.getInputStream()) {
-                Model model;
-                try {
-                    model = Rio.parse(ontologyStream, "http://example.org/base#", format);
-                } catch (org.eclipse.rdf4j.rio.RDFParseException notRdf) {
-                    continue; // pnv.owl is OWL/XML, which OntologyService does not read either
-                }
+                Model model = Rio.parse(ontologyStream, "http://example.org/base#", format);
                 for (Statement statement : model) {
                     if (statement.getSubject() instanceof IRI subject) iris.add(subject.stringValue());
                     iris.add(statement.getPredicate().stringValue());
